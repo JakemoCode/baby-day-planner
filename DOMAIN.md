@@ -128,7 +128,16 @@ parent). The moment a real recording exists, the cascade
 follows cadence to bedtime — predicting the rest of the day
 regardless of count. Sick days, growth spurts, and other
 high-feed-count days don't suddenly leave the afternoon
-unpredicted just because the cap was reached by noon.
+unpredicted just because the cap was reached by noon. When
+the count obviously does not fit the day (ten bottles at a
+three-hour spacing before bedtime), the placeholders stop at
+bedtime and the count is ignored.
+
+**A passed forecast that is deleted did not happen.** It stops
+counting, the slot is gone for today, and later forecasts keep
+their times: the most recent recorded feed is always the
+anchor, and a feed he does take later is logged and stands in
+for the nearest forecast as usual.
 
 **Bottles are numbered by when they happen, not when they were
 logged.** The Nth bottle of the day is simply whatever bottle
@@ -200,6 +209,16 @@ the projected sleep to help baby wind down — dim the lights,
 hold them quietly, swaddle, whatever this particular baby
 needs. That wind-down window means baby is more relaxed and
 closer to sleep when actually placed in the crib.
+
+A bottle that falls right before a nap is drunk during the
+wind-down: in every case he drinks for at least a few minutes
+before falling asleep. So a forecast bottle that lands inside a
+forecast nap goes to the nearer edge, and "before the nap" means
+the start of the wind-down, not the moment he is placed in the
+crib. The parent doing it then adjusts the time to what actually
+happened. If a nap's start time is edited while a forecast bottle
+sits inside it, the bottle moves to the end of the nap: whoever
+logged the nap did not feed before it.
 
 **Why not put them down earlier?** Because if you try to put
 a baby down before they're tired, they get mad. Perfectly
@@ -304,7 +323,12 @@ who might give baby a bottle, or who watches baby while
 they're awake, or who puts baby down for a nap, in
 absolutely no way influences when baby will want to do
 these things. Owner assignment is for adult coordination —
-the baby is indifferent.
+the baby is indifferent. Events do not need owners. An owner
+comes from the event itself, from the day's overrides, or from
+a template slot the household filled in; a slot left blank
+stays blank, and the app never derives one ("whoever did not
+do bedtime"). Putting an owner on a forecast leaves it a
+forecast.
 
 ---
 
