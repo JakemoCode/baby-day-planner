@@ -1,0 +1,908 @@
+# Engine model
+
+A rewrite of the V3 engine specification from the domain up. `DOMAIN.md`
+sections 1 to 7 are the authority. Where this document and the current
+code disagree, the code is what has to move, unless a line below says
+"needs Jake's sign-off", in which case nothing moves until he has read
+that line.
+
+Status: proposal. Nothing here is accepted until Jake has reviewed every
+row in section 6 marked "changed" and every "approve or restore" line in
+section 5.
+
+Sources, in reading order: `DOMAIN.md` twice (at PR #322, b526ab1, with
+the 2026-11-05 paragraphs on after-the-fact feeds and missed naps), the
+four `docs/v3` specs, the ADRs, `CONTEXT.md`, `EDGE_CASES.md`, then
+`src/v3/engine/**` and the render seam.
+
+Settings used in every worked example below, unless the example says
+otherwise: wake 07:00, wake windows [120, 135, 135, 150], default nap
+60 min, bedtime threshold 19:00, earliest bedtime 18:00, short nap
+threshold 35 min and adjustment 10 min, default bottle 5 oz, interval
+rules 0 to 5.5 oz gives 150 min and 5.6 oz and up gives 180 min,
+buffer after wake 10 min, wind-down lead 15 min, default wake 07:00.
+
+## 1 The model
+
+A day starts when the baby wakes up in the morning. That wake is the
+only anchor. Nothing that happened overnight drives the morning rhythm.
+
+From wake the baby is awake, then sleeps, then is awake again, and so
+on. The awake stretches are wake windows. Their lengths come from a
+configured sequence, and when the sequence runs out the last value
+repeats. A wake window is a soft target, so a predicted sleep time is a
+forecast, not a deadline. When a sleep is logged it replaces the guess
+at that position, and every forecast after it moves. A short sleep makes
+the baby tired sooner: only the wake window right after it shrinks, by a
+configured amount. Naps get missed, daycare being the usual reason. A
+missed nap is not a nap that moved; it did not occur, and the cascade
+carries on from whenever he next actually sleeps. A missed middle nap
+leaves the next nap's forecast where it was. When the missed nap was
+the last one of the day, bedtime comes earlier: he has been awake since
+the nap before it. A nap he does take later is logged as the nap it
+was, not as an extra tacked on after the forecast.
+
+Physiology ends the day, not configuration. When the next forecast sleep
+would run past the bedtime threshold, that sleep is bedtime, the last
+sleep of the day. From the baby's side there is no separate kind of
+event; it is the sleep that lasts until tomorrow's wake. Overnight
+wakings are interruptions inside bedtime, never new naps. Bedtime is
+fuzzy, so the forecast gives it a floor (earliest bedtime) and otherwise
+lets the chain place it. A logged bedtime is the last sleep, full stop.
+
+Babies eat at roughly regular intervals. The first bottle is expected a
+few minutes after wake. Each later bottle is expected one interval after
+the previous one, and the interval depends on how much the baby drank: a
+smaller bottle means hungry sooner. Feeds move, they do not skip. A
+bottle comes early, late, small, or extra, but a forecast feed never
+simply fails to happen. A feed logged after the fact stands in for the
+forecast feed it corresponds to: the household is correcting the record,
+not adding a feed. A baby cannot eat during a nap, so a forecast
+bottle that would land inside a nap lands at the nearer edge instead.
+Bedtime is different: babies wake overnight for a bottle, and that is
+an interruption inside bedtime, not a nap. Wind-down is not sleep; a
+bottle may be the whole wind-down. Bottles
+belong to the calendar day their clock time falls on. The chain runs to
+midnight and no further, and an overnight bottle counts for the day it
+happened on but does not anchor the morning. Before anything is logged
+the day shows a seed of `bottlesPerDay` placeholders; after the first
+logged bottle the chain follows cadence to midnight.
+
+Bottle numbers are positions. The Nth bottle by the clock is "Bottle N",
+counting logged and forecast bottles together. That is a label. A logged
+bottle keeps a stable identity that never changes when the labels
+re-sort. Dream feed is a label on the first bottle after bedtime starts,
+when the setting is on. Nothing else.
+
+Pumping is the parent's parallel schedule. Pump times are configured,
+not predicted from the baby, and the first pump of the day sits at wake
+because the morning pump yields the most. Pumps have a duration. Other
+scheduled things (a recurring "cook dinner", daycare dropoff and pickup)
+have the same shape: one slot per configured entry, on its days.
+
+Predictions are educated guesses. Reality wins: when a logged event
+disagrees with a guess, the guess moves and the logged event does not.
+The engine never fixes reality, and the clock never turns a guess into
+a fact. Owners are metadata for the adults; the baby is indifferent, so
+who is assigned never changes when anything happens.
+
+Tomorrow begins when bedtime ends: the parent confirms the wake, which
+closes bedtime and anchors the new day.
+
+## 2 Slots and identity
+
+### Facts and forecasts
+
+Two kinds of thing exist. A **fact** is something a person logged: a
+time, an amount, an end. A **forecast** is the engine's guess. The
+engine takes the day's facts and the settings and returns the day as a
+list of slots. It does not take the clock. The same facts and settings
+always give the same slots.
+
+A day is two chains plus a set of scheduled slots: the sleep chain
+(wake window, sleep, wake window, sleep, ending in bedtime), the feed
+chain (bottles from wake plus buffer to midnight), and the scheduled
+slots (pumps, daily recurring entries, daycare dropoff and pickup).
+
+Wake windows are not slots. A wake window is the gap between two
+sleeps (or between wake and the first sleep). The engine emits them for
+convenience; they carry nothing of their own except an owner.
+
+### Slot states
+
+| State | Meaning |
+|---|---|
+| `forecast` | The engine's guess. Has a position and a time. Never stored during the day. |
+| `logged` | A fact with at least one real time: a sleep that has started, a bottle, a pump. |
+| `done` | A fact with every time it needs. A sleep with an end. An instant is `done` the moment it is logged. |
+| `dismissed` | A slot the parent said did not happen today: a sleep slot, a pump, a recurring entry, the daycare pair. |
+
+The stored vocabulary (`projected`, `recorded`, `completed`) can keep
+its names; the mapping is one to one. Feed slots cannot be dismissed,
+because feeds move and do not skip. Sleep slots can, because naps get
+missed and a missed nap did not move; the drawer's action on a forecast
+nap is called Delete, and it is a dismissal, since there is no doc to
+delete.
+
+### What moves a slot
+
+| Event | Effect |
+|---|---|
+| Logging onto a forecast (editing its time or amount, "Log now", "Start now") | The fact takes that slot's place. The chain emits no forecast where that slot was and re-flows forward from the fact. |
+| Logging a bottle free-standing (the FAB) with a time already past | The fact stands in for the nearest forecast by distance: if that one is before the fact and within one interval, it yields; if it is ahead, it yields instead. The chain carries on from the fact. |
+| Logging a bottle free-standing with a time still ahead | A new `logged` slot, an extra. Forecasts re-flow around it and no earlier forecast is removed. |
+| Logging a sleep free-standing | The fact takes the first forecast nap slot (never bedtime) whose end is after the nap's start, past or ahead of now; a nap starting at or after the end of every forecast slot is a new slot after them. The chain re-flows from its end. |
+| Logging a pump free-standing | A new `logged` slot at its time, an extra pump. |
+| Ending a `logged` sleep | `done`. |
+| Editing a fact's time or amount | Still a fact, at the new values. The chain after it re-flows. A bottle moved later than its old time stands in for the forecast it left behind. |
+| Deleting a fact that took a forecast's place | The slot returns to `forecast`; the chain refills it. This is "Reset". |
+| Deleting a free-standing fact | The slot is gone. |
+| Dismissing a slot | `dismissed` for today only. A dismissed middle nap leaves the next nap's forecast where it was; a dismissed last nap moves bedtime earlier (S3). A scheduled slot can be toggled back (ENGINE_SPEC says suppression can be undone; not verified in code). A dismissed nap has no undo: the slot comes back only by logging a nap from the FAB, which takes it per the row above. |
+| The clock passing a forecast's time | Nothing, in the engine. See below. |
+
+Whether a logged bottle is "after the fact" is decided when it is
+written, by comparing its time with the clock at that moment, and
+stored on the doc. The engine reads the stored answer; it never reads
+the clock.
+
+### A forecast the clock has passed
+
+Two readings of `DOMAIN.md` are possible. Reading A (the current code,
+ADR-0001 and ADR-0006): once the clock passes a forecast, treat it as
+having happened at the forecast time with the default amount, and let
+the parent delete it if it did not. Reading B: a forecast stays a
+forecast until someone logs something.
+
+This document picks B. Section 7 says guesses get better "based on when
+things actually happen", and section 1 says "recorded naps replace
+those guesses with reality": the only thing that replaces a guess is a
+recording. Reading A assumes a parent who is present and logging. A
+daycare day has none until pickup, and under A the day fills with
+bottles nobody gave. Section 2's "the household is correcting the
+record" describes the backfill B makes natural: the stale forecasts are
+there to be filled from the sheet, and count for nothing until then.
+
+So a stale forecast stays in the chain at its forecast time (the next
+forecast cascades from the best estimate, and feeds do not skip);
+counts toward nothing, not bottles today, not ounces, not the next
+ordinal, not pump minutes; is marked unconfirmed by the render layer,
+where the clock lives; and is filled like any other forecast when the
+parent logs onto it, or yields to a bottle logged after the fact. The
+cost of this choice is in section 7.
+
+### Identity
+
+A fact's identity is an id minted once, at logging time, from nothing:
+a uuid. It is never derived from the bottle number, the clock time, or
+the slot key. A time edit keeps the id. The stored doc id is that id.
+
+A forecast has no durable identity. Its handle is its position: type
+plus ordinal by clock among all slots of that type, logged and forecast
+together. "Bottle 3" and "Nap 2" are positions. Anything a person
+attaches to a forecast (an owner, a skip) is keyed by position and
+re-attaches after every recompute. When the forecast becomes a fact, the
+write path copies the attachment onto the fact and the positional entry
+is no longer read.
+
+A scheduled slot's identity is its settings entry: the recurring entry's
+id, the pump entry's index, the daycare pair. A fact logged onto a
+scheduled slot carries that entry id. A free-standing pump is an extra
+pump, with a uuid and no entry.
+
+Day membership follows the midnight rule for bottles: the day's bottles
+are the ones whose clock time falls in the calendar day. Bedtime is one
+block from its start to tomorrow's wake in the day's own frame (31:00
+is 07:00 tomorrow), so it crosses midnight while a 02:00 bottle is tomorrow's.
+
+The output is sorted by start time.
+
+## 3 Rules
+
+Each rule is a name, one sentence, and a worked example. They run in
+this order, once, in a single walk: sleeps first, because feeds need to
+know where the naps are; scheduled slots last, since they depend on nothing.
+
+### S1 Wake window length
+
+Wake window n (counting from 1) lasts `wakeWindowsMinutes[n - 1]`, the
+last entry repeating past the end of the list, less
+`shortNapAdjustmentMinutes` when the sleep just before it is `done` and
+shorter than `shortNapThresholdMinutes`.
+
+Example. Wake 07:00. Wake window 1 is `wakeWindowsMinutes[0]`, 120 min,
+so sleep 1 is forecast at 09:00. Nap 1 is logged 09:05 to 09:30, 25
+minutes, under the 35 minute threshold, so wake window 2 is 135 minus
+10, and sleep 2 is forecast at 09:30 plus 2:05, which is 11:35. Wake
+window 5, past the end of a four-entry list, is 150 again.
+
+### S2 Sleep forecast
+
+The next sleep starts where its wake window ends and lasts
+`defaultNapLengthMinutes`; a logged sleep at that position replaces the
+forecast, a logged sleep with no end yet is assumed to last the default
+length until it is ended, and a dismissed nap emits nothing while the
+forecast nap after it keeps the time it already had (its span still
+advances the clock for nap placement; bedtime is S3's business).
+
+Example. Wake 07:00, nothing logged: nap 1 09:00 to 10:00, nap 2 12:15
+to 13:15, nap 3 15:30 to 16:30. Nap 2 is logged as started at 12:20 with
+no end: it is assumed to run to 13:20, so wake window 3 starts at 13:20
+and nap 3 is forecast at 15:35. The parent ends it at 13:05: wake window
+3 starts at 13:05 and nap 3 is forecast at 15:20.
+
+Example, dismissed. Nap 2 is deleted for today. No nap 2 is emitted, nap
+3 stays at 15:30, and wake window 2 runs 10:00 to 15:30. If the parent
+then logs a nap from the FAB at 14:00 to 14:45, it takes the first
+forecast slot whose end is after 14:00, the 15:30 slot, so it is nap 3;
+the next sleep is forecast from 14:45 plus 150, at 17:15.
+
+### S3 Last sleep
+
+A forecast sleep whose end would pass `bedtimeThreshold` is bedtime
+instead, starting at the later of `earliestBedtime` and its own start,
+or, when the nap before it was dismissed, the later of `earliestBedtime`
+and the last real sleep's end plus its own wake window; bedtime ends
+at tomorrow's `defaultWakeTime`, logged with no end or not; a logged
+bedtime is the last sleep, and the forecast nap before it is kept or
+dropped, whichever leaves the final wake window closer to its
+configured length, where a kept nap's final window is the one after it
+and a dropped nap's is the one before it, and a forecast nap that would
+overlap the logged bedtime is always dropped.
+
+Example, forecast bedtime. Nap 3 ends 16:30, wake window 4 is 150 min,
+so sleep 4 would run 19:00 to 20:00. 20:00 is past 19:00, so sleep 4 is
+bedtime at max(18:00, 19:00), which is 19:00, ending at 31:00. Wake
+window 4 runs 16:30 to 19:00, its natural length. A sleep 4 that would
+run 17:30 to 18:30 stays a nap, and bedtime then comes from sleep 5.
+
+Example, dismissed last nap. Nap 3 (15:30 to 16:30) is deleted. It was
+the last nap, since sleep 4 would have been bedtime. The last real sleep
+ended at 13:15 and sleep 4's wake window is 150, so bedtime is
+max(18:00, 15:45), which is 18:00, an hour earlier than before, and the
+wake window runs 13:15 to 18:00 (it keeps slot 3's key, per R3.11).
+
+Example, logged bedtime. Bedtime is logged at 18:30; nap 3 is forecast
+15:30 to 16:30. Keeping it makes wake window 4 final: 16:30 to 18:30 is
+120 against 150, 30 off. Dropping it makes wake window 3 final: 13:15
+to 18:30 is 315 against 135, 180 off. Nap 3 is kept and wake window 4
+ends at 18:30. Bedtime at 16:40 instead: keeping is 10 against 150, 140
+off; dropping is 205 against 135, 70 off; nap 3 goes and wake window 3
+runs to 16:40. Bedtime at 19:00 with nap 4 forecast 18:30 to 19:30: nap
+4 overlaps it and goes. A logged nap is never clipped or dropped; if it
+overlaps the bedtime, both show. A bedtime logged with no end ends at 31:00.
+
+### F1 First feed
+
+The chain's cursor starts at wake plus `bufferAfterWakeMinutes`, a
+bottle logged at or after wake but before that point re-seeds it from
+itself, and until a bottle is logged the day shows exactly
+`bottlesPerDay` placeholders from the start.
+
+Example. Wake 07:00, buffer 10, `bottlesPerDay` 6, nothing logged:
+placeholders at 07:10, 10:00, 12:15, 14:45, 17:15, 19:45 (see F2 and F3
+for why the second and third are not on the 150 minute grid). The
+parent logs 07:10 as 5 oz: the seed count no longer applies and the
+chain runs to midnight. A bottle logged at 07:00 instead: no 07:10
+placeholder, and the chain runs from 07:00. Its next bottle would be
+09:30, a tie inside nap 1 (09:00 to 10:00), so 09:00, then 11:30.
+
+### F2 Feed interval
+
+Each forecast bottle lands one interval after the previous bottle,
+where the interval is the one from the narrowest matching amount range
+for what that previous bottle held, a forecast holding the default
+amount and an open-ended range losing to any bounded one.
+
+Example. Rules: 0 to 5.5 oz gives 150, 5.6 oz and up gives 180, 0 to 6
+oz gives 165. A 5.5 oz bottle at 10:00 matches two rules; 0 to 5.5 is
+narrower, so the next bottle is forecast at 12:30. A 7 oz bottle at
+10:00 matches only the open-ended rule, so 13:00. A 3 oz bottle logged
+at 11:00 matches 0 to 5.5, so 13:30: smaller bottle, hungry sooner. An
+amount outside every rule, or a bottle with no amount, uses
+`defaultBottleIntervalMinutes`.
+
+### F3 Feed meets nap
+
+A forecast bottle that falls strictly inside a nap moves to the nearer
+edge of that nap, ties going before, except that when the nap's start
+is logged the bottle moves to the nap's end, because whoever logged the
+nap logged no feed before it (a bottle they did log is a fact the chain
+already runs from, so no forecast lands inside the nap from it). Bedtime is not a nap for this
+rule: babies wake for bottles during it (DOMAIN section 2, "Overnight
+bottles"; section 3, "normal interruptions, not new naps"), so a
+forecast bottle inside bedtime stays where the interval put it.
+
+Example. Nap 1 is forecast 09:00 to 10:00 and the chain wants a bottle
+at 09:40. 09:40 is 40 min from the start and 20 from the end, so it lands
+at 10:00. Nap 2 is forecast 12:15 to 13:15 and the chain wants 12:30: 15
+from the start, so 12:15. A bottle wanted at exactly 13:00 inside a
+12:30 to 13:30 nap is a tie and goes to 12:30. A bottle wanted at 19:45
+inside a 19:00 bedtime stays at 19:45.
+
+Example, logged nap. The last bottle is the 10:00 fact. The parent logs
+nap 2 as started at 12:20. The chain wants 12:30, inside 12:20 to 13:20, so the bottle goes
+to 13:20, not 12:20. If the parent later backfills a 12:10 bottle, that
+is a fact between the two, it sits where it was logged, and the chain
+runs from it.
+
+Overlapping naps are one region for this purpose, so a bottle never
+moves out of one nap into another.
+
+### F4 Stand in or insert
+
+A bottle that stands in for a forecast (a forecast edited to a later
+time, or a bottle logged after the fact whose nearest forecast by
+distance lies before it within one interval) makes the chain skip that
+one forecast, while any other logged bottle, including an after-the-fact
+one whose nearest forecast lies ahead and a bottle logged for a time
+still ahead, leaves every forecast before it in place; either way the
+chain carries on from the fact, so the forecast just ahead is never
+emitted.
+
+This is DOMAIN section 2 ("if the nearest one is still ahead, that one
+yields instead") and R5.14 as shipped, which tags the doc only when the
+slot before is the nearer. The write path measures; the engine reads the
+tag.
+
+Example, stand in. Forecasts 07:10, 10:00, 12:15, 14:45. The parent
+edits the 12:15 chip to 12:45 and 4 oz. The chain walks 07:10, 10:00,
+then would emit 12:15, which is within one interval before the 12:45
+fact, so it is skipped. From 12:45 at 4 oz the next bottle is 15:15.
+
+Example, after the fact. At 15:30 the parent types in a 14:05 bottle
+from the daycare sheet. The nearest forecast by distance is 14:45, 40
+min ahead, against 12:15, 110 min behind, so 14:45 yields: the chain
+walks 07:10, 10:00, 12:15, reaches the 14:05 fact, and continues from it
+to 16:35. The 12:15 forecast stays, unconfirmed. Had the parent typed
+13:00 instead, 12:15 (45 behind) is nearer than 14:45 (105 ahead) and
+within an interval, so it yields and the chain runs 07:10, 10:00,
+13:00, 15:30.
+
+Example, insert. Same day; at 10:30 the parent adds a bottle through
+the FAB for 11:00, 3 oz, a planned top-off before the nap. The chain
+walks 07:10, 10:00, reaches the 11:00 fact, and continues from it:
+13:30, then 16:00, which is inside nap 3 at 15:30 to 16:30 and a tie,
+so 15:30. The 10:00 forecast is untouched.
+
+### F5 Day edge
+
+The chain stops at the last forecast before midnight; a bottle logged
+before wake counts toward today's bottles and totals but the chain still
+starts at wake plus buffer.
+
+Example. The chain reaches 22:15; 22:15 plus 150 is 00:45, past
+midnight, so 22:15 is the last forecast. A 02:00 bottle logged last
+night counts as today's first bottle and is "Bottle 1", and the forecast
+still starts at 07:10.
+
+### P1 Scheduled slots
+
+Each enabled settings entry (a pump time, a recurring entry, the daycare
+pair on its weekdays) is one slot at its configured time, the first pump
+moved to wake when the day has a wake time; a fact logged onto an entry
+fills it, a dismissal removes it for the day, and none of this needs the
+wake anchor except the first pump.
+
+Example. Pump times [10:30, 14:30], wake 07:15, 20 minutes each: pumps
+at 07:15 and 14:30. The parent logs the first by editing its chip to
+07:40: entry 1 is filled and the 07:15 projection is gone, overlap or
+not. A FAB pump at 12:00 is an extra with its own id. "Cook dinner" at
+17:00, dismissed today: back tomorrow. Daycare Monday to Friday at 08:30
+and 17:30: both present on a Wednesday, both absent on a no-daycare day,
+and a dropoff logged at 08:42 replaces the 08:30 slot.
+
+## 4 What the engine does not decide
+
+One line each, with where it lives.
+
+- Labels. "Bottle N", "Nap N", "Wake window N", "Bed", "Pump". Assigned
+  by position over the engine's sorted output. `src/v3/ui/renderProjection.ts`
+  (today the engine's `R5.4` pass does the bottle labels; it moves out).
+- Dream feed label. When enabled, the first bottle after bedtime start
+  by the clock, whatever its state. `src/v3/ui/dreamFeedLabel.ts`,
+  unchanged.
+- Wind-down (putdown) blocks. Drawn before any sleep still ahead of the
+  clock, `putdownLeadMinutes` long, suppressed while another sleep is in
+  progress. Never stored. `src/v3/components/Timeline/expandPutdown.ts`.
+- Stale marking. A forecast whose time is at or before now is
+  unconfirmed; the styling and the "next up" pick are the renderer's.
+  `renderProjection.ts` plus `TimelineV3.tsx`. New.
+- In progress. A `logged` sleep with no end draws to now, growing in
+  default-length steps up to four lengths. `src/v3/lib/effectiveEnd.ts`.
+- Totals and ordinals. Bottles and ounces today are sums over `logged`
+  and `done` bottles in the calendar day, pump minutes and volume
+  likewise, and "next nap is nap N" is the first sleep slot without a
+  fact. Forecasts, stale or not, count for nothing. Dashboard selectors.
+- Which forecast a logged bottle stands in for. Decided at write time
+  from the clock and the current projection, stored as
+  `realizedForecast`. `src/v3/lib/realizeForecast.ts`, `useDrawer.ts`.
+- Owners. Resolved after the engine. A fact keeps the owner it carries,
+  none included: a cleared owner is a choice, and facts are never
+  stamped. A forecast takes, in order, `Day.ownerOverrides` by position
+  (`null` meaning cleared, which stops the template too), the template's
+  list by position (naps, wake windows, bottles, bedtime), the pump
+  default slot, then none; wind-down inherits its sleep. Today in
+  `src/v3/engine/rules/owners.ts`; it becomes a pass in `src/v3/ui/`.
+- Daycare tint. Events between dropoff and pickup get a visual cue, not
+  an owner. `docs/v3/fast-follow/backlog/f43-daycare-window-indicator.md`.
+- Duplicate stored docs for one slot. Collapsed for display (never for
+  bottles, whose identity is the doc id) until the write path stops
+  producing them. `renderProjection.ts` pass 0.
+- Drawer validation and prompts. End after start, duration warnings,
+  "overlaps nap N, merge?", the minimum-interval confirm, the
+  convert-to-bedtime prompt, locked time fields on future forecasts,
+  Delete on a forecast nap or scheduled slot (a dismissal).
+  `src/v3/components/shared/EventEditDrawerV3.tsx`.
+- Dashboard button modes. End nap, log bottle now, end overnight sleep.
+  `CONTEXT.md` "dashboard contextual button".
+- Day lifecycle. One active day; confirming wake closes bedtime and
+  starts the day; dismissals live on the Day doc and reset with it; the
+  day-close freeze writes the day's facts and its unfilled forecasts as
+  unconfirmed. `src/v3/repositories/days.ts`, `src/v3/lib/forecastSnapshot.ts`.
+- Timeline geometry, z-order, chips, viewport, dimming, hour ticks.
+  `docs/v3/RENDER_SPEC.md` section 16.
+- Settings validation. Dropoff before pickup, duration input formats.
+  Settings page.
+- Legacy reads. Missing `kind`, missing `owner`, V2 `cookDinner`, old
+  lifecycle names. The Firestore converters.
+
+## 5 Mapping table
+
+Verdicts: IMPLIED (a section 1 or 2 sentence produces it), PATCH (it
+corrects another rule's output; the primitive that removes both is
+named), RENDER (display or UI; moves to section 4), REAL (added to the
+model and given a section 3 rule), DROPPED (with the reason). A DROPPED
+row that changes what the user sees ends with "approve or restore".
+
+### ENGINE_SPEC.md
+
+| Old id | Verdict | New home | Note |
+|---|---|---|---|
+| R3.1 | IMPLIED | §1 sleeps; S1, S2, S3 | Cadence repeats the last entry; the threshold ends the day. |
+| R3.2 | IMPLIED | S2 | Default nap length. |
+| R3.3 | IMPLIED | §2 facts and forecasts | An owner-only edit is a positional attachment, never a fact. |
+| R3.4 | IMPLIED | §2 "a wake window is the gap" | Nothing to clamp; the gap is defined by its sleeps. |
+| R3.5 | IMPLIED | §2 "a wake window is the gap" | Stretch and shrink are the same sentence. |
+| R3.6 | RENDER | §4 timeline geometry | Two overlapping logged sleeps are two facts; the gap between them is empty and the renderer draws nothing there. |
+| R3.7 | REAL | §1 "a short sleep makes the baby tired sooner"; S1 | From DOMAIN section 8.2; sections 1 to 7 do not state it. |
+| R3.8 | IMPLIED | §2 `done` | Only a sleep with both times has a duration. |
+| R3.9 | RENDER | §4 drawer prompts | Merge prompt. The engine keeps both facts. |
+| R3.10 | RENDER | §4 drawer validation | |
+| R3.10.1 | RENDER | §4 drawer validation | |
+| R3.11 (the deleted-nap rule; RENDER_SPEC reuses the number for the 24px clamp, listed in the render row below) | IMPLIED | §1 "naps get missed"; §2 `dismissed`; S2, S3 | Added to DOMAIN section 3 on 2026-11-05 and PR #322. The wake window runs on; the next nap keeps its time; a deleted last nap brings bedtime to max(earliest bedtime, last real sleep end plus wake window). No undo. |
+| R3.12 | IMPLIED | §1 "logged as the nap it was"; §2 "logging a sleep free-standing" | PR #322. A FAB nap takes the first forecast slot whose end is after its start; after the last slot it is a new slot. |
+| R4.1 | RENDER | §4 owners | |
+| R4.2 | RENDER | §4 owners; §7 stored data | Stored `wake_window` docs become positional owner overrides at read time. |
+| R4.3 | IMPLIED | §1 "that wake is the only anchor" | |
+| R4.4 | IMPLIED | S1 | |
+| R5.1 | IMPLIED | §1 "one interval after the previous one"; F2, F4 | The chain re-seeds at every fact it reaches. |
+| R5.2 | REAL | F2 | Narrowest range wins; open-ended loses. DOMAIN gives amount-dependence but not the tie-break. |
+| R5.3 | PATCH | DROPPED | Patches the renumber pass's key collisions by reserving `MAX(key) + 1`. Primitive: forecasts have no keys (§2 identity). No user-visible change. |
+| R5.4 | IMPLIED | §1 "bottle numbers are positions"; §4 labels | The pass moves out of the engine. |
+| R5.5 | IMPLIED | §2 identity | Stored docs are never rewritten. |
+| R5.6 | IMPLIED, REAL | §1 "lands at the nearer edge"; F3 | The "if the closer edge is in the past, take the far edge" clause is replaced by the logged-nap clause of F3, which needs no clock, and bedtime is exempt. Approve or restore: a forecast nap (not logged) that is already in progress now sends the bottle to the near edge even when that is past; the old rule sent it to the far edge (EC-B6). |
+| R5.7 | PATCH | DROPPED | Patches the nearer-edge move being a post-pass over a finished chain. Primitive: resolve each slot as the chain walks (F3 inside F2). No user-visible change. |
+| R5.8 | IMPLIED, DROPPED | §1 "the chain runs to midnight"; F1, F5 | The midnight cap stands. The "no count-based stop" part contradicts DOMAIN section 2's cold-start seed and goes. Approve or restore: with nothing logged, the day shows `bottlesPerDay` placeholders instead of filling to midnight. |
+| R5.9 | IMPLIED | §1 "reality wins" | |
+| R5.10 | IMPLIED | §1 "the clock never turns a guess into a fact" | |
+| R5.11 | IMPLIED | F1, F4 | Anchor at wake plus buffer; a future extra never absorbs an earlier forecast. The "fills the day" clause follows the midnight-cap row above. |
+| R5.12 | DROPPED | | Retired by the old spec with `bottlesPerDay`. Under this model the count returns only as the cold-start seed (F1), never as a cap. |
+| R5.13 | DROPPED | §4 drawer validation | Already deleted; the minimum-interval confirm is a UI guard. |
+| R5.14 | IMPLIED | §1 "a feed logged after the fact stands in"; §2 transitions; F4 | Added to DOMAIN section 2 on 2026-11-05. The tagging table is the write path's (§4). |
+| R6.1 | RENDER | §4 wind-down | |
+| R6.2 | RENDER | §4 wind-down | |
+| R6.7 | RENDER | §4 wind-down | |
+| R6.8 | RENDER | §4 wind-down | |
+| R7.1 | IMPLIED | §1 "the sleep that lasts until tomorrow's wake"; S3 | |
+| R7.2 | IMPLIED | §1 "a logged bedtime is the last sleep" | |
+| R7.3 | IMPLIED | S2, S3 | A logged sleep with no end gets its assumed end; for bedtime that is tomorrow's wake. |
+| R7.4 | IMPLIED | §1 "the last sleep of the day" | |
+| R7.5 | IMPLIED | S3 | |
+| R7.6 | IMPLIED, RENDER | S3; §4 drawer prompts | Threshold as cascade terminator stays; the convert prompt is UI. |
+| R7.6.1 | RENDER | §4 drawer prompts | Referenced by the old spec, never written. Lives in `EventEditDrawerV3.tsx`. |
+| R7.7 | IMPLIED | §1 "reality wins"; S3 | A logged bedtime never clips a logged nap. The "closest final window" clause replaces the code's crowding check (see the code rows below). |
+| R7.8 | DROPPED | | Already removed by the old spec. |
+| R7.9 | DROPPED | | Already removed by the old spec. |
+| R7.10 | IMPLIED | settings | A default value, not a rule. |
+| R7.11 | IMPLIED | S3 | Bedtime starts at max(earliest bedtime, the substituted sleep's start), per ADR-0002. |
+| R9.1 | IMPLIED | §1 scheduled; P1 | |
+| R9.2 | PATCH | DROPPED | `pump_HH:MM` keys exist so the pump dedupe can match by time. Primitive: a scheduled slot's identity is its settings entry (§2). No user-visible change; stored keys are mapped at read (§7). |
+| R9.3 | REAL | §1 "the first pump of the day sits at wake"; P1 | From DOMAIN section 6. |
+| R9.4 | IMPLIED, PATCH | §2 "a fact logged onto a scheduled slot carries that entry id" | The same-key path is implied. The block-overlap path patches the time-encoded key and the wake anchor (a key that encodes a moving wake time) and goes with the key; the residual in f76 disappears. |
+| R9.5 | DROPPED | §1 "pumps have a duration" | DOMAIN section 6 counts pump minutes. The code already projects blocks; no change in behaviour. |
+| R10.1 | RENDER | §4 legacy reads | |
+| R10.2 | RENDER | §4 labels | |
+| R10.3 | RENDER | §4 | UI placement of the FAB. |
+| R10.6 | RENDER | §4 owners | |
+| R11.1 | IMPLIED | §1 scheduled | |
+| R11.2 | IMPLIED | P1 | |
+| R11.3 | RENDER | §4 | |
+| R11.4 | IMPLIED | P1 | |
+| R11.5 | IMPLIED | §2 scheduled identity | |
+| R11.6 | IMPLIED | §2 `dismissed` | |
+| R11.7 | DROPPED | §4 legacy reads | Defaults and the V2 migration are a read-seam concern, not engine. No change. |
+| R12.1 | RENDER | §4 owners | |
+| R12.2 | RENDER | §4 owners | |
+| R12.3 | RENDER | §4 owners | |
+| R12.4 | RENDER | §4 owners | |
+| R12.5 | RENDER | §4 owners | |
+| R12.6 | RENDER | §4 owners | By position, as today. |
+| R12.7 | RENDER | §4 owners | A write-path convention. |
+| R12.8 | RENDER | §4 owners | |
+| R12.9 | RENDER | §4 owners | |
+| R13.1 | RENDER | §4 | Templates are UI data. |
+| R13.2 | RENDER | §4 | |
+| R13.3 | RENDER | §4 | |
+| R13.4 | RENDER | §4 | |
+| R13.5 | RENDER | §4 | |
+| R13.6 | RENDER | §4 | |
+| R13.7 | RENDER | §4 | The synthetic day is a caller's input, not a rule. |
+| R13.8 | RENDER | §4 | |
+| R15.1 | PATCH | DROPPED | Topo-sorted rules iterated to a fixed point exist because rules were written as independent passes that patch each other. Primitive: one sequential walk (§3 order). No user-visible change. |
+| R15.2 | IMPLIED | §2 "the output is sorted" | |
+| R15.3 | IMPLIED | §2 "it does not take the clock" | Purity is now structural. |
+| R15.4 | DROPPED | | The clock is not an input. Approve or restore: tests that relied on the 24:00 default to disable the past-edge and putdown-anchor clauses lose nothing, because those clauses are gone too. |
+| R21.1 | IMPLIED | §1 scheduled; P1 | |
+| R21.2 | IMPLIED, DROPPED | P1 | The spec's rule (enabled, weekday, not dismissed) is implied. The code reuses the id for shifting a dropoff or pickup to the end of a nap it falls in; no DOMAIN sentence produces that, and it goes. Approve or restore: a dropoff configured at 08:30 while nap 1 is forecast 08:15 to 09:15 now stays at 08:30. Restoring is one clause in P1. |
+| R21.3 | DROPPED | | Already deleted in PR #189; the opt-in variant is `f44`. No change. |
+| R21.4 | RENDER | §4 dashboard | |
+| R21.5 | IMPLIED | §2 `dismissed` | |
+| R21.6 | RENDER | §4 settings validation | |
+| R21.7 | IMPLIED | §2 "a fact logged onto a scheduled slot" | |
+| CC1 | IMPLIED | §3 "once, in a single walk" | |
+| CC2 | IMPLIED | §2 "the same facts and settings always give the same slots" | |
+| CC3 | IMPLIED | §2 identity; §4 labels | |
+| CC4 | DROPPED | §4 legacy reads | Backward compatibility is the converters' job. No change. |
+
+### Behaviour found in code, ADRs, BOTTLE_SPEC, DATA_MODEL and not in ENGINE_SPEC
+
+| Old id or source | Verdict | New home | Note |
+|---|---|---|---|
+| ADR-0001 and ADR-0006 concern A (now-cross auto-promote, `evaluator.ts`) | DROPPED | §2 "a forecast the clock has passed" | The clock never makes a fact. Approve or restore: passed forecasts stop showing as recorded, stop counting in totals and ordinals, and the day-close freeze stores them as unconfirmed forecasts instead of recorded bottles. The dashboard's "Log bottle now" fills the nearest forecast as it does today. |
+| ADR-0006 concern B (no retroactive shift, `bottleSnap.ts` guards) | DROPPED | | Exists only to keep auto-promote honest. Without auto-promote a forecast placed in the past is a stale guess, which is what it is. No separate approval needed beyond the row above. |
+| Putdown-anchor snap (`CONTEXT.md`, `snapToPutdown`) | DROPPED | §1 "a bottle may be the whole wind-down" | DOMAIN section 4 says the no-feed region is the nap itself and a bottle at the nap's start is fine. Approve or restore: a forecast bottle in the first half of a sleep now lands at the sleep's start, not fifteen minutes earlier. Restoring it is one sentence in DOMAIN section 4 ("a bottle takes about a wind-down to drink, so before the sleep means at wind-down start") plus one clause in F3. |
+| `snapForwardToNapEnd` (bottle in an opened putdown window goes to nap end) | DROPPED | F3 logged-nap clause | The logged-nap clause covers the case that mattered (ADR-0004's worked example). Covered by the auto-promote approval. |
+| Overnight-near-wake seed (`bottles.ts`, f54) | DROPPED | §1 "does not anchor the morning"; F5 | DOMAIN section 2 says in so many words that overnight bottles do not anchor the cascade. Approve or restore: a 6 oz bottle at 05:00 no longer pushes the first forecast past 07:10. Restoring it needs a DOMAIN section 2 edit first. |
+| Bottle chain capped at bedtime start (`forwardCapFor`) | DROPPED | §1 "the chain runs to midnight"; F5 | Contradicts DOMAIN section 2 and the old spec's own midnight cap. Approve or restore: forecast bottles now continue past bedtime to the last one before midnight, and the first of them carries the dream feed label. |
+| Dream-feed emission in code (`RuleDreamFeedEmit` in `bottles.ts`, a projected bottle at `dreamFeedTime`, `Day.suppressedDreamFeed`) | DROPPED | §1 "dream feed is a label" | DOMAIN section 5: no special anchor math, no scheduling logic. Approve or restore: the `dreamFeedTime` setting and the per-day dream-feed dismissal go; the label falls on whichever bottle the cascade puts first after bedtime. |
+| R5 unified cascade (`bottles.ts`) | IMPLIED | F1 to F5 | The walk stays; the clock, the bedtime cap, and the overnight seed leave it. |
+| `realizedForecast` tag (BOTTLE_SPEC section 4, `realizeForecast.ts`) | IMPLIED | §2 "logging a bottle free-standing with a time already past"; F4 | The tag stays as the write path's signal; its one-interval window is F4. |
+| R12.10 (`Day.ownerOverrides`, `owners.ts`) | RENDER | §4 owners | |
+| R14.7 (`Day.suppressed*` fields) | IMPLIED | §2 `dismissed`; §4 day lifecycle | Per-day, keyed by position or entry, reset with the Day doc. Scheduled ones toggle back; `suppressedNapKeys` does not. |
+| Manual-bedtime crowding check (`naps.ts`, gap less than the following wake window) | PATCH | S3 "closest final window" | Patches ADR-0002's issue 4 (a five-minute final window) by dropping the nap, which can leave a five-hour window. The closest-length test handles both. Approve or restore: with bedtime logged at 18:30 and nap 3 forecast to end 16:30, nap 3 is now kept; the old check dropped it. |
+| `HARD_CAP = 48` sleeps and `guard < 64` bottles | DROPPED | | Defensive loop caps. Midnight and the threshold bound both walks. No change. |
+| ADR-0007 identity (`recorded_bottle_t<startTime>`, `recorded_<eventKey>`) | REAL, DROPPED | §2 identity | The principle (never derive an id from a renumbering value) is kept and extended to clock time. The deterministic bottle id existed for concurrent auto-promote, which is gone; new facts get uuids. Existing ids are opaque and stay (§7). |
+| R1.1 | REAL | §2 identity | `eventKey` is no longer an identity for forecasts; position is. |
+| R1.4, R1.8 | IMPLIED | §2 "a fact stays a fact" | |
+| R2.1, R2.2 | IMPLIED | §2 slot states | Same three stored states; the transitions table replaces the old one. Owner-only edits never create a fact (already true per `CONTEXT.md` "recorded"). |
+| R2.3 | IMPLIED | §2 | |
+| R2.4 | RENDER | §4 in progress | |
+| R14.3 | IMPLIED | §1 "that wake is the only anchor" | Scheduled slots other than the first pump do not need it. |
+| R14.4, R14.4.1 | IMPLIED, RENDER | §1 "tomorrow begins when bedtime ends"; §4 day lifecycle | |
+| R14.6 | IMPLIED | §2 day membership | |
+| R16.8 | RENDER | §4 timeline | |
+| R18.1 | RENDER | §4 totals and ordinals | First slot without a fact. |
+| R17.4, R17.5 | RENDER | §4 drawer | Lifecycle on save is the write path's; §2 says what the states mean. |
+| R20.4 | RENDER | §4 duplicate stored docs | Dedupe by key for display, never for bottles. |
+| R8.0 to R8.9 (archived ids still cited by EDGE_CASES) | DROPPED | | Already archived by the simplification campaign; covered by the dream-feed emission row. |
+| RENDER_SPEC 3.11 (the 24px clamp), 3.12 and 3.13 (nap labels), R6.3, R6.4, R6.5, R6.6, R7.12, R10.4, R10.5, R16.1 to R16.7, R16.9 to R16.17, R17.1 to R17.3, R17.6 to R17.9, R18.2 to R18.6, R19.1 to R19.4, R20.1 to R20.3, R20.5, R20.6, R22.1 to R22.10 | RENDER | §4 | Display, drawer, dashboard, settings, persistence and membership rules. Not engine, unchanged. |
+
+## 6 EDGE_CASES.md results
+
+Every case in `docs/v3/EDGE_CASES.md`. "Reproduced": the model gives the
+pinned outcome, or the case is outside the engine and untouched.
+"Changed" cases are collected again under "Changes". The file reuses
+`EC-DR1` to `EC-DR7` for two sections, tagged (recurring) and (drawer).
+
+| Case | Result | Note |
+|---|---|---|
+| EC-N1 | reproduced | Gap ends at the logged nap. |
+| EC-N2 | reproduced | Same. |
+| EC-N3 | changed | The gap is empty, so the engine emits no wake window there and the renderer draws nothing; the pin has a zero-length `wake_window_2` at 09:30. Model choice. Needs Jake's sign-off. |
+| EC-N4 | reproduced | The 13:10 nap takes the first forecast slot whose end is after 13:10, which is nap 3's; the next forecast is nap 4, from 13:50. |
+| EC-N5 | reproduced | Drawer, outside the engine. |
+| EC-N6 | reproduced | An owner-only edit is not a fact, so there is nothing to overlap. |
+| EC-N7 | reproduced | Drawer. |
+| EC-N8 | reproduced | Render. |
+| EC-N9 | reproduced | Owner is a positional attachment; the time re-flows. |
+| EC-N10 | reproduced | Write path. |
+| EC-N11 | reproduced | S1. |
+| EC-N12 | reproduced | S1 needs a `done` sleep. |
+| EC-N13 | reproduced | Render. |
+| EC-N14 | reproduced | Render. |
+| EC-N15 | reproduced | Render. |
+| EC-N16 | reproduced | Render. |
+| EC-N17 | reproduced | Owner pass. |
+| EC-N17b | reproduced | Owner pass. |
+| EC-N18 | changed | The stored doc's owner is kept as a positional override; its label is not, since wake windows have no user-set label (the drawer offers only owner). Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
+| EC-N19 | reproduced | A `null` positional override is a cleared owner and stops the template. |
+| EC-B1 | reproduced | The 07:00 bottle, at wake, re-seeds the chain (F1); 10:00 and 13:00 re-seed in turn; forecasts run from 13:00. |
+| EC-B2 | changed | Forecasts carry no `eventKey`; there is no `bottle_5` to pin. The visible label (EC-B3) is the same. Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
+| EC-B3 | reproduced | Labels by position, in clock order. |
+| EC-B4 | changed | The chain still emits 07:10 and 10:00 as unconfirmed forecasts (the 12:00 bottle's nearest forecast is 12:15, ahead, so neither yields), so 12:00 is "Bottle 3" and 14:00 "Bottle 4". Stored keys stay untouched. Follows this document's reading B (section 2); DOMAIN section 2 counts "recorded and still-projected bottles together" once both exist. Needs Jake's sign-off. |
+| EC-B5 | reproduced | The case gives no lifecycle, so the nap is read as a forecast: 13:30 in 13:00 to 14:00 is a tie, goes before, 13:00. Were the nap logged, F3 would send it to 14:00. |
+| EC-B6 | changed | `nowMinutes` 14:30 and nothing logged, so the nap is a bare forecast and F3 gives the near edge, 14:30, not 15:30. Follows this document's reading B (section 2), which DOMAIN section 1 "the predicted nap time is a forecast, not a deadline" and section 7 "the engine never fixes reality" support without forcing. Needs Jake's sign-off. |
+| EC-B7 | reproduced | No iteration; each slot is resolved as the walk reaches it. |
+| EC-B8 | changed | No `latestProjectedStart`; the chain runs to midnight, so a 19:30 forecast stays, and F3 leaves it there because bedtime is not a nap. DOMAIN section 2 "stops at midnight". Needs Jake's sign-off. |
+| EC-B9 | reproduced | Reality wins. |
+| EC-B10 | changed | No forecasts past midnight; 02:00 and 06:00 belong to tomorrow. DOMAIN section 2 "anything past midnight belongs to tomorrow". DOMAIN section 5 says the opposite ("projected past bedtime and up to `tomorrowWake`"); the model follows section 2 and Jake has to pick. Needs Jake's sign-off. |
+| EC-B10b | changed | No count cap after the first logged bottle; the old spec retired R5.12 on 2026-11-05. DOMAIN section 2 "not a hard cap". Needs Jake's sign-off. |
+| EC-B11 | reproduced | F2. |
+| EC-B12 | reproduced | F2. |
+| EC-B13 | reproduced | F2. |
+| EC-B14 | reproduced | F2. |
+| EC-B15 | reproduced | A UI guard on whatever log action exists; the button it names was removed by ADR-0001. |
+| EC-B16 | changed | A uuid per tap and no shared `eventKey`, the same deviation as EC-DR13; the pinned `Date.now()` suffix goes. Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
+| EC-BD1 | reproduced | Render. |
+| EC-BD2 | reproduced | S3. |
+| EC-BD3 | reproduced | S3. |
+| EC-BD4 | reproduced | S3: a logged bedtime with no end ends at tomorrow's default wake, 31:00. |
+| EC-BD5 | reproduced | No sleep slot at or after bedtime exists. |
+| EC-BD6 | reproduced | Assumed setup, since the default numbers cannot put a nap at 18:30: nap 3 logged 15:00 to 16:00, so nap 4 is forecast 18:30 to 19:30, bedtime logged at 19:00. Nap 4 would overlap the logged bedtime, so S3 drops it. A logged nap at 18:30 to 19:30 is a different case: both show. |
+| EC-BD7 | reproduced | Bedtime at max(18:00, 19:30). |
+| EC-BD7b | changed | Cadence continues past the configured list until a sleep crosses the threshold, so a bedtime is always emitted. DOMAIN section 1 "cadence is a sequence, not a slot count". The current code already does this. Needs Jake's sign-off. |
+| EC-BD7c | reproduced | S3 logged bedtime, the worked example. The current code drops nap 3 here (its crowding check) and would not reproduce the pin; see Changes. |
+| EC-BD7d | reproduced | S3: nap 4 ends past bedtime, dropped; wake window 4 runs to 18:45. |
+| EC-BD8 | reproduced | No slot after the last sleep. |
+| EC-BD9 | reproduced | As EC-BD7d. |
+| EC-BD10 | reproduced | Render. |
+| EC-BD11 | reproduced | S3. |
+| EC-BD12 | changed | No last-nap-owner fallback. This is a conflict inside EDGE_CASES.md, not a DOMAIN matter: EC-OW6b pins the opposite, and Jake decides which pin dies. Needs Jake's sign-off. |
+| EC-BD13 | reproduced | Owner pass. |
+| EC-P1 | reproduced | Render draws one wind-down per upcoming sleep. |
+| EC-P2 | reproduced | Render. |
+| EC-P3 | reproduced | A forecast with an owner is still a forecast. |
+| EC-P4 | reproduced | Same. |
+| EC-P5 | reproduced | Render. |
+| EC-P6 | reproduced | Owner pass. |
+| EC-P7 | reproduced | Owner pass. |
+| EC-P8 | changed | No last-nap-owner fallback. A conflict inside EDGE_CASES.md: EC-OW6 pins the opposite, and Jake decides which pin dies. Needs Jake's sign-off. |
+| EC-P9 | reproduced | Render. |
+| EC-P10 | reproduced | Render. |
+| EC-P11 | reproduced | Render. |
+| EC-P12 | reproduced | Render. |
+| EC-DF1 | reproduced | No label when disabled. |
+| EC-DF2 | reproduced | No bedtime, no label. |
+| EC-DF3 | changed | Bedtime 19:00, chain forecasts 19:45 and 22:15. The logged 21:30 bottle's nearest forecast is 22:15, ahead, so 19:45 stays as an unconfirmed forecast and, being the first bottle after bedtime, carries "Dream Feed"; the logged 21:30 does not. Follows from the chain running past bedtime (the bedtime-cap row in section 5); restoring the cap restores the pin. Needs Jake's sign-off. |
+| EC-DF4 | reproduced | Owner on the fact stays. |
+| EC-DF5 | changed | No clamp; there is no dream feed time. DOMAIN section 5 "no special anchor math". Needs Jake's sign-off. |
+| EC-DF6 | changed | No floor; same sentence. Needs Jake's sign-off. |
+| EC-DF7 | reproduced | Label. |
+| EC-DF8 | reproduced | It is a bottle in the drawer. |
+| EC-PU1 | reproduced | P1. |
+| EC-PU2 | reproduced | P1. |
+| EC-PU3 | reproduced | P1: a day with no wake time has nothing to move the first pump to, so it stays at 10:30. |
+| EC-PU4 | reproduced | A fact on entry k fills entry k. |
+| EC-PU5 | changed | A pump slot's identity is its settings entry, not `pump_10:30`. No user-visible change; stored keys map at read. Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
+| EC-EX1 | reproduced | Read seam. |
+| EC-EX2 | reproduced | Read seam. |
+| EC-EX3 | reproduced | Render. |
+| EC-EX4 | reproduced | Render. |
+| EC-EX5 | reproduced | Render. |
+| EC-DR1 (recurring) | reproduced | P1. |
+| EC-DR2 (recurring) | reproduced | P1. |
+| EC-DR3 (recurring) | reproduced | P1. |
+| EC-DR4 (recurring) | reproduced | P1. |
+| EC-DR5 (recurring) | reproduced | Entry identity. |
+| EC-DR6 (recurring) | reproduced | `dismissed`. |
+| EC-DR7 (recurring) | reproduced | Read seam. |
+| EC-OW1 | reproduced | A fact keeps its cleared owner; facts are never stamped. |
+| EC-OW2 | reproduced | Owner pass. |
+| EC-OW3 | reproduced | Owner pass. |
+| EC-OW4 | reproduced | Owner pass. |
+| EC-OW5 | reproduced | Owner pass. |
+| EC-OW6 | reproduced | Owner pass. |
+| EC-OW6b | reproduced | Owner pass. |
+| EC-OW7 | reproduced | Owner on the fact. |
+| EC-OW8 | reproduced | Pump default. |
+| EC-OW9 | changed | No opposite-of-bedtime owner; the dream feed is a label on an ordinary bottle, which takes the bottle owner rules. DOMAIN section 5 "just a bottle with a label". Needs Jake's sign-off. |
+| EC-OW9b | changed | The bottle takes the bottle owner rules: unset only if the template's bottle-owner list has no entry at that bottle's position; with an entry, that owner applies, which the pin forbids. DOMAIN section 5 "just a bottle with a label". Needs Jake's sign-off. |
+| EC-OW10 | reproduced | A manual owner wins under the bottle rules too. |
+| EC-DR1 (drawer) | reproduced | Drawer. |
+| EC-DR2 (drawer) | reproduced | Drawer. |
+| EC-DR3 (drawer) | reproduced | Drawer. |
+| EC-DR4 (drawer) | reproduced | Drawer. |
+| EC-DR5 (drawer) | reproduced | Write path. |
+| EC-DR6 (drawer) | reproduced | A time edit onto a forecast makes a fact. |
+| EC-DR7 (drawer) | changed | An owner-only edit on a forecast is a positional attachment, not a fact; nothing becomes `recorded`. `CONTEXT.md` "recorded" already says so. Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
+| EC-DR8 (drawer) | reproduced | Write path. |
+| EC-DR9 (drawer) | reproduced | Drawer. |
+| EC-DR10 (drawer) | reproduced | Drawer. |
+| EC-DR11 (drawer) | changed | For a forecast nap the drawer shows Delete (PR #322) and it dismisses the slot, with no undo; for other forecasts there is still no delete button. DOMAIN section 3 "a missed nap is not a nap that moved; it is a nap that did not occur". Needs Jake's sign-off. |
+| EC-DR12 (drawer) | changed | Delete on a forecast nap writes the dismissal to the Day doc; it is not a no-op. Same sentence. Needs Jake's sign-off. |
+| EC-DR13 (drawer) | changed | The new doc gets a uuid, not `manual-${Date.now()}`, and carries no `eventKey`; the forecast's position is what it realized. Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
+| EC-DA1 | reproduced | First sleep slot without a fact is nap 2. |
+| EC-DA2 | reproduced | An owner attachment is not a fact. |
+| EC-DA3 | reproduced | One slot. |
+| EC-DA4 | reproduced | Dashboard. |
+| EC-DA5 | reproduced | Dashboard. |
+| EC-DA6 | reproduced | Dashboard. |
+| EC-DA7 | reproduced | Hook. |
+| EC-T1 | reproduced | Render. |
+| EC-T2 | reproduced | Render. |
+| EC-T3 | reproduced | Render. |
+| EC-T4 | reproduced | Render. |
+| EC-T5 | reproduced | Render. |
+| EC-T6 | reproduced | Render. |
+| EC-T7 | reproduced | Render. |
+| EC-T8 | reproduced | Render. |
+| EC-T9 | reproduced | Render. |
+| EC-T10 | reproduced | Render. |
+| EC-T11 | reproduced | Render. |
+| EC-T12 | reproduced | Render. |
+| EC-T13 | reproduced | Render. |
+| EC-T14 | reproduced | Render. |
+| EC-T15 | reproduced | Render. |
+| EC-T16 | reproduced | Render. |
+| EC-T17 | reproduced | Render. |
+| EC-L1 | reproduced | Repository. |
+| EC-L2 | reproduced | Repository. |
+| EC-L3 | reproduced | Repository. |
+| EC-PL1 | reproduced | Owner overrides apply after the engine; the bedtime math never sees them. |
+| EC-PL2 | reproduced | A fact's owner, cleared included, is never re-stamped. |
+| EC-PL3 | reproduced | Wind-down is drawn for the sleeps that exist. |
+| EC-PL4 | changed | No bottle is suppressed after bedtime, so there is nothing to renumber around; labels run over the whole list and the user sees "Bottle N" continue past bedtime in order. DOMAIN section 2 "stops at midnight". Needs Jake's sign-off. |
+| EC-PL5 | reproduced | Structural. |
+| EC-S1 | reproduced | Converter. |
+| EC-S2 | reproduced | Converter. |
+| EC-S3 | reproduced | Converter. |
+| EC-S4 | reproduced | Hook. |
+| EC-SE1 | reproduced | Settings. |
+| EC-SE2 | reproduced | Settings. |
+| EC-SE3 | reproduced | Settings. |
+| EC-SE4 | reproduced | Settings. |
+| EC-CC1 | reproduced | One walk. |
+| EC-CC2 | changed | The engine rewrites no `eventKey`; labels are assigned at render and the stored key is not read for bottles, so there is no in-memory key to differ. The chips on screen are the same. Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
+| EC-PUNT1 | reproduced | `dismissed` per day. |
+| EC-PUNT2 | reproduced | Outside the engine. |
+| EC-PUNT3 | reproduced | Outside the engine. |
+
+### Changes
+
+Each line: the case, the outcome this model produces, and what forces
+it: a DOMAIN sentence, a conflict inside EDGE_CASES.md, a choice this
+document makes, or code already shipped. Every one needs Jake's
+sign-off.
+
+Forced by DOMAIN:
+
+- EC-B8: a 19:30 forecast bottle stays. Section 2, "the bottle cascade
+  stops at midnight".
+- EC-B10: no 02:00 or 06:00 forecasts on today. Section 2, "anything
+  past midnight belongs to tomorrow". Section 5 says the opposite; Jake
+  has to pick, and the model follows section 2 until he does.
+- EC-B10b: a fifth bottle is forecast. Section 2, "NOT a hard cap". The
+  old spec already retired this case with R5.12.
+- EC-BD7b: bedtime is emitted. Section 1, "when entries run out, the
+  cadence simply continues".
+- EC-DF5 and EC-DF6: no dream feed time, no clamp, no floor. Section 5,
+  "no special anchor math".
+- EC-OW9 and EC-OW9b: dream feed owner follows the bottle owner rules.
+  Section 5, "just a bottle with a label".
+- EC-PL4: bottles after bedtime are not suppressed; labels continue in
+  order. Section 2, "the bottle cascade stops at midnight".
+- EC-DF3: the 19:45 unconfirmed forecast carries the dream feed label,
+  not the logged 21:30 bottle. Section 2, "stops at midnight", with
+  section 5, "the first bottle that lands after the actual bedtime".
+  Restoring the bedtime cap (section 5) restores the pin.
+
+Already changed by shipped code (PR #322, R3.11 and R3.12):
+
+- EC-DR11 and EC-DR12 (drawer): Delete on a forecast nap dismisses the
+  slot and writes to the Day doc, with no undo. The pins predate the
+  branch; DOMAIN section 3's "a nap that did not occur" paragraph was
+  added with it.
+
+Conflicts inside EDGE_CASES.md, for Jake to settle:
+
+- EC-BD12 and EC-P8: no last-nap-owner fallback. EC-OW6 and EC-OW6b pin
+  the opposite. The model follows the revised pins; Jake decides which
+  pin dies.
+
+Model choices, not forced by DOMAIN:
+
+- EC-B4 and EC-B6: a passed forecast stays a forecast (reading B in
+  section 2). B4: 12:00 is "Bottle 3" and 14:00 "Bottle 4", with 07:10
+  and 10:00 left as unconfirmed forecasts. B6: the bottle goes to the
+  near edge, 14:30, not 15:30. Reading A reverts both.
+- EC-N3: no zero-length wake window is emitted for an empty gap.
+- EC-B2, EC-B16, EC-DR13 (drawer), EC-CC2: forecasts carry no
+  `eventKey`, facts get uuids, labels are assigned at render. The chips
+  on screen are the same.
+- EC-N18: a stored wake window doc contributes its owner, not its label.
+- EC-PU5: pump slot identity is the settings entry, not `pump_HH:MM`;
+  the time-encoded key was the cause of f76.
+- EC-DR7 (drawer): an owner-only edit on a forecast leaves it a
+  forecast and writes no doc.
+
+Changes versus the shipped code that EDGE_CASES.md does not pin, each
+with an approve or restore line in section 5: no auto-promote, no
+putdown-anchor snap, no overnight seed, no bedtime cap on the bottle
+chain, no projected dream-feed bottle, the cold-start seed, no daycare
+nap-shift, and S3's logged-bedtime test, under which EC-BD7c keeps nap
+3 where the code's crowding check drops it (wake window 3 to 18:30).
+
+## 7 Migration shape
+
+The first family to collapse is the clock. Removing `nowMinutes` from
+the engine deletes the auto-promote pass in `evaluator.ts`, the three
+`nowMinutes` guards in `bottleSnap.ts`, and `R15.4`. It adds one
+render-side flag, "unconfirmed", on any forecast at or before now, and
+it changes what the day-close freeze writes. Today
+`forecastSnapshotDocs` turns the closing day's forecast bottles into
+`recorded` docs, which is the auto-promote lie made permanent. It
+should instead write them with a state that reads back as a forecast
+(a `lifecycle.state` of `"projected"` is currently refused by the
+converter, so either that refusal lifts for the day-close path or an
+`unconfirmed: true` flag rides on a `recorded` doc), so history reads
+"the app guessed 10:10", not "10:10, 5 oz, happened". Totals and
+ordinals count facts only, a selector change. The write path keeps
+deciding "after the fact" with the clock it has at save time, so R5.14's
+tagging table survives untouched. This family goes first because every
+other family's tests assert `recorded` on past-time forecasts (ADR-0006
+flipped 144 of them), and they flip back mechanically once the pass is
+gone.
+
+The second family is bottles, and it is mostly deletion. One thing
+needs Jake before it starts: DOMAIN section 2 stops the chain at
+midnight and section 5 says overnight bottles are projected "up to
+`tomorrowWake`". The model follows section 2; if section 5 wins, F5's
+cap moves to tomorrow's wake and EC-B10 reverts to reproduced. The
+bedtime cap in `forwardCapFor`, the overnight seed from f54, the projected
+dream-feed slot (`RuleDreamFeedEmit`) with `dreamFeedTime` and `suppressedDreamFeed`,
+and the `snapToPutdown` and `snapForwardToNapEnd` steps all go. What
+stays is the walk in `computeBottleProjectionTimes`, with F3's
+logged-nap clause replacing the past-edge clause in `snapOutOfNap` and
+the `realizedForecast` window kept as is. The cold-start seed returns
+as a count on `settings.bottleChain` (DOMAIN section 2 names it
+`bottlesPerDay`; the engine stopped reading it in commit `81e2554` and
+the schema still has it). Identity changes only for new docs:
+`recordedIdForEvent` mints a uuid for bottles. Existing
+`recorded_bottle_t<startTime>` ids are opaque strings and keep working;
+`isRecordedBottleId` becomes "not a `proj_` id". Bottle `eventKey`
+values on stored docs stop being read; the renumber pass and
+`bottleIndexFromKey` go, and labels come from position at render.
+`Day.ownerOverrides` already keys bottles by position, so nothing there
+moves.
+
+The third family is sleeps. `naps.ts` keeps its loop but matches a
+logged sleep to a position by sorting the day's logged sleeps by start
+time, not by parsing `nap_N` out of the key. Existing data agrees
+wherever keys were assigned in clock order, which R3.12 now guarantees
+for FAB naps too. `Day.suppressedNapKeys` already reads as positions;
+it has no undo path and none is added. The crowding check against a
+logged bedtime becomes the closest-final-window test in S3, and the
+dismissed-last-nap bedtime from PR #322 is S3's second clause.
+Recorded `wake_window` docs stop being
+events: the read seam turns each one into a positional owner override,
+and `R4.2` and its `assertAfter` go. Nap and bedtime ids
+(`recorded_nap_2`, `recorded_bedtime`) are fine as opaque ids; new ones
+get uuids and the `id === eventKey` convention in DATA_MODEL `R1.1` is
+retired.
+
+Owners leave the engine as the fourth family: `owners.ts` and
+`wakeWindowOverrides.ts` become one pass in `src/v3/ui/`, after
+`projectDay` and before the label pass, with today's precedence. The
+evaluator, `topoSort`, the fixed-point loop and `checkRealityWins` go
+with them; one walk has nothing to order and no rule that could mutate
+a fact, and reality-wins becomes a property test on `projectDay`.
+
+Scheduled slots are last and smallest. Pumps key off the settings entry
+index: a stored `pump_HH:MM` key maps to the entry with that time at
+read, and one matching no entry is an extra. The block-overlap
+suppression in `pumps.ts` goes, which closes f76. Recurring and daycare
+already key off their entries and lose only the nap-shift rule.
+
+The wrong guess that would cost the most is in section 2: that a
+passed forecast should stay a forecast. If Jake decides the daycare
+problem is fully solved by R5.14's backfill and wants passed forecasts
+to count again, the engine does not change at all. The cost sits in
+three places: the render flag becomes a lifecycle flip (one map over
+the output, which is what `evaluator.ts` does today), the totals
+selectors count unconfirmed slots again, and the day-close freeze
+writes `recorded` again. That is why the clock leaves the engine first
+and lives in one render pass. The second most expensive wrong guess is
+F3's logged-nap clause; if a logged nap should not push the bottle
+after it, the clause deletes and the near-edge rule stands alone, with
+nothing stored depending on it. The cheapest to reverse is the
+putdown-anchor drop: a clause in F3 and a sentence in DOMAIN section 4.
