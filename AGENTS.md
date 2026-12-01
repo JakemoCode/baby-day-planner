@@ -39,7 +39,7 @@ Workspace-wide testing discipline applies: see `~/Workspace/.claude/rules/testin
 
 - **Test runner**: Vitest. Two scripts:
   - `pnpm test` — unit + component tests. Runs in CI.
-  - `pnpm test:integration` runs emulator-backed integration tests in `tests/integration/` and `src/v3/repositories/*.test.ts`. **Pre-push hook only; not yet in CI.** It boots its own Firestore emulator (`firebase emulators:exec`) and tears it down on exit, so a running dev server silently loses Firestore. Warn first. Afterward, restart `firebase emulators:start --only firestore --project baby-day-planner-local` in the background and wait for `lsof -ti:8080` to return a PID. An emulator restart wipes local data. If an emulator is already up, run `pnpm exec vitest run src/repositories src/v3/repositories tests/integration` instead, as the pre-push hook does.
+  - `pnpm test:integration` runs emulator-backed integration tests in `tests/integration/` and `src/v3/repositories/*.test.ts`. **Pre-push hook only; not yet in CI.** It boots its own Firestore emulator (`firebase emulators:exec`) and tears it down on exit, so a running dev server silently loses Firestore. Warn first. Afterward, restart `firebase emulators:start --only auth,firestore --project baby-day-planner-local` in the background and wait for `lsof -ti:8080` to return a PID. An emulator restart wipes local data. If an emulator is already up, run `pnpm exec vitest run src/repositories src/v3/repositories tests/integration` instead, as the pre-push hook does.
 - **Real Firestore emulator infra**: `tests/integration/firestore-test-utils.ts` exports `startTestEnv()` + `ALLOWED_USER` / `FORBIDDEN_USER`. Repository tests already use this; new write-path or hook-chain tests should too.
 - **Engine tests**: live in `src/v3/engine/rules/*.test.ts`. All exercise the **real** `projectDay` — no engine mocks. New rule tests must follow.
 - **Hook tests**: should use the real engine via `projectDay`. The pre-2026-05-12 pattern of mocking the engine (`vi.mock("../engine/projectDay")`) is a known anti-pattern; tests of that shape are being migrated (PR #121 was the first).
@@ -50,6 +50,14 @@ Workspace-wide testing discipline applies: see `~/Workspace/.claude/rules/testin
 - **A11y tests**: every `"use client"` component under `src/**/components/**` has a sibling `<Name>.a11y.test.tsx` that renders its visible state and asserts `expect(await axe(container)).toHaveNoViolations()` (helpers in `src/test-utils.tsx`; `color-contrast` is off — jsdom can't measure it, that's `/design-audit`'s job). CI enforces existence via `pnpm check:a11y-coverage`. When you add or change such a component, add/update its a11y test in the same PR. A component that genuinely needs none opts out with a `// a11y-exempt: <reason>` comment. The gate checks existence only — keeping the test meaningful when the component changes is on you and the review loop.
 - **Pre-push in a worktree.** `core.hooksPath` is an absolute path to the main checkout's `.husky`, so the pre-push hook does run on worktree pushes. It fails typecheck until you run `pnpm install` in the worktree. If `git config core.hooksPath` ever returns the relative `.husky/_`, a fresh worktree has no hook (that dir is generated and gitignored), so run `pnpm typecheck && pnpm lint && pnpm format:check && pnpm test` by hand. PR #281 went red on `format:check` that way.
 - **Pre-push harness quirk**: `pnpm test` runs the same harness as CI. `npx vitest run` exposes a flaky `uniqueRecordedKeys` test from order pollution that `pnpm test` does not — use `pnpm test` for local pre-push verification.
+- **pnpm off PATH.** Use `corepack pnpm <cmd>`. The pre-push hook calls bare `pnpm`, so put a shim dir that forwards to `corepack pnpm` on `PATH` for the push.
+- **Never run `node_modules/.bin/husky <anything>`.** Husky treats its first argument as the hooks directory and rewrites the shared `core.hooksPath`. If it happens, set `core.hooksPath` back to the absolute path of the main checkout's `.husky/_`.
+- **One session on the emulator.** Sessions share the Firestore emulator on :8080, and the pre-push integration step reuses it when it is up. Two sessions running that step at once flake with `PERMISSION_DENIED`. Run it when no other session is.
+- **Emulator flags.** Start with `--only auth,firestore`. Firestore alone breaks login, because the app signs in through the Auth emulator on :9099.
+
+## Review
+
+On a branch, commit, then run `/pr-grade` as the per-PR review. Fix P1 and P2, re-grade, and paste the `## Grade` block into the PR body. Run `/code-review high --fix` on about every fifth PR, or when a grader finding suggests the correctness layer slipped.
 
 ## Write-path-fix PRs
 
