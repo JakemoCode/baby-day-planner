@@ -130,6 +130,7 @@ Periods end yesterday (today is not archived). Values come from recorded events 
 - **PeriodPicker**: 7D / 14D / 30D / 90D / All. The choice lives in `?range=` so the browser Back button from a day returns to the same view. The day page's own "← History" link goes to `/history`. "All" starts at the child's first archived day.
 - **MetricTrendView**: hero average, **TrendChart**, low/high/logged stats, and a by-day table (by-week past 45 days).
 - **TrendChart**: bars for amounts and durations, a line for clock times (wake-up, bedtime). Dashed average line with its legend above the plot. Tap or arrow-key a bar or point to read that day; "View day" links to `/history/[date]`. Past 45 days each mark is a weekly average.
+- **NapTimingChart** (Nap time only, under "When naps happen"): dates across, time of day down, in half-hour rows sized to the period's earliest nap start and latest nap end. A cell's shade is the share of that half hour asleep; past 45 days each column is a week and the shade is the share of logged days asleep then. A day with no recorded nap is a blank column. No tap-to-read.
 
 ### Archived day (`/history/[date]`)
 

@@ -31,6 +31,19 @@ function aPump(start: number, volume?: { left: number; right: number }): Event {
 }
 
 describe("summarizeDay", () => {
+  it("keeps each recorded nap's interval, earliest first", () => {
+    const s = summarizeDay(archived, [
+      aRecordedNap({ eventKey: "nap_2", start: 13 * 60, end: 13 * 60 + 40 }),
+      aProjectedNap({ eventKey: "nap_4", start: 16 * 60, end: 16 * 60 + 30 }),
+      aRecordedNap({ eventKey: "nap_1", start: 9 * 60, end: 10 * 60 + 15 }),
+      aRecordedNap({ eventKey: "nap_3", start: 15 * 60 }),
+    ]);
+    expect(s.naps).toEqual([
+      { start: 9 * 60, end: 10 * 60 + 15 },
+      { start: 13 * 60, end: 13 * 60 + 40 },
+    ]);
+  });
+
   it("counts a nap once when duplicate docs share its slot key", () => {
     const s = summarizeDay(archived, [
       aRecordedNap({ id: "nap_1", eventKey: "nap_1", start: 9 * 60, end: 10 * 60 }),
@@ -44,6 +57,7 @@ describe("summarizeDay", () => {
     ]);
     expect(s.napCount).toBe(1);
     expect(s.napMinutes).toBe(75);
+    expect(s.naps).toEqual([{ start: 9 * 60, end: 10 * 60 + 15 }]);
   });
 
   it("reads bedtime from the most recently edited of duplicate bedtime docs", () => {

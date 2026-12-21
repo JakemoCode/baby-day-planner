@@ -12,6 +12,10 @@ export function aSummary(date: string, overrides: Partial<DaySummary> = {}): Day
     bottleOz: 24,
     napCount: 3,
     napMinutes: 180,
+    naps: [
+      { start: 9 * 60, end: 10 * 60 + 30 },
+      { start: 13 * 60, end: 14 * 60 + 30 },
+    ],
     bedtime: 19 * 60 + 15,
     nightSleepMinutes: 11 * 60,
     pumpCount: 4,

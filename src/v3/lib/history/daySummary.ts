@@ -13,6 +13,8 @@ export type DaySummary = {
   bottleOz: number;
   napCount: number;
   napMinutes: number;
+  /** Recorded naps as [start, end) in the day's frame, earliest first. */
+  naps: { start: TimeMin; end: TimeMin }[];
   /** Start of the recorded bedtime block, in the day's frame (may exceed 1440). */
   bedtime: TimeMin | null;
   nightSleepMinutes: number | null;
@@ -30,6 +32,7 @@ export function summarizeDay(day: Day, events: Event[]): DaySummary {
   let bottleOz = 0;
   let napCount = 0;
   let napMinutes = 0;
+  const naps: { start: TimeMin; end: TimeMin }[] = [];
   let bedtime: TimeMin | null = null;
   let nightSleepMinutes: number | null = null;
   let pumpCount = 0;
@@ -45,6 +48,7 @@ export function summarizeDay(day: Day, events: Event[]): DaySummary {
       if (e.endTime === undefined || e.endTime <= e.startTime) continue;
       napCount += 1;
       napMinutes += e.endTime - e.startTime;
+      naps.push({ start: e.startTime, end: e.endTime });
     } else if (e.type === "bedtime") {
       // A day has one bedtime; if stale duplicates exist, the earliest start wins.
       if (bedtime !== null && e.startTime >= bedtime) continue;
@@ -65,6 +69,7 @@ export function summarizeDay(day: Day, events: Event[]): DaySummary {
     bottleOz: round2(bottleOz),
     napCount,
     napMinutes,
+    naps: naps.sort((a, b) => a.start - b.start),
     bedtime,
     nightSleepMinutes,
     pumpCount,

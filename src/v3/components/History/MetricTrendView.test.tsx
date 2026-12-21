@@ -105,6 +105,15 @@ describe("MetricTrendView", () => {
     expect(screen.getByText("Each point is a weekly average. Tap one to read it.")).toBeVisible();
   });
 
+  it("shows when naps happen on the nap time trend only", () => {
+    const { unmount } = renderWithAuth(view({ metric: metricById("naps")! }));
+    expect(screen.getByRole("heading", { name: /when naps happen/i })).toBeVisible();
+    expect(screen.getByRole("img", { name: /nap timing/i })).toBeVisible();
+    unmount();
+    renderWithAuth(view());
+    expect(screen.queryByRole("heading", { name: /when naps happen/i })).toBeNull();
+  });
+
   it("says when nothing was logged in the period", () => {
     renderWithAuth(view({ history: week([]) }));
     expect(screen.getByText(/nothing logged/i)).toBeVisible();

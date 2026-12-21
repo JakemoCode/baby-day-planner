@@ -14,6 +14,8 @@ import {
   type RangePreset,
   type SeriesPoint,
 } from "@/v3/lib/history/series";
+import { buildNapGrid } from "@/v3/lib/history/napTiming";
+import { NapTimingChart } from "./NapTimingChart";
 import { PeriodPicker } from "./PeriodPicker";
 import { TrendChart } from "./TrendChart";
 import styles from "./MetricTrendView.module.css";
@@ -154,6 +156,27 @@ function TrendBody({
               <span className={styles.statNote}>days</span>
             </li>
           </ul>
+
+          {metric.id === "naps" && (
+            <section className={styles.tableSection} aria-labelledby="nap-timing-heading">
+              <h2 id="nap-timing-heading" className={styles.tableHeading}>
+                When naps happen
+              </h2>
+              <div className={styles.card}>
+                <NapTimingChart
+                  grid={buildNapGrid(summaries, range)}
+                  label={`Nap timing by time of day, ${rangeText}${weekly ? ", weekly" : ""}`}
+                />
+                <p className={styles.readout}>
+                  <span className={styles.hint}>
+                    {weekly
+                      ? "Each column is a week. Darker means more of those days napped then."
+                      : "Each column is a day. Darker means asleep for more of that half hour."}
+                  </span>
+                </p>
+              </div>
+            </section>
+          )}
 
           <section className={styles.tableSection}>
             <h2 className={styles.tableHeading}>{weekly ? "By week" : "By day"}</h2>

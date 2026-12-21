@@ -21,6 +21,7 @@ function summary(date: string, bottleOz: number, bottleCount = 5): DaySummary {
     bottleOz,
     napCount: 0,
     napMinutes: 0,
+    naps: [],
     bedtime: null,
     nightSleepMinutes: null,
     pumpCount: 0,
