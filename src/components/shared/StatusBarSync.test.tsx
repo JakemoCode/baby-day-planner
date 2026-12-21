@@ -1,15 +1,12 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { render } from "@/test-utils";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { render, waitFor } from "@/test-utils";
 import { StatusBarSync } from "./StatusBarSync";
 
-const route = vi.hoisted(() => ({ pathname: "/" }));
-vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
-
 const root = document.documentElement;
+const tags = () => document.querySelectorAll('meta[name="theme-color"]');
 
-function replaceThemeColor(content: string) {
-  document.querySelector('meta[name="theme-color"]')?.remove();
+function addThemeColor(content: string) {
   const meta = document.createElement("meta");
   meta.name = "theme-color";
   meta.content = content;
@@ -17,21 +14,41 @@ function replaceThemeColor(content: string) {
   return meta;
 }
 
+beforeEach(() => root.style.setProperty("--color-bg", "#15110d"));
+
 afterEach(() => {
-  document.querySelector('meta[name="theme-color"]')?.remove();
+  tags().forEach((tag) => tag.remove());
   root.style.removeProperty("--color-bg");
 });
 
 describe("StatusBarSync", () => {
-  it("restores the status bar color after a page change replaces the tag", () => {
-    root.style.setProperty("--color-bg", "#15110d");
-    replaceThemeColor("#15110d");
-    const { rerender } = render(<StatusBarSync />);
+  it("restores the status bar color when Next swaps the tag without a page change", async () => {
+    const first = addThemeColor("#15110d");
+    render(<StatusBarSync />);
 
-    const fresh = replaceThemeColor("#f0e9db");
-    route.pathname = "/history";
-    rerender(<StatusBarSync />);
+    first.remove();
+    const fresh = addThemeColor("#f0e9db");
 
-    expect(fresh.content).toBe("#15110d");
+    await waitFor(() => expect(fresh.content).toBe("#15110d"));
+  });
+
+  it("colors every tag when Next adds a second one", async () => {
+    const first = addThemeColor("#15110d");
+    render(<StatusBarSync />);
+
+    const second = addThemeColor("#f0e9db");
+
+    await waitFor(() => expect(second.content).toBe("#15110d"));
+    expect(first.content).toBe("#15110d");
+  });
+
+  it("stops watching once unmounted", async () => {
+    const { unmount } = render(<StatusBarSync />);
+    unmount();
+
+    const late = addThemeColor("#f0e9db");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(late.content).toBe("#f0e9db");
   });
 });
