@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { OwnerRef, OwnersConfig } from "../../schemas";
+import { ownerColor } from "../../ui/owners";
 
 const tokens = readFileSync(resolve(__dirname, "../../../styles/tokens.css"), "utf8");
 const banner = readFileSync(resolve(__dirname, "NowBanner.module.css"), "utf8");
@@ -24,23 +26,37 @@ function contrast(a: Rgb, b: Rgb) {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
+const owners: OwnersConfig = {
+  parent1: { displayName: "One" },
+  parent2: { displayName: "Two" },
+  other: ["a", "b", "c", "d"].map((id) => ({ id, displayName: id })),
+};
+const refs: OwnerRef[] = [
+  { slot: "parent1" },
+  { slot: "parent2" },
+  ...owners.other.map(({ id }) => ({ slot: "other" as const, otherId: id })),
+];
+const tints = refs.map((ref) => ownerColor(ref, owners)!.slice("var(".length, -1));
+
 describe("NowBanner at night", () => {
-  const pill = banner.match(/\.pill\s*{([^}]*)}/)![1]!;
-  const muted = banner.match(/\.muted\s*{([^}]*)}/)?.[1] ?? "";
-  const colorIn = (body: string) => body.match(/(?<![-a-z])color:\s*var\((--[a-z0-9-]+)\)/)?.[1];
-  // The label takes .pill's color; the elapsed time takes .muted's, when it sets one.
-  const texts = [colorIn(pill)!, colorIn(muted) ?? colorIn(pill)!];
-  const mixed = pill.match(
+  const texts = [...banner.matchAll(/(?<![-a-z])color:\s*var\((--[a-z0-9-]+)\)/g)].map(
+    (m) => m[1]!,
+  );
+  const [, percent, base] = banner.match(
     /background:\s*color-mix\(in srgb, var\(--owner-color, transparent\) (\d+)%, var\((--[a-z0-9-]+)\)\)/,
   )!;
 
-  it.each(["parent-1", "parent-2"])("keeps 4.5:1 text on the %s tint", (owner) => {
-    const share = Number(mixed[1]) / 100;
-    const tint = token(`--color-owner-${owner}`);
-    const base = token(mixed[2]!);
-    const background = tint.map((v, i) => v * share + base[i]! * (1 - share));
-    for (const name of texts) {
-      expect(contrast(token(name), background)).toBeGreaterThanOrEqual(4.5);
+  it("covers all six owner colors", () => {
+    expect(new Set(tints).size).toBe(6);
+    expect(texts).not.toHaveLength(0);
+  });
+
+  it.each(tints)("keeps every text color at 4.5:1 on the %s tint", (tint) => {
+    const share = Number(percent) / 100;
+    const under = token(base!);
+    const background = token(tint).map((v, i) => v * share + under[i]! * (1 - share));
+    for (const text of texts) {
+      expect(contrast(token(text), background)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
