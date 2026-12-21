@@ -106,7 +106,9 @@ function TrendBody({
                   </span>
                   {weekly ? (
                     <span className={styles.readoutDetail}>
-                      {picked.loggedDays === 0 ? "" : `avg of ${picked.loggedDays} days`}
+                      {picked.loggedDays === 0
+                        ? ""
+                        : `avg of ${picked.loggedDays} ${picked.loggedDays === 1 ? "day" : "days"}`}
                     </span>
                   ) : (
                     <>

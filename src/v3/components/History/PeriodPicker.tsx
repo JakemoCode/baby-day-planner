@@ -17,7 +17,8 @@ export function PeriodPicker({ value, onChange }: PeriodPickerProps) {
             className={styles.input}
             type="radio"
             name="history-period"
-            aria-label={preset.name}
+            // The name leads with the visible label so speech input can say "7D" (WCAG 2.5.3).
+            aria-label={`${preset.label}, ${preset.name.toLowerCase()}`}
             checked={preset.id === value}
             onChange={() => onChange(preset.id)}
           />

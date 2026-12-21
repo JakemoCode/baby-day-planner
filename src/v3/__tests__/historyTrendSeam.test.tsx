@@ -102,7 +102,7 @@ describe("history trend seam", () => {
     renderWithAuth(<TrendPage />);
     expect(await screen.findByRole("heading", { name: "Milk" })).toBeVisible();
     await waitFor(() => expect(screen.getByTestId("trend-hero")).toHaveTextContent("10 oz"));
-    expect(screen.getByRole("radio", { name: "Last 7 days" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /last 7 days/i })).toBeChecked();
     const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(7);
     expect(rows[0]).toHaveTextContent("2 bottles");
@@ -112,7 +112,7 @@ describe("history trend seam", () => {
     renderWithAuth(<TrendPage />);
     await waitFor(() => expect(screen.getByTestId("trend-hero")).toHaveTextContent("10 oz"));
 
-    await userEvent.click(screen.getByRole("radio", { name: "All history" }));
+    await userEvent.click(screen.getByRole("radio", { name: /all history/i }));
 
     expect(replaceMock).toHaveBeenCalledWith("/history/trends/milk?range=all", { scroll: false });
     // 7 days at 10 oz + 13 days at 30 oz = 23 oz average over 20 days.

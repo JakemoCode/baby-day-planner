@@ -120,14 +120,14 @@ Sign-in flow + `(authed)` layout already shipped in Plan B.
 - **HistoryList**: vertical list of HistoryDayCards for the same 7 days
 - **HistoryDayCard**: date + summary (e.g., "Sat, May 3 · 5 bottles · 4 naps") → tap → `/history/[date]`
 
-Periods end yesterday (today is not archived). Values come from recorded events only; a day with nothing logged for a field is a gap, not a zero.
+Periods end yesterday (today is not archived). Values come from recorded events only, except wake-up, which is the archived day's `wakeTime`. That field is written at rollover even when nobody confirmed it (auto-rollover uses the default wake), and it also ends the previous night's sleep. A day with nothing logged for a field is a gap, not a zero.
 
 ### Field trend (`/history/trends/[metric]`)
 
 **Purpose:** One field over a period from 7 days to the child's whole history.
 
 **Components:**
-- **PeriodPicker**: 7D / 14D / 30D / 90D / All. The choice lives in `?range=` so Back from a day returns to the same view. "All" starts at the child's first archived day.
+- **PeriodPicker**: 7D / 14D / 30D / 90D / All. The choice lives in `?range=` so the browser Back button from a day returns to the same view. The day page's own "← History" link goes to `/history`. "All" starts at the child's first archived day.
 - **MetricTrendView**: hero average, **TrendChart**, low/high/logged stats, and a by-day table (by-week past 45 days).
 - **TrendChart**: bars for amounts and durations, a line for clock times (wake-up, bedtime). Dashed average line with its legend above the plot. Tap or arrow-key a bar or point to read that day; "View day" links to `/history/[date]`. Past 45 days each mark is a weekly average.
 

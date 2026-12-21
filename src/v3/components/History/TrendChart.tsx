@@ -225,7 +225,8 @@ export function TrendChart({
               y={HEIGHT - 6}
               textAnchor={position === 0 ? "start" : i === last ? "end" : "middle"}
             >
-              {formatDay(points[i].from)}
+              {/* The right edge names the last day covered, not the last week's start. */}
+              {formatDay(i === last && position > 0 ? points[i].to : points[i].from)}
             </text>
           ) : null,
         )}

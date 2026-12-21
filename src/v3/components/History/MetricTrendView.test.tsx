@@ -114,7 +114,7 @@ describe("MetricTrendView", () => {
   it("passes period changes up", async () => {
     const onPresetChange = vi.fn();
     renderWithAuth(view({ onPresetChange }));
-    await userEvent.click(screen.getByRole("radio", { name: "Last 30 days" }));
+    await userEvent.click(screen.getByRole("radio", { name: /last 30 days/i }));
     expect(onPresetChange).toHaveBeenCalledWith("30");
   });
 
