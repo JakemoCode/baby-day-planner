@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three baby timelines</title>
+<meta name="claude:search" content="Design study with three phone mock-ups of a baby day-planner timeline: Thread, Chapters, and Near and far. Each is shown by day and at night with the same invented day of naps, bottles and pumps. Scroll the phones, open past chapters, or move the near window. Warm cream and sage look, dark version for the nursery.">
+<style>
+:root{color-scheme:light dark;--page:light-dark(#b9cbb5,#25301f);--ink:light-dark(#1f2a1d,#e4e8da);--soft:light-dark(#36452f,#b7c3aa)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 ui-rounded,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:clamp(24px,4vw,56px) max(16px,3vw)}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0 0 12px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:30px;line-height:1.1;margin:0 0 8px;letter-spacing:-.015em}
+main>p{max-width:66ch;margin:0;color:var(--soft)}
+section{display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,390px));gap:clamp(16px,2.4vw,32px);padding-top:clamp(40px,6vw,72px);align-items:start}
+section>div p{margin:0 0 12px;color:var(--soft)}
+section>div b{color:var(--ink)}
+figure{margin:0}figcaption{font-size:14px;margin-top:8px;color:var(--soft)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:start;vertical-align:top;padding:12px 14px 12px 0;border-top:1px solid color-mix(in srgb,var(--ink) 25%,transparent)}
+thead th{border:0}
+.end{padding-top:clamp(40px,6vw,72px)}
+@media(max-width:1100px){section{grid-template-columns:repeat(2,minmax(0,390px));justify-content:center}section>div{grid-column:1/-1}}
+@media(max-width:640px){section{grid-template-columns:minmax(0,390px)}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid color-mix(in srgb,var(--ink) 25%,transparent)}.stack td,.stack th{border:0;padding:2px 0}.stack td::before{content:attr(data-l) ": ";font-weight:600}}
+
+/* Phone, in the app's Oat tokens */
+.ph{--bg:#f0e9db;--sf:#fffdf8;--fg:#2a2520;--fs:#4a4138;--mu:#6f665d;--bd:#e6dfd1;--bs:#cfc6b6;--ac:#4d6e4b;--as:#c3d3c0;--dg:#a64f3a;--ru:#bc5b2e;--pu:#9b7bb3;--ho:#b8943f;--sam:#7a8fa9;--alex:#ce8e7e;--on:#2a2520;color-scheme:light;
+ height:780px;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);border-radius:26px;overflow:hidden;box-shadow:0 14px 34px rgba(20,28,16,.28);font-size:15px;line-height:1.3;font-variant-numeric:tabular-nums;position:relative}
+.ph.night{--bg:#15110d;--sf:#1e1915;--fg:#e2d5c0;--fs:#b9ab95;--mu:#94866f;--bd:#2e2720;--bs:#40372d;--ac:#93ad8a;--as:#34402f;--dg:#d5826a;--ru:#cf7646;--pu:#a78cc0;--ho:#c9a548;--sam:#8ea2ba;--alex:#d49a8a;--on:#15110d;color-scheme:dark}
+.ph header{flex:none;height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--sf);border-bottom:1px solid var(--bd)}
+.ph header small{display:block;font-size:13px;color:var(--mu)}
+.ph nav{flex:none;height:60px;display:grid;grid-template-columns:repeat(3,1fr);background:var(--sf);border-top:1px solid var(--bd);font-size:13px;color:var(--mu);place-items:center}
+.ph nav b{color:var(--ac);font-weight:600}
+.ph svg{display:block}
+.scr{flex:1;position:relative;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--bs) transparent}
+.fab{position:absolute;right:16px;bottom:76px;width:56px;height:56px;border-radius:50%;background:var(--ac);color:var(--sf);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.ph button,.ph summary{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:inherit;cursor:pointer}
+.ph :focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:8px}
+.ph .o{display:inline-grid;place-items:center;gap:0;width:20px;height:20px;border-radius:50%;background:var(--c);color:var(--on)!important;font-size:12px!important;font-weight:700;line-height:1;flex:none}
+.g{flex:none;display:block}
+.nowt{color:var(--dg);font-weight:700}
+
+/* Thread */
+.th{position:relative}.th>svg{position:absolute;inset:0}
+.lb{position:absolute;height:42px;display:flex;flex-direction:column;justify-content:center}
+.lb b{font-weight:600;white-space:nowrap}.lb span{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mu);white-space:nowrap}
+.lb.l{align-items:flex-end;text-align:right}
+.lb.fc b{color:var(--fs);font-weight:500}
+
+/* Chapters */
+.ch{padding-bottom:84px}
+.sg{padding:14px 16px 8px}
+.sg h3,.sl h3{margin:0;font-size:19px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+h3 small{font-size:14px;font-weight:400;color:var(--fs)}
+.sl{background:var(--as);padding:12px 16px}
+.sl.fc{background:color-mix(in srgb,var(--as) 48%,var(--bg))}
+.rw{display:grid;grid-template-columns:58px 20px 1fr auto;gap:10px;align-items:center;width:100%;min-height:46px}
+.rw time{color:var(--fs)}.rw b{font-weight:600}.rw.fc b{font-weight:500}.rw i{font-style:normal;color:var(--mu)}
+.ln{display:flex;align-items:center;gap:10px;height:26px}.ln::after{content:"";flex:1;height:2px;background:var(--dg)}
+.ph summary{list-style:none;min-height:46px;display:flex;align-items:center;gap:12px;padding:0 16px}.ph summary::-webkit-details-marker{display:none}
+.ph summary>b{font-weight:600;white-space:nowrap}.ph summary>span{display:flex;gap:12px;margin-left:auto;color:var(--fs);font-size:14px}.ph summary span span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.ph details .in{padding:0 16px 8px}.ph details.z{background:var(--as)}
+.ph summary::after{content:"";flex:none;width:7px;height:7px;border:solid var(--mu);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px)}.ph details[open] summary::after{transform:rotate(225deg)}
+
+/* Near and far */
+.nf{height:100%;position:relative;overflow:hidden}
+.near{position:absolute;left:0;right:0;background:var(--sf);box-shadow:0 0 0 1px var(--bd),0 4px 18px rgba(42,37,32,.1)}
+.bnd{position:absolute;left:0;right:0;background:var(--as)}.bnd.fc{background:color-mix(in srgb,var(--as) 50%,var(--sf))}
+.far{position:absolute;left:0;right:0;width:100%;z-index:2}
+.cap{position:absolute;left:16px;right:16px;font-size:14px;color:var(--fs);display:flex;justify-content:space-between;gap:8px}
+.cap b{color:var(--fg);font-weight:600}
+.hr{position:absolute;left:12px;font-size:13px;color:var(--mu);transform:translateY(-50%)}
+.pt{position:absolute;display:flex;align-items:center;gap:9px;height:46px;z-index:3}
+.pt b{display:block;font-size:17px;font-weight:600;white-space:nowrap}.pt.fc b{font-weight:500}.pt span span{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--fs);white-space:nowrap}
+.bar{position:absolute;width:10px;border-radius:5px;z-index:2}
+.nl{position:absolute;left:0;right:0;height:2px;background:var(--dg);z-index:4}
+.nl b{position:absolute;left:8px;top:-11px;background:var(--dg);color:var(--sf);font-size:13px;padding:2px 7px;border-radius:99px}
+.back{position:absolute;z-index:5;left:50%;translate:-50%;background:var(--ac)!important;color:var(--sf)!important;min-height:44px;padding:0 18px!important;border-radius:99px;font-weight:600!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Three new timelines, in Oat</h1>
+<p>Same day, same events, three ways to draw it. In all of them a filled mark has happened and a hollow one is a forecast, and nothing ever collapses into "3 events, tap to view". The phones scroll. The family and the day are invented.</p>
+
+<section id="thread"><div><h2>Thread</h2>
+<p><b>A string of beads, to scale.</b> Awake is the string. Sleep is a big bead on it, and the string swells into the bead at putdown.</p>
+<p>The baby's day hangs on the right, the grown-ups' on the left, so a pump during a nap sits beside it instead of on top of it.</p>
+<p>When times bunch up, labels slide apart and keep a line back to their exact minute.</p></div>
+<figure><div class="ph" data-v="thread" data-now="790"></div><figcaption>1:10 in the afternoon</figcaption></figure>
+<figure><div class="ph night" data-v="thread" data-now="1170"></div><figcaption>7:30 at night, just down</figcaption></figure></section>
+
+<section id="chapters"><div><h2>Chapters</h2>
+<p><b>The day as a baby lives it: awake, asleep, awake.</b> Each stretch is a chapter with its events in order. Sleep is a green band, and what happens during a nap is listed inside it.</p>
+<p>Finished chapters fold to one line. Tap one to open it.</p>
+<p>It reads as a list, so spacing no longer shows how long things take. Durations are written out instead.</p></div>
+<figure><div class="ph" data-v="chapters" data-now="790"></div><figcaption>1:10 in the afternoon</figcaption></figure>
+<figure><div class="ph night" data-v="chapters" data-now="1170"></div><figcaption>7:30 at night, just down</figcaption></figure></section>
+
+<section id="near"><div><h2>Near and far</h2>
+<p><b>The next few hours large, the rest of the day small, all on one screen.</b> There is no scrolling.</p>
+<p>The white sheet is four hours at full scale. Earlier and later are squeezed above and below it, with their totals.</p>
+<p>Tap the strip above or below to move the sheet there.</p></div>
+<figure><div class="ph" data-v="near" data-now="790"></div><figcaption>1:10 in the afternoon</figcaption></figure>
+<figure><div class="ph night" data-v="near" data-now="1170"></div><figcaption>7:30 at night, just down</figcaption></figure></section>
+
+<div class="end"><h2>How they compare with today's</h2>
+<table class="stack"><thead><tr><th></th><th>Today's</th><th>Thread</th><th>Chapters</th><th>Near and far</th></tr></thead><tbody id="cmp"></tbody></table></div>
+</main>
+<script>
+{
+const DAY=[
+{k:"bottle",n:"Bottle 1",s:425,oz:6,w:"Sam"},{k:"pump",n:"Pump",s:435,e:460,oz:6.5,w:"Alex"},
+{k:"nap",n:"Nap 1",s:510,e:580,w:"Sam"},{k:"bottle",n:"Bottle 2",s:605,oz:5.5,w:"Sam"},{k:"pump",n:"Pump",s:645,e:670,oz:4,w:"Alex"},
+{k:"nap",n:"Nap 2",s:715,e:770,w:"Sam"},{k:"bottle",n:"Bottle 3",s:810,oz:5.5,w:"Sam"},{k:"extra",n:"Pediatrician",s:825,e:870,w:"Alex"},
+{k:"put",n:"Putdown",s:880,e:895,w:"Sam"},{k:"nap",n:"Nap 3",s:895,e:955,w:"Sam"},{k:"pump",n:"Pump",s:900,e:925,oz:3.5,w:"Alex"},
+{k:"daily",n:"Cook",s:990,w:"Sam"},{k:"bottle",n:"Bottle 4",s:1015,oz:6,w:"Alex"},{k:"daily",n:"Bath",s:1090,w:"Alex"},{k:"bottle",n:"Bottle 5",s:1100,oz:6.5,w:"Sam"},
+{k:"put",n:"Putdown",s:1105,e:1120,w:"Sam"},{k:"bed",n:"Bedtime",s:1120,e:1830,w:"Sam"},{k:"pump",n:"Pump",s:1230,e:1255,w:"Alex"},{k:"bottle",n:"Dream feed",s:1260,w:"Sam"}];
+const WAKE=400,END=1830,COL={bottle:"--ru",pump:"--pu",extra:"--ho",daily:"--mu",nap:"--ac",bed:"--ac",put:"--ac"};
+const hm=m=>{m=((m%1440)+1440)%1440;const h=Math.floor(m/60);return (h%12||12)+":"+String(m%60).padStart(2,"0")};
+const ap=m=>(m%1440)<720?"a":"p",tm=m=>hm(m)+ap(m),rg=(a,b)=>(ap(a)===ap(b)?hm(a):tm(a))+" - "+tm(b);
+const dur=m=>m<60?m+"m":Math.floor(m/60)+"h"+(m%60?" "+m%60+"m":"");
+const own=w=>`<span class="o" style="--c:var(--${w.toLowerCase()})" role="img" aria-label="${w}">${w[0]}</span>`;
+const sleep=e=>e.k==="nap"||e.k==="bed",grown=e=>["pump","extra","daily"].includes(e.k),done=(e,now)=>e.s<=now;
+const glyph=(e,now)=>{const c=`var(${COL[e.k]})`,f=done(e,now)?c:"none";return `<svg class="g" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">${
+ e.k==="bottle"?`<circle cx="9" cy="9" r="6.5" fill="${f}" stroke="${c}" stroke-width="2"/>`:e.k==="put"?`<path d="M9 2 15 16H3Z" fill="${f}" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`:e.k==="daily"?`<circle cx="9" cy="9" r="4" fill="${f}" stroke="${c}" stroke-width="2"/>`:`<rect x="5" y="2" width="8" height="14" rx="4" fill="${f}" stroke="${c}" stroke-width="2"/>`}</svg>`};
+const events=now=>DAY.filter(e=>e.k!=="put"||e.s>now);
+const oz=(e,now)=>e.oz&&done(e,now)?e.oz+" oz":"";
+/* Slide labels apart, each as near its own minute as it can be. */
+const spread=(a,h)=>{const g=[];for(const y of a){g.push({y,n:1});while(g.length>1){const q=g.at(-1),p=g.at(-2);if(p.y+(p.n+q.n)*h/2<=q.y)break;g.splice(-2,2,{y:(p.y*p.n+q.y*q.n)/(p.n+q.n),n:p.n+q.n})}}
+ return g.flatMap(q=>Array.from({length:q.n},(_,i)=>q.y+(i-(q.n-1)/2)*h))};
+const state=now=>{const z=DAY.find(e=>sleep(e)&&e.s<=now&&e.e>now);if(z)return "asleep "+dur(now-z.s);const l=DAY.filter(e=>sleep(e)&&e.e<=now).at(-1);return "awake "+dur(now-(l?l.e:WAKE))};
+const V={};
+
+V.thread=(el,now)=>{
+ const W=el.clientWidth,X=Math.round(W*.51),P=1.6,NIGHT=1320,Y=m=>30+(Math.min(m,NIGHT)-WAKE)*P+Math.max(0,m-NIGHT)*.2,H=Y(END)+96;
+ const ev=events(now),s=[],dash=`stroke-dasharray="2 7" stroke-linecap="round"`;
+ s.push(`<line x1="${X}" x2="${X}" y1="${Y(WAKE)}" y2="${Y(now)}" stroke="var(--fs)" stroke-width="4" stroke-linecap="round"/><line x1="${X}" x2="${X}" y1="${Y(now)}" y2="${Y(END)}" stroke="var(--fs)" stroke-width="4" ${dash}/>`);
+ for(const e of ev.filter(e=>e.k==="put"))s.push(`<path d="M${X-2} ${Y(e.s)}C${X-3} ${Y(e.e)-6} ${X-22} ${Y(e.e)-4} ${X-23} ${Y(e.e)+24}H${X+23}C${X+22} ${Y(e.e)-4} ${X+3} ${Y(e.e)-6} ${X+2} ${Y(e.s)}Z" fill="var(--bs)"/>`);
+ for(const e of ev.filter(sleep)){const y=Y(e.s),h=Y(e.e)-y,id=`c${el.dataset.i}${e.s}`;
+  s.push(`<clipPath id="${id}"><rect x="${X-23}" y="${y}" width="46" height="${h}" rx="23"/></clipPath><rect x="${X-23}" y="${y}" width="46" height="${h}" rx="23" fill="var(--bg)"/>`);
+  if(e.s<now)s.push(`<rect clip-path="url(#${id})" x="${X-23}" y="${y}" width="46" height="${Y(Math.min(now,e.e))-y}" fill="var(--as)"/>`);
+  s.push(`<rect x="${X-23}" y="${y}" width="46" height="${h}" rx="23" fill="none" stroke="var(--ac)" stroke-width="2" ${e.e<=now?"":'stroke-dasharray="5 5"'}/>`)}
+ const side=(list,right)=>{const t=list.map(e=>e.k==="nap"?(Y(e.s)+Y(e.e))/2:e.k==="bed"?Y(e.s)+26:Y(e.s)+(e.e&&!right?(Y(e.e)-Y(e.s))/2:0)),p=spread(t,44);
+  return list.map((e,i)=>{const c=`var(${COL[e.k]})`,f=done(e,now)?c:"var(--bg)",y=t[i],ly=p[i];
+   const from=right?(sleep(e)?X+24:e.k==="put"?X+3:X+10):X-(e.k==="extra"?48:36),to=right?X+36:X-56;
+   s.push(`<path d="M${from} ${y}L${to} ${ly}" stroke="var(--bs)" stroke-width="1.5" fill="none"/>`);
+   if(e.k==="bottle")s.push(`<circle cx="${X}" cy="${y}" r="9" fill="${f}" stroke="${c}" stroke-width="2.5"/>`);
+   else if(e.k==="daily")s.push(`<path d="M${X-4} ${y}H${X-34}" stroke="var(--bs)" stroke-width="1.5"/><circle cx="${X-36}" cy="${y}" r="5" fill="${f}" stroke="${c}" stroke-width="2"/>`);
+   else if(!right)s.push(`<rect x="${X-(e.k==="extra"?47:36)}" y="${Y(e.s)}" width="9" height="${Y(e.e)-Y(e.s)}" rx="4.5" fill="${f}" stroke="${c}" stroke-width="2"/>`);
+   const when=sleep(e)?(e.k==="bed"?`${tm(e.s)} to ${tm(e.e)}`:rg(e.s,e.e)):tm(e.s),nm=e.k==="nap"?`${e.n}, ${dur(e.e-e.s)}`:oz(e,now)?`${e.n}, ${oz(e,now)}`:e.n;
+   return `<button type="button" class="lb ${right?"":"l"} ${done(e,now)?"":"fc"}" style="top:${ly-21}px;${right?`left:${X+42}px`:`right:${W-X+60}px`}"><b>${nm}</b><span>${when}${sleep(e)&&e.k==="bed"?"":own(e.w)}</span></button>`}).join("")};
+ const L=side(ev.filter(e=>!grown(e)),true)+side(ev.filter(grown),false);
+ s.push(`<path d="M0 ${Y(now)}H${X}" stroke="var(--dg)" stroke-width="2"/><circle cx="${X}" cy="${Y(now)}" r="7" fill="var(--dg)" stroke="var(--bg)" stroke-width="2"/>`);
+ el.innerHTML=`<div class="th" style="height:${H}px"><svg width="${W}" height="${H}" aria-hidden="true">${s.join("")}</svg>${L}
+ <button type="button" class="lb" style="top:${Y(WAKE)-21}px;left:${X+42}px"><b>Woke up</b><span>${tm(WAKE)}</span></button>
+ <div class="lb fc" style="top:${Y(END)-21}px;left:${X+42}px"><b>Wake-up</b><span>about ${tm(END)}</span></div>
+ <div style="position:absolute;left:12px;top:${Y(now)-24}px" class="nowt">${tm(now)}</div><div style="position:absolute;left:12px;top:${Y(now)+5}px;color:var(--fs)">${state(now)}</div></div>`;
+ el.scrollTop=Y(now)-210;
+};
+
+V.chapters=(el,now)=>{
+ const ev=events(now),z=ev.filter(sleep),segs=[];let t=WAKE;
+ for(const e of z){segs.push({s:t,e:e.s,z:null});segs.push({s:e.s,e:e.e,z:e});t=e.e}
+ const row=e=>`<button type="button" class="rw ${done(e,now)?"":"fc"}"><time>${tm(e.s)}</time>${glyph(e,now)}<span><b>${e.k==="put"?"Start putdown":e.n}</b> <i>${oz(e,now)||(e.e&&e.k!=="put"?dur(e.e-e.s):"")}</i></span>${own(e.w)}</button>`;
+ const line=`<div class="ln nowt">${tm(now)}</div>`;
+ el.innerHTML=`<div class="ch"><button type="button" class="rw" style="padding:0 16px"><time>${tm(WAKE)}</time><span></span><b>Woke up</b></button>`+segs.map(g=>{
+  const items=ev.filter(e=>!sleep(e)&&e.s>=g.s&&e.s<g.e),len=dur(g.e-g.s),cur=g.s<=now&&g.e>now;
+  if(g.e<=now)return `<details class="${g.z?"z":""}"><summary><b>${g.z?g.z.n+", ":"Awake "}${len}</b><span>${g.z&&!items.length?rg(g.s,g.e):items.map(e=>`<span>${glyph(e,now)}${oz(e,now)}</span>`).join("")}</span></summary><div class="in">${g.z?row({...g.z}):""}${items.map(row).join("")}</div></details>`;
+  let rows="",put=!cur;for(const e of items){if(!put&&e.s>now){rows+=line;put=true}rows+=row(e)}if(!put)rows+=line;
+  const head=g.z?`<h3>${cur?`Asleep ${dur(now-g.s)}`:`${g.z.n}, ${g.z.k==="bed"?"until about "+tm(g.e):len}`}<small>${g.z.k==="bed"?(cur?`until about ${tm(g.e)}`:tm(g.s)):rg(g.s,g.e)}</small></h3>`
+   :`<h3>${cur?`Awake ${dur(now-g.s)}`:`Awake ${len}`}<small>${cur?`${z.find(e=>e.s===g.e).n} in ${dur(g.e-now)}`:rg(g.s,g.e)}</small></h3>`;
+  return `<div class="${g.z?"sl":"sg"} ${cur?"cur":""} ${g.z&&!cur?"fc":""}" ${g.z?`style="min-height:${56+Math.min(g.e-g.s,300)*.35}px"`:""}>${head}${rows}</div>`}).join("")+`<div class="rw fc" style="padding:0 16px"><time>${tm(END)}</time><span></span><b>Wake-up</b></div></div>`;
+ const c=el.querySelector(".cur");el.scrollTop=Math.max(0,c.offsetTop-150);
+};
+
+V.near=(el,now,from)=>{
+ const home=now-30,F=from??home,T=F+240,W=el.clientWidth,H=el.clientHeight,top=F<=WAKE?44:142,bot=T>=END?44:142,A=H-top-bot;
+ const y=m=>m<F?40+(m-WAKE)/(F-WAKE)*(top-50):m<=T?top+(m-F)/240*A:top+A+36+(m-T)/(END-T)*(bot-48);
+ const ev=events(now),inn=e=>e.s>=F&&e.s<T,b=[];
+ for(const e of ev.filter(sleep))for(const [a,z,big] of [[WAKE,F,0],[F,T,1],[T,END,0]]){const s=Math.max(a,e.s),x=Math.min(z,e.e);const t0=s===T&&!big?top+A+36:y(s);if(x>s)b.push([t0,y(x)-t0,e,big])}
+ const sum=(a,z)=>{const q=ev.filter(e=>e.s>=a&&e.s<z),n=q.filter(e=>e.k==="bottle"),o=n.every(e=>oz(e,now))?n.reduce((t,e)=>t+e.oz,0):0,p=q.filter(e=>e.k==="nap"),bd=q.find(e=>e.k==="bed"),c=(k,w)=>k+" "+w+(k===1?"":"s");
+  return [n.length&&c(n.length,"bottle")+(o?", "+o+" oz":""),p.length&&c(p.length,"nap")+", "+dur(p.reduce((t,e)=>t+e.e-e.s,0)),bd&&"bed "+tm(bd.s)].filter(Boolean).join(" · ")||"Nothing planned"};
+ const col=(list,left,bar)=>{const t=list.map(e=>e.k==="bed"||e.k==="nap"?Math.max(y(e.s)+24,top+26):Math.max(y(e.s),top+24)),p=spread(t,48).map(v=>Math.min(v,top+A-24));
+  return list.map((e,i)=>{const c=`var(${COL[e.k]})`,f=done(e,now)?c:"transparent",br=bar&&e.e;
+   return (br?`<div class="bar" style="left:${left+4}px;top:${y(e.s)}px;height:${y(Math.min(e.e,T))-y(e.s)}px;background:${f};box-shadow:inset 0 0 0 2px ${c}"></div>`:"")+
+   `<button type="button" class="pt ${done(e,now)?"":"fc"}" style="left:${left}px;top:${p[i]-23}px">${br?'<span style="width:18px"></span>':glyph(e,now)}<span><b>${e.n}${e.k==="nap"?", "+dur(e.e-e.s):""}</b><span>${e.k==="bed"?`${tm(e.s)} to ${tm(e.e)}`:tm(e.s)} ${oz(e,now)}${own(e.w)}</span></span></button>`}).join("")};
+ const dots=(a,z)=>ev.filter(e=>!sleep(e)&&e.k!=="put"&&e.s>=a&&e.s<z).map(e=>`<div style="position:absolute;z-index:1;left:${grown(e)?W*.62:52}px;top:${y(e.s)-4}px;width:8px;height:8px;border-radius:50%;background:${done(e,now)?`var(${COL[e.k]})`:"transparent"};box-shadow:inset 0 0 0 2px var(${COL[e.k]})"></div>`).join("");
+ let hrs="";for(let h=Math.ceil(F/60);h*60<T;h++)if(Math.abs(h*60-now)>14)hrs+=`<span class="hr" style="top:${y(h*60)}px">${tm(h*60).replace(":00","")}</span>`;
+ el.innerHTML=`<div class="nf"><div class="near" style="top:${top}px;height:${A}px"></div>${b.map(([t,h,e,big])=>`<div class="bnd ${e.s<=now?"":"fc"}" style="top:${t}px;height:${Math.max(3,h)}px;${big?"":"left:76px;right:16px;border-radius:5px;"}">${!big&&h>=17?`<span style="position:absolute;left:10px;top:50%;translate:0 -50%;font-size:13px;line-height:1">${e.n}${e.k==="bed"?"":", "+dur(e.e-e.s)}</span>`:""}</div>`).join("")}
+ ${hrs}${dots(WAKE,F)}${dots(T,END)}
+ ${F>WAKE?`<button type="button" class="far" data-go="-210" aria-label="Show earlier" style="top:0;height:${top}px"><span class="cap" style="top:10px"><b>Earlier</b><span>${sum(WAKE,F)}</span></span></button>`:`<span class="cap" style="top:12px"><b>Woke up ${tm(WAKE)}</b></span>`}
+ ${col(ev.filter(e=>inn(e)&&!grown(e)||e.k==="bed"&&e.s<F&&e.e>F&&now<e.s+90),50,false)}${col(ev.filter(e=>inn(e)&&grown(e)),W*.56,true)}
+ ${T<END?`<button type="button" class="far" data-go="210" aria-label="Show later" style="top:${top+A}px;height:${bot}px"><span class="cap" style="top:10px"><b>Later</b><span>${sum(T,END)}</span></span></button>`:`<span class="cap" style="top:${top+A+12}px"><b>Wake-up about ${tm(END)}</b></span>`}
+ <div class="nl" style="top:${y(now)}px"><b>${tm(now)}</b></div>${F!==home?`<button type="button" class="back" style="top:${top+A-54}px">Back to now</button>`:""}</div>`;
+ el.querySelectorAll("[data-go]").forEach(q=>q.onclick=()=>V.near(el,now,Math.max(WAKE-10,Math.min(END-230,F+ +q.dataset.go))));
+ const k=el.querySelector(".back");if(k)k.onclick=()=>V.near(el,now);
+};
+
+document.querySelectorAll(".ph").forEach((p,i)=>{
+ p.innerHTML=`<header><div><b>Wren</b>, 5 months<small>Tuesday</small></div></header><div class="scr" data-i="${i}" tabindex="0" role="group" aria-label="${p.dataset.v} timeline"></div><nav><span>Dashboard</span><b>Timeline</b><span>Tomorrow</span></nav><div class="fab" role="img" aria-label="Add event"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v16M3 11h16" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>`;
+ const el=p.querySelector(".scr");let w=0;const fit=new ResizeObserver(()=>{if(el.clientWidth!==w){w=el.clientWidth;V[p.dataset.v](el,+p.dataset.now)}});fit.observe(p)});
+
+const HEAD=["","Today's","Thread","Chapters","Near and far"];
+document.getElementById("cmp").innerHTML=[
+["What's next","Scroll position, then look right","Next bead below the red dot","First row under the red line","Largest thing on screen"],
+["Shape of the day","To scale, about three screens","To scale, about two and a half screens. After 10p the night is shortened","Written durations, not to scale","Whole day on one screen, at two scales"],
+["Bath, bottle, putdown and bed inside 30 minutes","Bath and bottle collapse into one chip","Labels slide apart","Four rows","Labels slide apart once the sheet is there"],
+["Pump or appointment during something else","Sits on top of it","Its own side","A row inside that chapter","Its own column"],
+["Happened or forecast","Same marks; the past can dim","Filled or hollow","Filled or hollow, past folds away","Filled or hollow"],
+["Hardest part to live with","Crowded times hide events","Narrow labels, long names get tight","Loses the picture of time passing","A new gesture to learn"]
+].map(r=>`<tr>${r.map((c,i)=>i?`<td data-l="${HEAD[i]}">${c}</td>`:`<th scope="row">${c}</th>`).join("")}</tr>`).join("");
+}
+</script>
+</body>
+</html>
