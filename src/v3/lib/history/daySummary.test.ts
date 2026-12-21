@@ -31,6 +31,34 @@ function aPump(start: number, volume?: { left: number; right: number }): Event {
 }
 
 describe("summarizeDay", () => {
+  it("counts a nap once when duplicate docs share its slot key", () => {
+    const s = summarizeDay(archived, [
+      aRecordedNap({ id: "nap_1", eventKey: "nap_1", start: 9 * 60, end: 10 * 60 }),
+      aRecordedNap({
+        id: "recorded_nap_1",
+        eventKey: "nap_1",
+        start: 9 * 60,
+        end: 10 * 60 + 15,
+        lifecycle: { state: "completed", committedAt: 11 * 60 },
+      }),
+    ]);
+    expect(s.napCount).toBe(1);
+    expect(s.napMinutes).toBe(75);
+  });
+
+  it("reads bedtime from the most recently edited of duplicate bedtime docs", () => {
+    const s = summarizeDay(archived, [
+      aRecordedBedtime({ id: "bedtime", start: 19 * 60, end: 30 * 60 }),
+      aRecordedBedtime({
+        id: "recorded_bedtime",
+        start: 19 * 60 + 45,
+        end: 30 * 60,
+        lifecycle: { state: "completed", committedAt: 21 * 60 },
+      }),
+    ]);
+    expect(s.bedtime).toBe(19 * 60 + 45);
+  });
+
   it("carries the day's identity and wake time", () => {
     const s = summarizeDay(archived, []);
     expect(s.dayId).toBe("day-a");
@@ -64,8 +92,8 @@ describe("summarizeDay", () => {
 
   it("totals recorded nap time", () => {
     const s = summarizeDay(archived, [
-      aRecordedNap({ start: 9 * 60, end: 10 * 60 + 15 }),
-      aRecordedNap({ start: 13 * 60, end: 13 * 60 + 40 }),
+      aRecordedNap({ eventKey: "nap_1", start: 9 * 60, end: 10 * 60 + 15 }),
+      aRecordedNap({ eventKey: "nap_2", start: 13 * 60, end: 13 * 60 + 40 }),
     ]);
     expect(s.napCount).toBe(2);
     expect(s.napMinutes).toBe(75 + 40);
@@ -73,8 +101,8 @@ describe("summarizeDay", () => {
 
   it("skips a nap with no end or a non-positive length", () => {
     const s = summarizeDay(archived, [
-      aRecordedNap({ start: 9 * 60 }),
-      aRecordedNap({ start: 11 * 60, end: 11 * 60 }),
+      aRecordedNap({ eventKey: "nap_1", start: 9 * 60 }),
+      aRecordedNap({ eventKey: "nap_2", start: 11 * 60, end: 11 * 60 }),
     ]);
     expect(s.napCount).toBe(0);
     expect(s.napMinutes).toBe(0);
