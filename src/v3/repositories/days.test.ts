@@ -22,7 +22,8 @@ import {
   getDay,
   getDayByDate,
   getOrCreatePlannedDay,
-  listArchivedDays,
+  getFirstArchivedDate,
+  listArchivedDaysInRange,
   promoteFromPlan,
   startNewDay,
   suppressDaycareForDay,
@@ -268,8 +269,32 @@ describe("v3 days repository", () => {
     await createDay(database, day({ id: "d-2", date: "2026-05-03", status: "archived" }));
     await createDay(database, day({ id: "d-3", date: "2026-05-02", status: "archived" }));
     await createDay(database, day({ id: "d-active", date: "2026-05-04", status: "active" }));
-    const list = await listArchivedDays(database, "child-1");
+    const list = await listArchivedDaysInRange(database, "child-1", {});
     expect(list.map((d) => d.id)).toEqual(["d-2", "d-3", "d-1"]);
+  });
+
+  it("bounds archived days to an inclusive date range", async () => {
+    const database = db();
+    for (const date of ["2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05"]) {
+      await createDay(database, day({ id: `d-${date}`, date, status: "archived" }));
+    }
+    const list = await listArchivedDaysInRange(database, "child-1", {
+      from: "2026-05-02",
+      to: "2026-05-04",
+    });
+    expect(list.map((d) => d.date)).toEqual(["2026-05-04", "2026-05-03", "2026-05-02"]);
+  });
+
+  it("leaves planned and active days out of a range", async () => {
+    const database = db();
+    await createDay(database, day({ id: "d-arch", date: "2026-05-02", status: "archived" }));
+    await createDay(database, day({ id: "d-act", date: "2026-05-03", status: "active" }));
+    await createDay(database, day({ id: "d-plan", date: "2026-05-04", status: "planned" }));
+    const list = await listArchivedDaysInRange(database, "child-1", {
+      from: "2026-05-01",
+      to: "2026-05-31",
+    });
+    expect(list.map((d) => d.id)).toEqual(["d-arch"]);
   });
 
   // Dogfood: /history showed duplicate rows for the same date when Start New
@@ -297,11 +322,26 @@ describe("v3 days repository", () => {
       day({ id: "day-2026-05-19-1000", date: "2026-05-19", status: "archived" }),
     );
 
-    const list = await listArchivedDays(database, "child-1");
+    const list = await listArchivedDaysInRange(database, "child-1", {});
     expect(list).toHaveLength(2);
     expect(list[0]?.date).toBe("2026-05-20");
     expect(list[0]?.id).toBe("day-2026-05-20-3000"); // newest of the three dupes
     expect(list[1]?.date).toBe("2026-05-19");
+  });
+
+  it("finds the date of the child's first archived day", async () => {
+    const database = db();
+    expect(await getFirstArchivedDate(database, "child-1")).toBeNull();
+    await createDay(database, day({ id: "d-2", date: "2026-05-03", status: "archived" }));
+    await createDay(database, day({ id: "d-1", date: "2026-04-28", status: "archived" }));
+    await createDay(database, day({ id: "d-act", date: "2026-05-04", status: "active" }));
+    expect(await getFirstArchivedDate(database, "child-1")).toBe("2026-04-28");
+  });
+
+  it("returns no first date when only an active day exists", async () => {
+    const database = db();
+    await createDay(database, day({ id: "d-act", date: "2026-05-04", status: "active" }));
+    expect(await getFirstArchivedDate(database, "child-1")).toBeNull();
   });
 
   it("watches the active day and updates on change", async () => {
@@ -348,7 +388,7 @@ describe("v3 days repository", () => {
 
     // Only one active doc for the date — second call did not create a duplicate
     // (would have collided with the first's id). Active across the whole child:
-    const list = await listArchivedDays(database, "child-1");
+    const list = await listArchivedDaysInRange(database, "child-1", {});
     const activeDocsForDate = list.filter((d) => d.date === "2026-05-21");
     expect(activeDocsForDate).toHaveLength(0); // active, not archived
 

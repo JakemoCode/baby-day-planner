@@ -65,6 +65,14 @@
   --color-mauve: #b7869c; /* dusty mauve */
   --color-ochre: #b8943f; /* muted ochre */
 
+  /* ─────── Charts ─────── */
+  /* One hue per event family, aliased to the timeline's own type colors so a
+   * bottle is rust and a pump is purple everywhere. Every History chart is a
+   * single labeled series; these are never the only thing telling two apart. */
+  --chart-feed: var(--color-rust);
+  --chart-sleep: var(--color-success);
+  --chart-pump: var(--color-pump);
+
   /* ─────── Spacing (4 px base) ─────── */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
