@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, userEvent } from "@/test-utils";
 import { LookSwitcher } from "./LookSwitcher";
 
+const route = vi.hoisted(() => ({ pathname: "/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+
 const root = document.documentElement;
 
 // Node's own global localStorage shadows jsdom's and has no working methods.
@@ -68,5 +71,27 @@ describe("LookSwitcher", () => {
     await userEvent.click(toggle);
     await userEvent.keyboard("{Escape}");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("restores the status bar color after a page change replaces the tag", () => {
+    const addThemeColor = (content: string) => {
+      document.querySelector('meta[name="theme-color"]')?.remove();
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = content;
+      document.head.append(meta);
+      return meta;
+    };
+    root.style.setProperty("--color-bg", "#15110d");
+    addThemeColor("#15110d");
+    const { rerender } = render(<LookSwitcher />);
+
+    const replaced = addThemeColor("#f2ebde");
+    route.pathname = "/history";
+    rerender(<LookSwitcher />);
+
+    expect(replaced.content).toBe("#15110d");
+    replaced.remove();
+    root.style.removeProperty("--color-bg");
   });
 });

@@ -108,7 +108,7 @@
 
 .primary {
   background: var(--color-success, #4a7);
-  color: white;
+  color: var(--color-surface);
 }
 
 .secondary {

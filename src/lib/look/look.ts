@@ -39,10 +39,14 @@ function persist(key: string, value: string) {
   }
 }
 
-function changed() {
-  // Keep the phone's status bar the same color as the page ground.
+/** Keeps the phone's status bar the same color as the page ground. */
+export function syncStatusBar() {
   const ground = getComputedStyle(document.documentElement).getPropertyValue("--color-bg").trim();
   if (ground) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ground);
+}
+
+function changed() {
+  syncStatusBar();
   listeners.forEach((listener) => listener());
 }
 

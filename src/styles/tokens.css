@@ -28,6 +28,7 @@
   --color-bg: #f2ebde; /* deeper warm cream */
   --color-surface: #ffffff; /* white cards */
   --color-surface-raised: #fefcf7; /* slight warm tint — timeline blocks */
+  --color-selected: var(--color-surface); /* chosen segment in a segmented control */
 
   /* ─────── Foreground ─────── */
   --color-fg: #2a2520; /* warm near-black */
@@ -173,6 +174,7 @@
    Apply [data-theme="dark"] to <html> from a user toggle in Settings. */
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --color-selected: var(--color-border-strong); /* must sit lighter than its track */
 
   --color-bg: #1c1916;
   --color-surface: #26221d;

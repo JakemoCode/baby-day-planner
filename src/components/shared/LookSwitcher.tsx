@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import {
   LOOKS,
   getLookSnapshot,
@@ -8,6 +9,7 @@ import {
   setLook,
   setNight,
   subscribeLook,
+  syncStatusBar,
 } from "@/lib/look/look";
 import styles from "./LookSwitcher.module.css";
 
@@ -21,6 +23,10 @@ export function LookSwitcher() {
     getServerLookSnapshot,
   ).split(":");
   const night = mode === "night";
+
+  // Next mounts a fresh theme-color tag, in the shipped color, on each navigation.
+  const pathname = usePathname();
+  useEffect(() => syncStatusBar(), [pathname]);
 
   return (
     <div
