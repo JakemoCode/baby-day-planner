@@ -1,0 +1,225 @@
+/*
+ * Looks: four whole-app proposals, each with a night version.
+ * Set data-look on <html> (data-theme="dark" for night). No data-look means
+ * the shipped palette in tokens.css. Event-type hues (bottle, pump, extra,
+ * owners) are untouched by day so the timeline reads the same in every look;
+ * at night every look shares one dimmed set of them.
+ */
+
+/* Oat: a linen crib sheet and a mug of oat milk. */
+[data-look="oat"] {
+  --color-bg: #f0e9db;
+  --color-surface: #fffdf8;
+  --color-surface-raised: #fbf7ee;
+  --color-fg: #2a2520;
+  --color-fg-soft: #4a4138;
+  --color-muted: #6f665d;
+  --color-border: #e6dfd1;
+  --color-border-strong: #cfc6b6;
+  --color-accent: #4d6e4b;
+  --color-accent-soft: #c3d3c0;
+  --color-success: #456443;
+  --color-warning: #b86c48;
+  --color-danger: #a64f3a;
+  --shadow-sm: 0 1px 2px rgba(42, 37, 32, 0.06);
+  --shadow-card: 0 1px 2px rgba(42, 37, 32, 0.07), 0 4px 14px rgba(42, 37, 32, 0.06);
+  --shadow-elevated: 0 6px 18px rgba(42, 37, 32, 0.12), 0 2px 4px rgba(42, 37, 32, 0.05);
+}
+
+[data-look="oat"][data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #15110d;
+  --color-surface: #1e1915;
+  --color-surface-raised: #26201a;
+  --color-fg: #e2d5c0;
+  --color-fg-soft: #b9ab95;
+  --color-muted: #94866f;
+  --color-border: #2e2720;
+  --color-border-strong: #40372d;
+  --color-accent: #93ad8a;
+  --color-accent-soft: #34402f;
+  --color-success: #86a17d;
+  --color-warning: #cf9068;
+  --color-danger: #d5826a;
+  --color-pump-tint: #33293a;
+  --color-pump: #a78cc0;
+  --color-rust: #cf7646;
+  --color-honey: #c9a548;
+  --color-honey-soft: #4a3f1f;
+  --color-owner-parent-1: #8ea2ba;
+  --color-owner-parent-2: #d49a8a;
+  --color-owner-3: #a69a8d;
+  --color-owner-4: #96a37a;
+  --color-mauve: #c09aab;
+  --color-ochre: #c7aa6c;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0 0 1px var(--color-border);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--color-border-strong);
+}
+
+/* Fog: eucalyptus leaves in morning fog. */
+[data-look="fog"] {
+  --color-bg: #e8eeea;
+  --color-surface: #fbfdfb;
+  --color-surface-raised: #f3f7f4;
+  --color-fg: #1f2a28;
+  --color-fg-soft: #3b4a47;
+  --color-muted: #5d6c68;
+  --color-border: #d6dfda;
+  --color-border-strong: #b9c8c1;
+  --color-accent: #3f7068;
+  --color-accent-soft: #b9d2cc;
+  --color-success: #3f6b55;
+  --color-warning: #b26a45;
+  --color-danger: #a04a3a;
+  --shadow-sm: 0 0 0 1px var(--color-border);
+  --shadow-card: 0 0 0 1px var(--color-border-strong);
+  --shadow-elevated: 0 6px 20px rgba(31, 42, 40, 0.1), 0 0 0 1px var(--color-border-strong);
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 1.125rem;
+  --radius-xl: 1.5rem;
+}
+
+[data-look="fog"][data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #0e1514;
+  --color-surface: #151e1c;
+  --color-surface-raised: #1b2623;
+  --color-fg: #d3dfd9;
+  --color-fg-soft: #a6b6af;
+  --color-muted: #82948d;
+  --color-border: #22302c;
+  --color-border-strong: #32453f;
+  --color-accent: #7fb3a8;
+  --color-accent-soft: #23403a;
+  --color-success: #7fae93;
+  --color-warning: #cf9068;
+  --color-danger: #d5826a;
+  --color-pump-tint: #33293a;
+  --color-pump: #a78cc0;
+  --color-rust: #cf7646;
+  --color-honey: #c9a548;
+  --color-honey-soft: #4a3f1f;
+  --color-owner-parent-1: #8ea2ba;
+  --color-owner-parent-2: #d49a8a;
+  --color-owner-3: #a69a8d;
+  --color-owner-4: #96a37a;
+  --color-mauve: #c09aab;
+  --color-ochre: #c7aa6c;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0 0 1px var(--color-border);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--color-border-strong);
+}
+
+/* Heather: heather on a hillside at dusk. */
+[data-look="heather"] {
+  --color-bg: #efe8ee;
+  --color-surface: #fefbfd;
+  --color-surface-raised: #f8f2f7;
+  --color-fg: #2b2430;
+  --color-fg-soft: #4b4152;
+  --color-muted: #6e6376;
+  --color-border: #e3d8e2;
+  --color-border-strong: #cbbccb;
+  --color-accent: #8a5070;
+  --color-accent-soft: #e0c6d3;
+  --color-success: #4f6f4d;
+  --color-warning: #b86c48;
+  --color-danger: #a3464a;
+  --shadow-sm: 0 1px 2px rgba(58, 36, 60, 0.06);
+  --shadow-card: 0 1px 2px rgba(58, 36, 60, 0.07), 0 4px 14px rgba(58, 36, 60, 0.06);
+  --shadow-elevated: 0 6px 18px rgba(58, 36, 60, 0.12), 0 2px 4px rgba(58, 36, 60, 0.05);
+  --font-sans: var(--font-nunito), ui-rounded, system-ui, sans-serif;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+}
+
+[data-look="heather"][data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #141018;
+  --color-surface: #1c1722;
+  --color-surface-raised: #241e2b;
+  --color-fg: #ddd3e0;
+  --color-fg-soft: #b3a7b8;
+  --color-muted: #8f8396;
+  --color-border: #2c2533;
+  --color-border-strong: #3e3547;
+  --color-accent: #c896b2;
+  --color-accent-soft: #45303e;
+  --color-success: #86a17d;
+  --color-warning: #cf9068;
+  --color-danger: #d98283;
+  --color-pump-tint: #33293a;
+  --color-pump: #a78cc0;
+  --color-rust: #cf7646;
+  --color-honey: #c9a548;
+  --color-honey-soft: #4a3f1f;
+  --color-owner-parent-1: #8ea2ba;
+  --color-owner-parent-2: #d49a8a;
+  --color-owner-3: #a69a8d;
+  --color-owner-4: #96a37a;
+  --color-mauve: #c09aab;
+  --color-ochre: #c7aa6c;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0 0 1px var(--color-border);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--color-border-strong);
+}
+
+/* Birch: birch bark and a stick of charcoal. */
+[data-look="birch"] {
+  --color-bg: #f1efea;
+  --color-surface: #ffffff;
+  --color-surface-raised: #f9f8f5;
+  --color-fg: #26221e;
+  --color-fg-soft: #48423b;
+  --color-muted: #6b655d;
+  --color-border: #e4e0d8;
+  --color-border-strong: #c9c3b8;
+  --color-accent: #3d362f;
+  --color-accent-soft: #d9d4ca;
+  --color-success: #4f6f4d;
+  --color-warning: #b86c48;
+  --color-danger: #a64f3a;
+  --shadow-sm: 0 1px 0 rgba(38, 34, 30, 0.08);
+  --shadow-card: 0 1px 0 rgba(38, 34, 30, 0.1), 0 0 0 1px var(--color-border);
+  --shadow-elevated: 0 4px 14px rgba(38, 34, 30, 0.12), 0 0 0 1px var(--color-border);
+  --font-sans: var(--font-roboto), system-ui, sans-serif;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+}
+
+[data-look="birch"][data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #121110;
+  --color-surface: #1a1917;
+  --color-surface-raised: #22201e;
+  --color-fg: #dcd7cf;
+  --color-fg-soft: #b0aaa0;
+  --color-muted: #918b81;
+  --color-border: #2a2826;
+  --color-border-strong: #3b3834;
+  --color-accent: #d2cabd;
+  --color-accent-soft: #3a3733;
+  --color-success: #86a17d;
+  --color-warning: #cf9068;
+  --color-danger: #d5826a;
+  --color-pump-tint: #33293a;
+  --color-pump: #a78cc0;
+  --color-rust: #cf7646;
+  --color-honey: #c9a548;
+  --color-honey-soft: #4a3f1f;
+  --color-owner-parent-1: #8ea2ba;
+  --color-owner-parent-2: #d49a8a;
+  --color-owner-3: #a69a8d;
+  --color-owner-4: #96a37a;
+  --color-mauve: #c09aab;
+  --color-ochre: #c7aa6c;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0 0 1px var(--color-border);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--color-border-strong);
+}

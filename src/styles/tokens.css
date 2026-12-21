@@ -116,6 +116,9 @@
   --motion-base: 200ms;
   --motion-slow: 320ms;
   --easing-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ─────── Layers ─────── */
+  --z-preview-control: 20; /* look switcher: over page content, under sheets and drawers */
 }
 
 /* Dark mode — disabled for now (Jake's preference; system preference
@@ -161,6 +164,8 @@
 /* Manual override (forces dark mode regardless of system preference).
    Apply [data-theme="dark"] to <html> from a user toggle in Settings. */
 :root[data-theme="dark"] {
+  color-scheme: dark;
+
   --color-bg: #1c1916;
   --color-surface: #26221d;
   --color-surface-raised: #2e2924;
@@ -176,6 +181,11 @@
   --color-success: #7c9a78;
   --color-warning: #d99878;
   --color-danger: #c47659;
+  --color-pump-tint: #33293a;
+  --color-pump: #a78cc0;
+  --color-rust: #cf7646;
+  --color-honey: #c9a548;
+  --color-honey-soft: #4a3f1f;
 
   --color-owner-parent-1: #94a8c0;
   --color-owner-parent-2: #e0a695;
@@ -183,4 +193,8 @@
   --color-owner-4: #9da895;
   --color-mauve: #c8a3b3;
   --color-ochre: #cfb275;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0 0 1px var(--color-border);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--color-border-strong);
 }
