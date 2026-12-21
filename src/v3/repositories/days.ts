@@ -205,26 +205,48 @@ export async function editWakeTime(
   });
 }
 
-export async function listArchivedDays(db: Firestore, childId: string, max = 7): Promise<Day[]> {
-  // Fetch 3× max to have headroom for same-date dedup. Legacy docs (pre-deterministic-id)
-  // carry Date.now()-suffixed ids and won't collapse at the Firestore layer.
-  const q = query(
-    daysRef(db, childId),
-    where("status", "==", "archived"),
-    orderBy("date", "desc"),
-    limit(max * 3),
-  );
-  const snap = await getDocs(q);
+/**
+ * Archived days with `from <= date <= to`, newest first, one per calendar date.
+ * Either bound may be omitted. Status is filtered client-side so the query needs
+ * only the single-field `date` index (a `status ==` + `orderBy(date)` query needs
+ * a composite index that this project never declared).
+ */
+export async function listArchivedDaysInRange(
+  db: Firestore,
+  childId: string,
+  range: { from?: string; to?: string },
+): Promise<Day[]> {
+  const bounds = [
+    ...(range.from !== undefined ? [where("date", ">=", range.from)] : []),
+    ...(range.to !== undefined ? [where("date", "<=", range.to)] : []),
+  ];
+  const snap = await getDocs(query(daysRef(db, childId), ...bounds, orderBy("date", "desc")));
   const byDate = new Map<string, Day>();
   for (const d of snap.docs) {
     const day = d.data();
+    if (day.status !== "archived") continue;
     const existing = byDate.get(day.date);
-    // Keep the lexicographically-greatest id: legacy Date.now()-suffixed ids sort newest-last.
+    // Legacy docs (pre-deterministic-id) carry Date.now()-suffixed ids, so one date can
+    // hold several. Keep the lexicographically-greatest id: the newest sorts last.
     if (!existing || day.id > existing.id) {
       byDate.set(day.date, day);
     }
   }
-  return Array.from(byDate.values()).slice(0, max);
+  return Array.from(byDate.values());
+}
+
+/** Date of the child's earliest archived day, or null when nothing is archived yet. */
+export async function getFirstArchivedDate(db: Firestore, childId: string): Promise<string | null> {
+  // Planned and active docs sit at the newest end, so the first archived doc is
+  // among the oldest few.
+  const snap = await getDocs(query(daysRef(db, childId), orderBy("date", "asc"), limit(10)));
+  for (const d of snap.docs) {
+    const day = d.data();
+    if (day.status === "archived") return day.date;
+  }
+  if (snap.size < 10) return null;
+  const all = await listArchivedDaysInRange(db, childId, {});
+  return all.at(-1)?.date ?? null;
 }
 
 export function watchActiveDay(

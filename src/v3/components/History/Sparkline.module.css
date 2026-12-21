@@ -1,0 +1,19 @@
+.spark {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bar,
+.dot {
+  fill: var(--series);
+}
+
+.line {
+  fill: none;
+  stroke: var(--series);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.55;
+}

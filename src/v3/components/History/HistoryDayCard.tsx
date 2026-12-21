@@ -8,7 +8,7 @@ export type HistoryDayCardSummary = {
 };
 
 export type HistoryDayCardProps = {
-  day: Day;
+  day: Pick<Day, "id" | "date">;
   onSelect: (dayId: string) => void;
   summary?: HistoryDayCardSummary;
 };

@@ -13,7 +13,8 @@
 | `/timeline` | `src/app/(authed)/timeline/page.tsx` | Today's vertical timeline |
 | `/tomorrow` | `src/app/(authed)/tomorrow/page.tsx` | Tomorrow Plan editor + preview |
 | `/day-templates` | `src/app/(authed)/day-templates/page.tsx` | Weekend / named templates |
-| `/history` | `src/app/(authed)/history/page.tsx` | Last 7 archived days |
+| `/history` | `src/app/(signed-in-with-child)/history/page.tsx` | Last 7 days: field tiles + day list |
+| `/history/trends/[metric]` | `src/app/(signed-in-with-child)/history/trends/[metric]/page.tsx` | One field over a chosen period |
 | `/history/[date]` | `src/app/(authed)/history/[date]/page.tsx` | Read-only archived day |
 | `/settings` | `src/app/(authed)/settings/page.tsx` | All settings inline |
 | Authed layout | `src/app/(authed)/layout.tsx` | Wraps in `AppShell` |
@@ -87,6 +88,12 @@ stats now.
 |---|---|
 | `HistoryList` | Last 7 archived days |
 | `HistoryDayCard` | Single archived-day summary row |
+| `MetricTile` | One field's 7-day average + sparkline, links to its trend |
+| `Sparkline` | Tiny bar or line mark for a tile |
+| `PeriodPicker` | 7D / 14D / 30D / 90D / All radio group |
+| `TrendChart` | SVG bar or line chart with average line and tap-to-read |
+| `NapTimingChart` | Date by time-of-day heat chart of recorded naps (Nap time trend only) |
+| `MetricTrendView` | Trend page body: hero, chart, stats, by-day/by-week table |
 | `ArchivedDayView` | Read-only archived timeline |
 
 ## Settings — `src/v3/components/Settings/`

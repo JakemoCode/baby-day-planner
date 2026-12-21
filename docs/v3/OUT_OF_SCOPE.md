@@ -177,11 +177,13 @@ PWA-widget integration work. Far outside the web-app scope.
 **What it is**: "your baby's nap durations over the last month" line
 charts, "average wake window length by week" trends, etc.
 
-**Status**: `confirmed-out`
+**Status**: `moved-in` (2026-12-20)
 
-**Rationale**: legitimately useful for tracking developmental shifts,
-but a separate page, separate data queries, charting library
-integration. Has a dedicated history view feel.
+**Rationale**: legitimately useful for tracking developmental shifts.
+Shipped as per-field trends under History (`/history/trends/[metric]`)
+with hand-rolled SVG charts, no charting library, and per-day event
+reads with no new persisted fields. Wake-window trends are not
+included.
 
 **v4 candidate**: yes, naturally pairs with CSV export (§4).
 

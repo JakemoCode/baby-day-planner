@@ -11,7 +11,8 @@
 | `/` | Dashboard (default after sign-in) | authed |
 | `/timeline` | Today's full vertical timeline | authed |
 | `/tomorrow` | Tomorrow Plan editor + preview | authed |
-| `/history` | Last 7 archived days list | authed |
+| `/history` | Last 7 days: field trend tiles + day list | authed |
+| `/history/trends/[metric]` | One field over a chosen period (`?range=7\|14\|30\|90\|all`) | authed |
 | `/history/[date]` | One archived day, read-only timeline | authed |
 | `/settings` | All configurable settings | authed |
 
@@ -112,11 +113,24 @@ Sign-in flow + `(authed)` layout already shipped in Plan B.
 
 ### History (`/history`)
 
-**Purpose:** List of last 7 archived days.
+**Purpose:** The last 7 archived days at a glance, with a way into any one field's longer history.
 
 **Components:**
-- **HistoryList** — vertical list of HistoryDayCards
-- **HistoryDayCard** — date + summary (e.g., "Sat, May 3 · 5 bottles · 4 naps") → tap → `/history/[date]`
+- **MetricTile** (x6): milk, nap time, night sleep, wake-up, bedtime, pumped. Each shows the 7-day average and a **Sparkline**, and links to `/history/trends/[metric]`.
+- **HistoryList**: vertical list of HistoryDayCards for the same 7 days
+- **HistoryDayCard**: date + summary (e.g., "Sat, May 3 · 5 bottles · 4 naps") → tap → `/history/[date]`
+
+Periods end yesterday (today is not archived). Values come from recorded events only, except wake-up, which is the archived day's `wakeTime`. That field is written at rollover even when nobody confirmed it (auto-rollover uses the default wake), and it also ends the previous night's sleep. A day with nothing logged for a field is a gap, not a zero.
+
+### Field trend (`/history/trends/[metric]`)
+
+**Purpose:** One field over a period from 7 days to the child's whole history.
+
+**Components:**
+- **PeriodPicker**: 7D / 14D / 30D / 90D / All. The choice lives in `?range=` so the browser Back button from a day returns to the same view. The day page's own "← History" link goes to `/history`. "All" starts at the child's first archived day.
+- **MetricTrendView**: hero average, **TrendChart**, low/high/logged stats, and a by-day table (by-week past 45 days).
+- **TrendChart**: bars for amounts and durations, a line for clock times (wake-up, bedtime). Dashed average line with its legend above the plot. Tap or arrow-key a bar or point to read that day; "View day" links to `/history/[date]`. Past 45 days each mark is a weekly average.
+- **NapTimingChart** (Nap time only, under "When naps happen"): dates across, time of day down, in half-hour rows sized to the period's earliest nap start and latest nap end. A cell's shade is the share of that half hour asleep; past 45 days each column is a week and the shade is the share of logged days asleep then. A day with no recorded nap is a blank column. No tap-to-read.
 
 ### Archived day (`/history/[date]`)
 

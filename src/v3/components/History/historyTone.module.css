@@ -1,0 +1,12 @@
+/* Series color for History marks, keyed by the metric's event family. */
+.tone {
+  --series: var(--chart-sleep);
+}
+
+.tone[data-tone="feed"] {
+  --series: var(--chart-feed);
+}
+
+.tone[data-tone="pump"] {
+  --series: var(--chart-pump);
+}

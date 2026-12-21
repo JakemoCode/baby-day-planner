@@ -4,7 +4,7 @@ import { HistoryDayCard, type HistoryDayCardSummary } from "./HistoryDayCard";
 import styles from "./HistoryList.module.css";
 
 export type HistoryListProps = {
-  days: Day[];
+  days: Pick<Day, "id" | "date">[];
   onSelect: (dayId: string) => void;
   /** Optional pre-computed summaries keyed by Day.id. */
   summaries?: Record<string, HistoryDayCardSummary>;
