@@ -11,7 +11,9 @@ const night = tokens.split(':root[data-theme="dark"] {')[1] ?? "";
 
 type Rgb = number[];
 function token(name: string): Rgb {
-  const hex = night.match(new RegExp(`${name}:\\s*#([0-9a-f]{6})`))?.[1];
+  const hex = /^--[a-z0-9-]+$/.test(name)
+    ? night.match(new RegExp(`${name}:\\s*#([0-9a-f]{6})`))?.[1]
+    : undefined;
   if (!hex) throw new Error(`no night value for ${name}`);
   return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 }
@@ -39,8 +41,9 @@ const refs: OwnerRef[] = [
 const tints = refs.map((ref) => ownerColor(ref, owners)!.slice("var(".length, -1));
 
 describe("NowBanner at night", () => {
-  const texts = [...banner.matchAll(/(?<![-a-z])color:\s*var\((--[a-z0-9-]+)\)/g)].map(
-    (m) => m[1]!,
+  // Any color this cannot measure stays as written, so token() throws on it.
+  const texts = [...banner.matchAll(/(?<![-a-z])color:\s*([^;}]+)/g)].map((m) =>
+    m[1]!.trim().replace(/^var\((--[a-z0-9-]+)\)$/, "$1"),
   );
   const [, percent, base] = banner.match(
     /background:\s*color-mix\(in srgb, var\(--owner-color, transparent\) (\d+)%, var\((--[a-z0-9-]+)\)\)/,
