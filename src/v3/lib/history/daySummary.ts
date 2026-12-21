@@ -2,6 +2,7 @@
 
 import type { Day, Event, TimeMin } from "../../schemas";
 import { isRecorded } from "../../schemas";
+import { dedupBySlotKey } from "../dedupBySlotKey";
 
 export type DaySummary = {
   dayId: string;
@@ -34,7 +35,8 @@ export function summarizeDay(day: Day, events: Event[]): DaySummary {
   let pumpCount = 0;
   let pumpOz = 0;
 
-  for (const e of events) {
+  // Duplicate docs for one slot survive on archived days; count each slot once, as the timeline shows it.
+  for (const e of dedupBySlotKey(events)) {
     if (!isRecorded(e.lifecycle)) continue;
     if (e.type === "bottle") {
       bottleCount += 1;
