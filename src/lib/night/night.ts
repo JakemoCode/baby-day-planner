@@ -20,7 +20,10 @@ export function subscribeNight(listener: () => void): () => void {
 /** Keeps the phone's status bar the same color as the page ground. */
 export function syncStatusBar() {
   const ground = getComputedStyle(document.documentElement).getPropertyValue("--color-bg").trim();
-  if (ground) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", ground);
+  if (!ground) return;
+  document
+    .querySelectorAll('meta[name="theme-color"]')
+    .forEach((tag) => tag.setAttribute("content", ground));
 }
 
 /** Remembered per device: the phone in the nursery can be dark while the other stays light. */

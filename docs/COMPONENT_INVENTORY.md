@@ -35,6 +35,7 @@ Framework-agnostic chrome; survived the PR-C1 V2 wipe.
 | `ConfirmDialog` | Destructive-action confirmation |
 | `EmptyState` / `LoadingState` | Generic fallback panels |
 | `SyncStatusIcon` | Firestore sync indicator |
+| `StatusBarSync` | Renders nothing; keeps the phone's status bar the page color in day and night |
 
 ## Dashboard — `src/v3/components/Dashboard/`
 
