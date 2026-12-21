@@ -2,18 +2,18 @@
 name: Baby Day Planner
 description: What happens next, and how did the latest bottle or nap change today?
 colors:
-  bg: "#f2ebde"
-  surface: "#ffffff"
-  surface-raised: "#fefcf7"
+  bg: "#f0e9db"
+  surface: "#fffdf8"
+  surface-raised: "#fbf7ee"
   fg: "#2a2520"
   fg-soft: "#4a4138"
-  muted: "#7a716a"
-  border: "#e9e3d8"
-  border-strong: "#d4ccbf"
-  accent: "#7d9a7a"
-  accent-soft: "#b5c8b3"
-  success: "#5e7c5b"
-  warning: "#c97e5b"
+  muted: "#6f665d"
+  border: "#e6dfd1"
+  border-strong: "#cfc6b6"
+  accent: "#4d6e4b"
+  accent-soft: "#c3d3c0"
+  success: "#456443"
+  warning: "#b86c48"
   danger: "#a64f3a"
   rust: "#bc5b2e"
   honey: "#d9b347"
@@ -77,8 +77,8 @@ components:
     padding: "0.75rem 1rem"
     height: "56px"
   button-danger:
-    backgroundColor: "{colors.warning}"
-    textColor: "{colors.fg}"
+    backgroundColor: "{colors.danger}"
+    textColor: "{colors.surface}"
     rounded: "{rounded.md}"
   card:
     backgroundColor: "{colors.surface}"
@@ -101,10 +101,9 @@ components:
 
 # Design System: Baby Day Planner
 
-This file records the interface as it exists on `main` in December 2026,
-extracted from `src/styles/tokens.css` and the component CSS modules. A UI
-refresh is in progress; where a section below is about to change, the
-refresh replaces it and this file is rewritten from the result.
+The palette is **Oat**, chosen by Jake on 2026-12-21 from four proposals: a
+linen crib sheet and a mug of oat milk. Values live in
+`src/styles/tokens.css`; the front matter above lists the day set.
 
 ## Overview
 
@@ -119,9 +118,12 @@ edges and tinted fills.
 
 The system is quiet to the point of being plain. Hierarchy comes from
 type size and weight inside cards, with small uppercase labels above
-large values. There is no dark theme in use: a `[data-theme="dark"]`
-token block exists but nothing sets it, and an earlier automatic dark
-mode was switched off because it was not the look Jake wanted.
+large values.
+
+**Night** is the same interface on a near-black brown ground, with oat
+text and every event color dimmed. The Night mode switch in the header
+menu turns it on (`[data-theme="dark"]` on `<html>`), and each phone
+remembers its own choice. It never follows the clock or the system.
 
 **Key Characteristics:**
 - Warm cream ground, white cards, one sage accent.
@@ -140,9 +142,9 @@ Muted earth tones on a warm cream ground.
 - **Deep Sage** (`success`): the large time value on the next-event card.
 
 ### Secondary
-- **Terracotta** (`warning`): the "now" state on a countdown, the
-  unconfirmed-plan dot on the Tomorrow tab, and the destructive button.
-- **Deep Rust** (`danger`): reserved for errors.
+- **Terracotta** (`warning`): the "now" state on a countdown and the
+  unconfirmed-plan dot on the Tomorrow tab.
+- **Deep Rust** (`danger`): errors, the now line and destructive buttons.
 
 ### Tertiary
 - **Rust** (`rust`): the bottle dot. **Honey** (`honey`, `honey-soft`):
@@ -159,8 +161,13 @@ Muted earth tones on a warm cream ground.
   (`muted`): text, from primary to caption.
 - **Soft Border** (`border`) and **Visible Border** (`border-strong`).
 
-**The Dark Text Rule.** Filled buttons carry `fg` text, never white.
-White on sage or terracotta measures about 3:1 and failed contrast.
+**The Filled Button Rule.** Soft fills (`accent-soft`) carry `fg` text.
+Solid fills (`accent`, `success`, `danger`) carry `surface` text, which is
+cream by day and near-black at night. Never write white: at night the
+solid fills get lighter and white falls under 3:1.
+
+**The Selected Segment Rule.** The chosen part of a segmented control uses
+`--color-selected`, which is lighter than its track in both themes.
 
 **The Slot Color Rule.** Owner colors come from the fixed slot tokens.
 There is no per-owner color picker.
@@ -199,10 +206,10 @@ two-layer shadow; list rows and the header and tab bar use a 1px border
 instead.
 
 ### Shadow Vocabulary
-- **Card** (`0 1px 2px rgba(42,37,32,0.06), 0 2px 8px rgba(42,37,32,0.04)`):
+- **Card** (`0 1px 2px rgba(42,37,32,0.07), 0 4px 14px rgba(42,37,32,0.06)`):
   dashboard cards.
-- **Small** (`0 1px 2px rgba(42,37,32,0.05)`): minor lifts.
-- **Elevated** (`0 4px 12px rgba(42,37,32,0.08), 0 2px 4px rgba(42,37,32,0.04)`):
+- **Small** (`0 1px 2px rgba(42,37,32,0.06)`): minor lifts.
+- **Elevated** (`0 6px 18px rgba(42,37,32,0.12), 0 2px 4px rgba(42,37,32,0.05)`):
   sheets and menus.
 
 ## Shapes
@@ -217,7 +224,7 @@ two warm border tones. Focus is a 2px sage outline offset by 2px.
 - **Shape:** 8px corners, full width, 56px minimum height.
 - **Primary:** soft sage fill, near-black semibold label.
 - **Secondary:** white fill, 1px visible border.
-- **Danger:** terracotta fill, near-black label.
+- **Danger:** deep rust fill, `surface` label.
 - **Hover / Active / Focus:** slight darken, `scale(0.99)` on press, sage
   focus outline.
 
@@ -241,18 +248,20 @@ text.
 ### Timeline
 The signature component: a vertical day of nap, wake-window, bedtime and
 pump blocks with bottle and extra chips, colored by type or by owner.
-It is out of scope for the refresh and stays as built.
+It stays as built. Three alternatives are drawn in
+`docs/design/timeline-concepts/index.html` for Jake to choose from.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** put near-black text on filled buttons.
+- **Do** check a new color pairing in both day and night.
 - **Do** keep every tap target at 44px or more.
 - **Do** route every color through a token in `src/styles/tokens.css`.
 - **Do** keep the bottom nav at three tabs.
 
 ### Don't:
-- **Don't** change the timeline's structure or behavior.
+- **Don't** change the timeline's structure or behavior unless Jake picks a
+  replacement.
 - **Don't** use the Inter typeface.
 - **Don't** let the system color scheme switch the theme on its own; the
   earlier automatic dark mode was removed for that reason.

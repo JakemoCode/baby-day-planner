@@ -4,14 +4,14 @@
   "title": "Design System: Baby Day Planner",
   "extensions": {
     "colorMeta": {
-      "bg": { "role": "neutral", "displayName": "Warm Cream", "canonical": "#f2ebde" },
-      "surface": { "role": "neutral", "displayName": "White", "canonical": "#ffffff" },
+      "bg": { "role": "neutral", "displayName": "Oat", "canonical": "#f0e9db" },
+      "surface": { "role": "neutral", "displayName": "Cream", "canonical": "#fffdf8" },
       "fg": { "role": "neutral", "displayName": "Warm Near-Black", "canonical": "#2a2520" },
-      "muted": { "role": "neutral", "displayName": "Warm Gray", "canonical": "#7a716a" },
-      "accent": { "role": "primary", "displayName": "Sage", "canonical": "#7d9a7a" },
-      "accent-soft": { "role": "primary", "displayName": "Soft Sage", "canonical": "#b5c8b3" },
-      "success": { "role": "primary", "displayName": "Deep Sage", "canonical": "#5e7c5b" },
-      "warning": { "role": "secondary", "displayName": "Terracotta", "canonical": "#c97e5b" },
+      "muted": { "role": "neutral", "displayName": "Warm Gray", "canonical": "#6f665d" },
+      "accent": { "role": "primary", "displayName": "Sage", "canonical": "#4d6e4b" },
+      "accent-soft": { "role": "primary", "displayName": "Soft Sage", "canonical": "#c3d3c0" },
+      "success": { "role": "primary", "displayName": "Deep Sage", "canonical": "#456443" },
+      "warning": { "role": "secondary", "displayName": "Terracotta", "canonical": "#b86c48" },
       "danger": { "role": "secondary", "displayName": "Deep Rust", "canonical": "#a64f3a" },
       "rust": { "role": "tertiary", "displayName": "Rust", "canonical": "#bc5b2e" },
       "honey": { "role": "tertiary", "displayName": "Honey", "canonical": "#d9b347" },
@@ -24,15 +24,15 @@
       "label": { "displayName": "Label", "purpose": "Uppercase caption above a card's main value." }
     },
     "shadows": [
-      { "name": "sm", "value": "0 1px 2px rgba(42, 37, 32, 0.05)", "purpose": "Minor lifts." },
+      { "name": "sm", "value": "0 1px 2px rgba(42, 37, 32, 0.06)", "purpose": "Minor lifts." },
       {
         "name": "card",
-        "value": "0 1px 2px rgba(42, 37, 32, 0.06), 0 2px 8px rgba(42, 37, 32, 0.04)",
+        "value": "0 1px 2px rgba(42, 37, 32, 0.07), 0 4px 14px rgba(42, 37, 32, 0.06)",
         "purpose": "Dashboard cards."
       },
       {
         "name": "elevated",
-        "value": "0 4px 12px rgba(42, 37, 32, 0.08), 0 2px 4px rgba(42, 37, 32, 0.04)",
+        "value": "0 6px 18px rgba(42, 37, 32, 0.12), 0 2px 4px rgba(42, 37, 32, 0.05)",
         "purpose": "Sheets and menus."
       }
     ],
@@ -101,8 +101,8 @@
     ],
     "rules": [
       {
-        "name": "The Dark Text Rule",
-        "body": "Filled buttons carry fg text, never white. White on sage or terracotta measures about 3:1 and failed contrast.",
+        "name": "The Filled Button Rule",
+        "body": "Soft fills carry fg text. Solid fills carry surface text, cream by day and near-black at night. Never write white: it falls under 3:1 on the night fills.",
         "section": "colors"
       },
       {
@@ -112,13 +112,13 @@
       }
     ],
     "dos": [
-      "Do put near-black text on filled buttons.",
+      "Do check a new color pairing in both day and night.",
       "Do keep every tap target at 44px or more.",
       "Do route every color through a token in src/styles/tokens.css.",
       "Do keep the bottom nav at three tabs."
     ],
     "donts": [
-      "Don't change the timeline's structure or behavior.",
+      "Don't change the timeline's structure or behavior unless Jake picks a replacement.",
       "Don't use the Inter typeface.",
       "Don't let the system color scheme switch the theme on its own; the earlier automatic dark mode was removed for that reason."
     ]

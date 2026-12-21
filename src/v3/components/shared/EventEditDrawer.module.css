@@ -283,5 +283,5 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   line-height: 1.4;
-  color: var(--color-text-muted);
+  color: var(--color-muted);
 }

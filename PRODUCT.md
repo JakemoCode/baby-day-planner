@@ -42,8 +42,9 @@ and bottle is part of the plan, so two parents read the same day.
 
 - Next.js App Router, CSS Modules, one token file (`src/styles/tokens.css`).
 - Mobile-first, content capped at 480px. Tap targets at least 44px.
-- The timeline component stays as it is. Jake built it deliberately and
-  has ruled it out of any redesign (confirmed 2026-12-20).
+- The timeline component stays as it is until Jake picks a replacement. He
+  built it deliberately. On 2026-12-21 he asked to see three new versions,
+  drawn in `docs/design/timeline-concepts/index.html`.
 - The bottom nav holds exactly three tabs on purpose.
 - Domain language comes from `DOMAIN.md` and `CONTEXT.md`.
 
@@ -53,10 +54,9 @@ Jake did not restate them for this refresh._
 ## Brand Commitments
 
 - Soft, baby, natural colors are binding (Jake, 2026-12-20).
-- The current sage, terracotta and cream palette is not binding (Jake,
-  2026-12-20).
-- A dark mode is wanted, because the app is too bright at night in the
-  nursery (Jake, 2026-12-20).
+- The palette is Oat, day and night (Jake, 2026-12-21).
+- Night mode exists because the app is too bright in the nursery at
+  bedtime (Jake, 2026-12-20). It is switched by hand.
 - Never the Inter typeface. Roboto (proportional) is the sanctioned
   fallback when a named face is needed.
 

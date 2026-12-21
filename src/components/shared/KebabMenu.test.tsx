@@ -1,10 +1,14 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { renderWithAuth, screen, userEvent } from "@/test-utils";
 import { KebabMenu } from "./KebabMenu";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
+
+afterEach(() => {
+  document.documentElement.removeAttribute("data-theme");
+});
 
 describe("KebabMenu", () => {
   it("renders a menu trigger button", () => {
@@ -35,5 +39,18 @@ describe("KebabMenu", () => {
     expect(screen.getByRole("menuitem", { name: /history/i })).toBeVisible();
     await userEvent.click(screen.getByRole("menuitem", { name: /history/i }));
     expect(screen.queryByRole("menuitem", { name: /history/i })).toBeNull();
+  });
+
+  it("switches night mode on and off without closing the menu", async () => {
+    renderWithAuth(<KebabMenu />);
+    await userEvent.click(screen.getByRole("button", { name: /more options/i }));
+    const night = screen.getByRole("menuitemcheckbox", { name: "Night mode" });
+    expect(night).not.toBeChecked();
+    await userEvent.click(night);
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(night).toBeChecked();
+    await userEvent.click(night);
+    expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(night).not.toBeChecked();
   });
 });

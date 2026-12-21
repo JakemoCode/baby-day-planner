@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/lib/auth/useAuth";
+import { isNight, isNightOnServer, setNight, subscribeNight } from "@/lib/night/night";
 import styles from "./KebabMenu.module.css";
 
 export function KebabMenu() {
   const [open, setOpen] = useState(false);
   const { signOut } = useAuth();
+  const night = useSyncExternalStore(subscribeNight, isNight, isNightOnServer);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,6 +48,17 @@ export function KebabMenu() {
       </button>
       {open && (
         <div className={styles.menu} role="menu">
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={night}
+            className={`${styles.item} ${styles.toggle}`}
+            onClick={() => setNight(!night)}
+          >
+            Night mode
+            <span className={styles.track} aria-hidden="true" />
+          </button>
+          <div className={styles.divider} role="presentation" />
           <Link
             href="/history"
             role="menuitem"

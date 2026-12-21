@@ -86,7 +86,7 @@
 }
 
 .error {
-  color: var(--color-error, #b54);
+  color: var(--color-danger);
   font-size: var(--font-size-sm);
   margin: 0;
 }
