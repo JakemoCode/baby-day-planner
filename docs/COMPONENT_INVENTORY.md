@@ -92,6 +92,7 @@ stats now.
 | `Sparkline` | Tiny bar or line mark for a tile |
 | `PeriodPicker` | 7D / 14D / 30D / 90D / All radio group |
 | `TrendChart` | SVG bar or line chart with average line and tap-to-read |
+| `NapTimingChart` | Date by time-of-day heat chart of recorded naps (Nap time trend only) |
 | `MetricTrendView` | Trend page body: hero, chart, stats, by-day/by-week table |
 | `ArchivedDayView` | Read-only archived timeline |
 
