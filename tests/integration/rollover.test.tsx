@@ -290,6 +290,19 @@ describe("rolling over to today (emulator-backed)", () => {
     ]);
   });
 
+  it("keeps a plan extra the family moved when today is closed and opened again", async () => {
+    await saveTomorrowPlan(testDb, CHILD, aPlan());
+    await rollover();
+    const [extra] = await listEvents(testDb, CHILD, TODAY_ID);
+    await createEvent(testDb, CHILD, { ...extra!, startTime: 15 * 60 });
+    await rollover({ today: addDays(TODAY, -2) });
+
+    await rollover();
+
+    const events = await listEvents(testDb, CHILD, TODAY_ID);
+    expect(events.map((e) => [e.label, e.startTime])).toEqual([["Pediatrician", 15 * 60]]);
+  });
+
   it("ends a bedtime the other phone logs while this one rolls over", async () => {
     await createDay(testDb, aDay());
     beforeTransaction = () => createEvent(testDb, CHILD, aBedtime());
@@ -360,6 +373,18 @@ describe("rolling over to today (emulator-backed)", () => {
   });
 });
 
+const aNap = (overrides: Partial<Event>): Event => ({
+  ...anExtra(),
+  id: "recorded_nap_1",
+  eventKey: "nap_1",
+  type: "nap",
+  kind: "block",
+  label: "Nap 1",
+  endTime: 11 * 60,
+  lifecycle: { state: "completed", committedAt: 11 * 60 },
+  ...overrides,
+});
+
 it.each([
   ["just after it opened", 0],
   ["later in the day", RETRY_DELAYS_MS[0]! + 200],
@@ -380,6 +405,21 @@ it.each([
     },
     { timeout: 4_000 },
   );
+});
+
+it("saves a new event to today when a phone with a fast clock opens a later day", async () => {
+  await saveSettings(testDb, CHILD, aSettings({ childId: CHILD }));
+  const { result } = renderHook(() => useDayPageState(testDb, CHILD));
+  await waitFor(() => expect(result.current.day?.id).toBe(TODAY_ID));
+  const later = addDays(TODAY, 2);
+  await act(() => rolloverToToday(testDb, CHILD, { today: later, defaultWakeTime: 7 * 60 }));
+  await waitFor(() => expect(result.current.day?.date).toBe(later));
+
+  const nap = aNap({ dayId: result.current.day!.id });
+  act(() => result.current.openCreate(nap));
+  await act(() => result.current.onSave(nap));
+
+  expect((await listEvents(testDb, CHILD, TODAY_ID)).map((e) => e.label)).toEqual(["Nap 1"]);
 });
 
 it("looks again when the day went stale while a rollover was running", async () => {
