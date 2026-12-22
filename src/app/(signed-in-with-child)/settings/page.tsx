@@ -1,13 +1,16 @@
 "use client";
 
+import { useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
 import { InviteCoParentSection } from "@/v3/components/Settings/InviteCoParentSection";
 import { OwnersConfigEditor } from "@/v3/components/Settings/OwnersConfigEditor";
 import {
+  isInvertedRange,
   normalizeBottleIntervalRule,
   type BottleIntervalRulePatch,
+  type OzRange,
 } from "@/v3/engine/bottleIntervalRules";
 import { makeDefaultSettings } from "@/v3/firestore/settingsDefaults";
 import { useLocalStorageString } from "@/v3/hooks/useLocalStorageString";
@@ -509,6 +512,40 @@ function PumpTimesRow({
   );
 }
 
+/** Shows the typed text until blur: "10" passes through "1", which may be below min. */
+function OzInput({
+  label,
+  className,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  className: string | undefined;
+  placeholder?: string;
+  value: number | undefined;
+  onChange: (next: number | undefined) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      step={0.5}
+      min={0}
+      placeholder={placeholder}
+      value={draft ?? value ?? ""}
+      onChange={(e) => {
+        const text = e.target.value;
+        setDraft(text);
+        onChange(text === "" ? undefined : Number(text));
+      }}
+      onBlur={() => setDraft(null)}
+      aria-label={label}
+      className={className}
+    />
+  );
+}
+
 function BottleIntervalRulesRow({
   value,
   onChange,
@@ -519,37 +556,34 @@ function BottleIntervalRulesRow({
   const update = (i: number, patch: BottleIntervalRulePatch) => {
     onChange(value.map((r, j) => (j === i ? normalizeBottleIntervalRule(r, patch) : r)));
   };
+  const updateRange = (i: number, range: OzRange) => {
+    if (!isInvertedRange(range)) update(i, range);
+  };
   return (
     <div className={styles.repeater}>
       <label className={styles.subSectionHeading}>Amount → interval rules</label>
       <small className={styles.fieldHelp}>
         After a bottle of N oz, expect the next bottle in M minutes. Most-specific (narrowest) range
-        wins on overlap. Falls back to default interval when no rule matches.
+        wins on overlap. Falls back to default interval when no rule matches. A min above the max is
+        not saved: raise the max first.
       </small>
       {value.map((rule, i) => (
         <div key={i} className={styles.repeaterRowWrap}>
-          <input
-            type="number"
-            step={0.5}
-            min={0}
-            value={rule.minOz}
-            onChange={(e) => update(i, { minOz: Number(e.target.value) })}
-            aria-label={`Rule ${i + 1} min oz`}
+          <OzInput
+            key={`min-${value.length}`} // Rules have no id, so a changed count drops any open edit.
+            label={`Rule ${i + 1} min oz`}
             className={styles.repeaterInputSm}
+            value={rule.minOz}
+            onChange={(oz) => oz !== undefined && updateRange(i, { ...rule, minOz: oz })}
           />
           <span className={styles.repeaterText}>–</span>
-          <input
-            type="number"
-            step={0.5}
-            min={0}
-            placeholder="∞"
-            value={rule.maxOz ?? ""}
-            onChange={(e) => {
-              const raw = e.target.value;
-              update(i, { maxOz: raw === "" ? undefined : Number(raw) });
-            }}
-            aria-label={`Rule ${i + 1} max oz`}
+          <OzInput
+            key={`max-${value.length}`}
+            label={`Rule ${i + 1} max oz`}
             className={styles.repeaterInputMd}
+            placeholder="∞"
+            value={rule.maxOz}
+            onChange={(oz) => updateRange(i, { ...rule, maxOz: oz })}
           />
           <span className={styles.repeaterText}>oz →</span>
           <input

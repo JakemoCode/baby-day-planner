@@ -2,16 +2,14 @@
 
 import type { BottleIntervalRule, Settings } from "../schemas";
 
-export type BottleIntervalRulePatch = {
-  minOz?: number;
-  /** An explicit `undefined` clears the max and leaves the range open-ended. */
-  maxOz?: number | undefined;
-  intervalMinutes?: number;
-};
+/** An absent or `undefined` max leaves the range open-ended. */
+export type OzRange = { minOz: number; maxOz?: number | undefined };
+
+export type BottleIntervalRulePatch = Partial<OzRange> & { intervalMinutes?: number };
 
 /** An inverted rule matches no bottle, so the interval it sets is silently ignored. */
-export function isInvertedBottleIntervalRule(rule: BottleIntervalRule): boolean {
-  return rule.maxOz !== undefined && rule.maxOz < rule.minOz;
+export function isInvertedRange(range: OzRange): boolean {
+  return range.maxOz !== undefined && range.maxOz < range.minOz;
 }
 
 /** Applies an edit, lifting `maxOz` to `minOz` when the edit would invert the range. */

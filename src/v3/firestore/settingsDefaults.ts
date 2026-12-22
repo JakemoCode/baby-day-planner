@@ -127,6 +127,7 @@ export function makeDefaultSettings(childId: string): Settings {
  * 1. pumpTimes: number[] → PumpSession[] (pre-#155)
  * 2. timelinePxPerHour 80 → 120 (gated on timelineColorMode==null so
  *    deliberate 80 values are preserved)
+ * 3. bottleIntervalRules with maxOz below minOz get maxOz raised to it
  */
 export function normalizeSettingsDoc(raw: unknown): Settings {
   const input = raw as Partial<Settings>;
