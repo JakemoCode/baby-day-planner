@@ -437,6 +437,8 @@ export type User = {
   childIds: string[];
   /** ms epoch. */
   createdAt: number;
+  /** Last invite accepted. `firestore.rules` needs it to allow the childIds change. */
+  inviteToken?: string;
 };
 
 /**

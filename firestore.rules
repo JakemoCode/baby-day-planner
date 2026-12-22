@@ -48,8 +48,40 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/children/$(childId)).data.createdBy == request.auth.uid;
     }
 
+    // canAccessChild trusts childIds, so a user may only gain an id by
+    // accepting an invite or creating the child in or before this write.
+    // It must be a list: `in` also matches the keys of a map.
+    function childIdsAreEarned(before) {
+      let after = request.resource.data.get("childIds", []);
+      return after is list
+        && (before.toSet().hasAll(after) || gainsOneEarnedChild(before, after));
+    }
+
+    // Rules cannot loop, so one write gains at most one child, listed last.
+    // Onboarding writes [newId] and arrayUnion appends, so both fit.
+    function gainsOneEarnedChild(before, after) {
+      let gained = after[after.size() - 1];
+      return after.toSet().difference(before.toSet()).hasOnly([gained])
+        && (acceptsInviteFor(gained)
+          || getAfter(/databases/$(database)/documents/children/$(gained)).data.createdBy == request.auth.uid);
+    }
+
+    // True only for the write that consumes the invite. The invite's own
+    // update rule checks expiry and creator, and fails the whole write.
+    function acceptsInviteFor(childId) {
+      let token = request.resource.data.get("inviteToken", null);
+      return token is string
+        && get(/databases/$(database)/documents/invites/$(token)).data.get("consumedBy", null) == null
+        && getAfter(/databases/$(database)/documents/invites/$(token)).data.get("consumedBy", null) == request.auth.uid
+        && get(/databases/$(database)/documents/invites/$(token)).data.childId == childId;
+    }
+
     match /users/{uid} {
-      allow read, write: if isSignedIn() && request.auth.uid == uid;
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn() && request.auth.uid == uid
+        && childIdsAreEarned([]);
+      allow update: if isSignedIn() && request.auth.uid == uid
+        && childIdsAreEarned(resource.data.get("childIds", []));
     }
 
     // §F3 PR #2 — co-parent invite tokens.
