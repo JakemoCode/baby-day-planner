@@ -5,6 +5,7 @@
 
 import type { Event, EventType, TimeMin } from "../../schemas";
 import { resolvedEnd, isInProgress, type EffectiveEndConfig } from "../../lib/effectiveEnd";
+import { putdownStartFor } from "../../lib/putdownStart";
 import { PUTDOWN_KIND_TAG } from "../../lib/syntheticEvents";
 
 export { PUTDOWN_KIND_TAG };
@@ -40,7 +41,7 @@ export function expandPutdownBlocks(events: Event[], options: ExpandPutdownOptio
       isStillFuture(e, nowMinutes) &&
       !windowOverlapsInProgressSleep(
         inProgressSleeps,
-        e.startTime - putdownLeadMinutes,
+        putdownStartFor(e, putdownLeadMinutes),
         e.startTime,
         napConfig,
         nowMinutes,
@@ -89,7 +90,7 @@ function syntheticPutdown(parent: Event, lead: TimeMin): Event {
     eventKey: PUTDOWN_KIND_TAG,
     type,
     kind: "block",
-    startTime: parent.startTime - lead,
+    startTime: putdownStartFor(parent, lead),
     endTime: parent.startTime,
     label: "Putdown",
     hasPutdown: false,

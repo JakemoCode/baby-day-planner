@@ -5,6 +5,7 @@ import {
   formatTimeForDisplay,
   formatTimeShort,
 } from "@/v3/ui/time";
+import { putdownStartFor } from "@/v3/lib/putdownStart";
 import { OwnerPill } from "./OwnerPill";
 import { lastCompletedNap, napTotals } from "./dashboardStats";
 import styles from "./NextSleepPanel.module.css";
@@ -34,9 +35,7 @@ export function NextSleepPanel({
   const totals = napTotals(actuals, nowMinutes);
   const isBedtimeNext = nextSleep?.type === "bedtime";
   // Both naps and bedtime have a putdown / wind-down lead.
-  const putdownTime = nextSleep
-    ? (Math.max(0, nextSleep.startTime - putdownLeadMinutes) as TimeMin)
-    : undefined;
+  const putdownTime = nextSleep ? putdownStartFor(nextSleep, putdownLeadMinutes) : undefined;
   const delta = nextSleep ? formatStartDelta(nextSleep.startTime - nowMinutes) : null;
 
   return (
