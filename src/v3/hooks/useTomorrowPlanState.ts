@@ -79,6 +79,8 @@ export function useTomorrowPlanState(
   const confirm = async () => {
     // A write still waiting on the debounce would put status=draft over the confirmed plan.
     cancelPendingAutosave();
+    // A clear() that fails later must not put its old values over the plan confirmed here.
+    form.touch();
     // Write every field, since the cancelled autosave may have held the latest edit.
     const plan: TomorrowPlan = {
       childId,
@@ -96,13 +98,13 @@ export function useTomorrowPlanState(
   const clear = async () => {
     cancelPendingAutosave();
     setDeletedPlan(plan);
-    form.reset();
+    const undoReset = form.reset();
     try {
       await deleteTomorrowPlan(db, childId, date);
     } catch (err) {
       // The plan still exists, so put its values back unless the user has started a new one.
       setDeletedPlan(null);
-      form.restore({ wakeTime, templateId, extras, ownerOverrides });
+      undoReset();
       throw err;
     }
   };

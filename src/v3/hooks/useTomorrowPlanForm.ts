@@ -9,14 +9,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
 
-export type TomorrowPlanFormValues = {
+export type UseTomorrowPlanFormResult = {
   wakeTime: TimeMin;
   templateId: string | undefined;
   extras: Event[];
   ownerOverrides: Record<string, OwnerRef | null>;
-};
-
-export type UseTomorrowPlanFormResult = TomorrowPlanFormValues & {
   setWakeTime: (wakeTime: TimeMin) => void;
   setTemplateId: (templateId: string | undefined) => void;
   upsertExtra: (event: Event) => void;
@@ -30,10 +27,11 @@ export type UseTomorrowPlanFormResult = TomorrowPlanFormValues & {
    * Blank fields to defaults. Leaves `hydrated` TRUE: re-arming would
    * let the still-in-flight plan snapshot re-hydrate the deleted values
    * and autosave would resurrect the doc.
+   * Returns an undo, which does nothing once a later edit, reset or touch() has happened.
    */
-  reset: () => void;
-  /** Undo a reset(), unless the user has edited any field since. */
-  restore: (values: TomorrowPlanFormValues) => void;
+  reset: () => () => void;
+  /** Mark the current values as the user's choice, as an edit would. */
+  touch: () => void;
 };
 
 export function useTomorrowPlanForm(
@@ -48,12 +46,9 @@ export function useTomorrowPlanForm(
   // Runs once; prevents late snapshots from overwriting user edits.
   const [hydrated, setHydrated] = useState(false);
 
-  const editedSinceReset = useRef(false);
-  const edit = <Args extends unknown[]>(apply: (...args: Args) => void) => {
-    return (...args: Args) => {
-      editedSinceReset.current = true;
-      apply(...args);
-    };
+  const revision = useRef(0);
+  const touch = () => {
+    revision.current += 1;
   };
 
   // One-shot hydration; multiple setState calls are intentional (each field is independent).
@@ -71,7 +66,18 @@ export function useTomorrowPlanForm(
   }, [loading, hydrated, plan, defaultWakeTime]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  const editWakeTime = (next: TimeMin) => {
+    touch();
+    setWakeTime(next);
+  };
+
+  const editTemplateId = (next: string | undefined) => {
+    touch();
+    setTemplateId(next);
+  };
+
   const upsertExtra = (event: Event) => {
+    touch();
     setExtras((prev) => {
       if (prev.some((e) => e.id === event.id)) {
         return prev.map((e) => (e.id === event.id ? event : e));
@@ -81,10 +87,12 @@ export function useTomorrowPlanForm(
   };
 
   const removeExtra = (eventId: string) => {
+    touch();
     setExtras((prev) => prev.filter((e) => e.id !== eventId));
   };
 
   const setOwnerOverride = (eventKey: string, owner: OwnerRef | null) => {
+    touch();
     setOwnerOverrides((prev) => ({ ...prev, [eventKey]: owner }));
   };
 
@@ -97,21 +105,21 @@ export function useTomorrowPlanForm(
   }, [wakeTime, templateId, extras, ownerOverrides, defaultWakeTime]);
 
   const reset = () => {
-    editedSinceReset.current = false;
+    touch();
+    const resetRevision = revision.current;
     setWakeTime(defaultWakeTime);
     setTemplateId(undefined);
     setExtras([]);
     setOwnerOverrides({});
     // Stay hydrated — re-arming would re-hydrate from the stale plan and autosave would resurrect the doc.
     setHydrated(true);
-  };
-
-  const restore = (values: TomorrowPlanFormValues) => {
-    if (editedSinceReset.current) return;
-    setWakeTime(values.wakeTime);
-    setTemplateId(values.templateId);
-    setExtras(values.extras);
-    setOwnerOverrides(values.ownerOverrides);
+    return () => {
+      if (revision.current !== resetRevision) return;
+      setWakeTime(wakeTime);
+      setTemplateId(templateId);
+      setExtras(extras);
+      setOwnerOverrides(ownerOverrides);
+    };
   };
 
   return {
@@ -119,14 +127,14 @@ export function useTomorrowPlanForm(
     templateId,
     extras,
     ownerOverrides,
-    setWakeTime: edit(setWakeTime),
-    setTemplateId: edit(setTemplateId),
-    upsertExtra: edit(upsertExtra),
-    removeExtra: edit(removeExtra),
-    setOwnerOverride: edit(setOwnerOverride),
+    setWakeTime: editWakeTime,
+    setTemplateId: editTemplateId,
+    upsertExtra,
+    removeExtra,
+    setOwnerOverride,
     hasEdits,
     hydrated,
     reset,
-    restore,
+    touch,
   };
 }
