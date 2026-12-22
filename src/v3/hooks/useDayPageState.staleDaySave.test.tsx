@@ -96,17 +96,6 @@ describe("the next morning, before the rollover lands", () => {
     expect(result.current.projected.map((e) => e.dayId)).not.toContain("day-19");
   });
 
-  it("saves a new event to the open day when that is ahead of this phone's date", async () => {
-    stored.day = aDay({ id: "day-20", date: "2026-12-20", wakeTime: 420 });
-    const { result } = renderHook(() => useDayPageState({} as Firestore, "child-1"));
-    const added = { ...nap, dayId: "day-20" };
-    act(() => result.current.openCreate(added));
-    await act(async () => {
-      await Promise.resolve(result.current.onSave(added)).catch(() => {});
-    });
-    expect(createEvent).toHaveBeenCalledWith(expect.anything(), "child-1", added);
-  });
-
   it.each([false, true])("shows no timeline before the first day arrives, done: %s", (done) => {
     rollover.result = { done };
     stored.day = null;

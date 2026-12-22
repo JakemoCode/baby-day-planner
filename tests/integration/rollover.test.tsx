@@ -540,11 +540,15 @@ it("keeps an event saved just after midnight when today cannot be created yet", 
   expect((await listEvents(testDb, CHILD, TODAY_ID)).map((e) => e.label)).toEqual(["Nap 1"]);
 });
 
-it("saves a new event to today when a phone with a fast clock opens a later day", async () => {
+// DOMAIN.md §2: an event belongs to the date of its own clock time.
+it.each([
+  ["in a later time zone opens tomorrow", 1],
+  ["with a fast clock opens a later day", 2],
+])("saves a new event to today when a phone %s", async (_name, daysAhead) => {
   await saveSettings(testDb, CHILD, aSettings({ childId: CHILD }));
   const { result } = renderHook(() => useDayPageState(testDb, CHILD));
   await waitFor(() => expect(result.current.day?.id).toBe(TODAY_ID));
-  const later = addDays(TODAY, 2);
+  const later = addDays(TODAY, daysAhead);
   await act(() => rolloverToToday(testDb, CHILD, { today: later, defaultWakeTime: 7 * 60 }));
   await waitFor(() => expect(result.current.day?.date).toBe(later));
 
