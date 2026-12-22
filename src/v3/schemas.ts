@@ -356,6 +356,7 @@ export type Settings = {
    */
   timelineColorMode: "type" | "owner";
   timelinePxPerHour: number;
+  /** Unused since past events stopped fading; kept so stored settings still parse. */
   timelineDimPast: boolean;
 };
 

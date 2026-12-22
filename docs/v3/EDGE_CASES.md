@@ -927,10 +927,10 @@
 
 ## Timeline Display
 
-### EC-T1: Concurrent instants fan horizontally
-- **Given**: 3 instant events all at 07:00 (bottle, pump, dream_feed)
+### EC-T1: Concurrent instants list by name in one cluster
+- **Given**: 3 instant events all at 07:00
 - **When**: groupInstants + cluster renders
-- **Then**: all 3 in same cluster, same y; flex-direction: row
+- **Then**: one button, one row per event, each with its own time
 - **Rule(s)**: R16.7
 - **Source**: rule-derived
 
@@ -955,18 +955,18 @@
 - **Rule(s)**: R16.4
 - **Source**: rule-derived
 
-### EC-T5: Past events dimmed when dimPast=true and nowMinutes set
-- **Given**: nowMinutes=12:00; event at 11:00; dimPast=true
+### EC-T5: Planned and logged events look different
+- **Given**: a completed nap and a projected nap
 - **When**: timeline renders
-- **Then**: event has data-past="true" attribute (CSS opacity 0.45)
+- **Then**: data-planned is "false" on the first and "true" on the second
 - **Rule(s)**: R16.9
 - **Source**: rule-derived
 
-### EC-T6: dimPast=false on /history regardless of setting
-- **Given**: settings.timelineDimPast=true; user views /history/{date}
+### EC-T6: Now line close to a putdown
+- **Given**: putdown at 8:25, nap at 8:40, now anywhere from 8:00 to 8:39
 - **When**: timeline renders
-- **Then**: events NOT dimmed (hard-coded false on this surface)
-- **Rule(s)**: R16.9, R16.17
+- **Then**: status, putdown and nap label never overlap
+- **Rule(s)**: R16.10, R16.13
 - **Source**: rule-derived
 
 ### EC-T7: Now indicator pinned at axis lane width

@@ -20,7 +20,9 @@
 .hourTick {
   position: absolute;
   height: 0;
-  border-top: 3px dashed var(--color-border-strong); /* §F2b: --color-border read too faint */
+  /* Thin and solid, because dashes mean "planned". */
+  border-top: 1px solid var(--color-border-strong);
+  opacity: 0.55;
   pointer-events: none;
 }
 
@@ -40,4 +42,51 @@
   padding: var(--space-6) var(--space-4);
   color: var(--color-muted);
   font-style: italic;
+}
+
+/* === Wake marker: where the day starts ======================= */
+
+.wake {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 var(--space-3) 0 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  color: var(--color-fg);
+  cursor: pointer;
+  z-index: 6; /* over a pump that runs into wake-up (5) */
+}
+
+.wake:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* The square corner sits on the awake line, so the line reads as starting here. */
+.wakePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 7px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md) var(--radius-md) var(--radius-md) 0;
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.wake:active .wakePill {
+  background: var(--color-surface-raised);
+}
+
+.wakeSun {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-sun);
 }

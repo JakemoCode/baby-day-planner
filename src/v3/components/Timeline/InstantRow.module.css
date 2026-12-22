@@ -1,0 +1,93 @@
+.row {
+  --kind: var(--color-muted);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  text-align: left;
+}
+
+.row[data-type="bottle"] {
+  --kind: var(--color-rust);
+}
+.row[data-type="extra"] {
+  --kind: var(--color-honey);
+}
+.row[data-type="pump"] {
+  --kind: var(--color-pump);
+}
+.row[data-type="bedtime"] {
+  --kind: var(--color-success);
+}
+.row[data-color-mode="owner"] {
+  --kind: var(--owner-color, var(--color-muted));
+}
+
+/* Filled is logged, hollow is planned. */
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2.5px solid var(--kind);
+  border-radius: 50%;
+  background: var(--kind);
+}
+.row[data-planned="true"] .dot {
+  background: var(--color-bg);
+}
+
+/* The time and initial wrap under a long name as a pair. The page color masks
+ * the hour line, which would otherwise strike through anything on the hour. */
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  min-width: 0;
+  padding-right: 2px;
+  background: var(--color-bg);
+}
+
+.row[data-one-line="true"] .text {
+  flex-wrap: nowrap;
+}
+
+.label {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row[data-planned="true"] .label {
+  font-weight: var(--weight-medium);
+}
+
+.meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.time {
+  font-size: var(--text-xs);
+  line-height: 1.15;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.owner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--owner-color);
+  color: var(--color-on-owner);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}

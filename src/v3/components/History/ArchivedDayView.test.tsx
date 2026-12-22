@@ -74,7 +74,7 @@ describe("ArchivedDayView (V3)", () => {
     };
     renderWithAuth(<ArchivedDayView day={day} events={[owned]} owners={owners} />);
     // parent1.displayName === "Jake" — owner lookup goes through OwnersConfig.
-    expect(screen.getByText(/Jake/)).toBeInTheDocument();
+    expect(screen.getByTitle("Jake")).toBeVisible();
   });
 
   it("does not make events tappable when onEditEvent is omitted", () => {

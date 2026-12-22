@@ -33,10 +33,8 @@ describe("InstantCluster a11y", () => {
         topPx={100}
         rightPx={4}
         widthPx={140}
-        leaderWidthPx={8}
         owners={owners}
         colorMode="type"
-        past={false}
         onEventTap={() => {}}
       />,
     );

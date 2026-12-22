@@ -326,7 +326,7 @@ Existing fields:
 - `minBottleIntervalMinutes`: 20
 - `timelineColorMode`: "type"
 - `timelinePxPerHour`: 120
-- `timelineDimPast`: true
+- `timelineDimPast`: true (unused, see RENDER_SPEC R16.9)
 
 V3 additions:
 - `defaultWakeTime`: "07:00" (drives bedtime endTime — ENGINE_SPEC.md R7.1)

@@ -34,7 +34,6 @@ describe("Block a11y", () => {
         heightPx={60}
         owners={owners}
         colorMode="type"
-        past={false}
         onClick={() => {}}
         leftPx={48}
         rightPx={4}

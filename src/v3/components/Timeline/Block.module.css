@@ -1,37 +1,27 @@
 /*
- * V3 Timeline Block — duration block rendering.
+ * Timeline duration blocks.
  *
- * V3 difference from V2: owner colors are NOT keyed off display names
- * (`[data-owner="Jake"]`). V3 components set `--owner-color` inline from
- * `ownerColor(event.owner, owners)`; this stylesheet reads that custom
- * property so any configured owner palette flows through.
+ * Sleep is the only big filled shape. Awake time is a thin line down the left
+ * edge of the lane and a putdown is one line of text, so green means asleep.
  *
- * Variant rules unchanged from V2 (TIMELINE_V2_PLAN.md §3):
- *   - wake / nap         → full center lane
- *   - putdown            → narrower (stops short of right side so wake's text
- *                          stays readable); rendered above wake (z 2)
- *   - extra              → outline-only sub-block anchored to right; 1px
- *                          marker lines show start/end; z 3
+ * Each type sets two colors, --fill and --edge. Logged blocks use them at full
+ * strength; planned blocks ([data-planned="true"]) get a faint fill and a
+ * dashed edge. --owner-color arrives inline from the configured owners.
  */
 
 .block {
+  --fill: var(--color-surface-raised);
+  --edge: var(--color-border-strong);
   position: absolute;
-  border: 1.5px solid var(--color-border-strong);
+  border: 1.5px solid var(--edge);
   border-radius: var(--radius-sm);
-  padding: 3px 6px;
+  padding: 3px 7px;
   overflow: hidden;
   text-align: left;
   font: inherit;
   color: var(--color-fg);
-  background: transparent;
+  background: var(--fill);
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  transition:
-    background var(--motion-fast) var(--easing-out),
-    border-color var(--motion-fast) var(--easing-out),
-    opacity var(--motion-fast) var(--easing-out);
 }
 
 .block[data-static="true"] {
@@ -43,21 +33,89 @@
   outline-offset: 1px;
 }
 
-/* === Z-index ordering ========================================
- * Order (back to front):
- *   wake_window (1) → nap, bedtime, daily_recurring (2) → putdown (3)
- *   → extra (4) → pump (5)
- *
- * Pumps must render in front of sleep blocks because they're a parallel
- * parent-schedule activity sized to max-content. Extras above nap/bedtime
- * so user content never hides behind a cascade-projected block.
- *
- * §F53: daily_recurring (a recurring event WITH a duration) sits at the
- * sleep tier — on top of naps (DOM order breaks the z:2 tie) but under
- * pumps. Without an explicit rule it fell to auto (~0) and hid behind
- * everything regardless of paint order.
- */
+/* === Type colors ============================================= */
+
+.block[data-type="nap"],
+.block[data-type="bedtime"] {
+  --fill: var(--color-accent-soft);
+  --edge: var(--color-success);
+}
+
+.block[data-type="extra"] {
+  --fill: var(--color-honey-soft);
+  --edge: var(--color-honey);
+}
+
+/* Light rust, so a recurring activity is not mistaken for an extra or a sleep.
+ * The edge stays neutral because a rust border read as alarming. */
+.block[data-type="daily_recurring"] {
+  --fill: color-mix(in srgb, var(--color-rust) 18%, var(--color-surface-raised));
+}
+
+.block[data-type="pump"] {
+  --fill: var(--color-pump-tint);
+  --edge: var(--color-pump);
+}
+
+/* Owner mode: the caregiver's color replaces the type color. */
+.block[data-color-mode="owner"][data-owner] {
+  --fill: color-mix(in srgb, var(--owner-color) 28%, var(--color-bg));
+  --edge: var(--owner-color);
+}
+
+/* === Planned ================================================= */
+
+.block[data-planned="true"] {
+  background: color-mix(in srgb, var(--fill) 32%, var(--color-bg));
+  border-style: dashed;
+}
+
+/* The part of a sleep that has already happened, down to the now line. */
+.elapsed {
+  position: absolute;
+  inset: 0 0 auto;
+  background: var(--fill);
+}
+
+/* === Who is on: one stripe down the left ====================== */
+
+.block[data-owner] {
+  border-left: 5px solid var(--owner-color);
+}
+
+/* No owner, no stripe; the wider padding keeps the text in line with its neighbors. */
+.block[data-type="nap"],
+.block[data-type="bedtime"] {
+  padding-block: 0;
+}
+.block[data-type="nap"]:not([data-owner]),
+.block[data-type="bedtime"]:not([data-owner]) {
+  padding-left: 10.5px;
+}
+
 .block[data-type="wake_window"] {
+  border: 0;
+  border-left: 5px solid var(--owner-color, var(--edge));
+  background: none;
+  padding-block: 0;
+}
+
+.block[data-type="putdown"] {
+  border: 0;
+  background: none;
+  /* Lines its text up with the sleep block below it. */
+  padding: 0 0 0 12px;
+  overflow: visible;
+}
+
+/* === Stacking, back to front ==================================
+ * wake_window and extra (1), sleep and recurring (2), putdown (3), pump (5).
+ * Pumps are the parent's own schedule and sit over sleep. Extras are a band
+ * under the chips (2) in the right column.
+ */
+
+.block[data-type="wake_window"],
+.block[data-type="extra"] {
   z-index: 1;
 }
 .block[data-type="nap"],
@@ -68,117 +126,15 @@
 .block[data-type="putdown"] {
   z-index: 3;
 }
-/* §F53: extra-with-duration is a background band in the instant column at
- * z:1 — future chips (z:2) paint on top of it, past chips (z:0) behind it. */
-.block[data-type="extra"] {
-  z-index: 1;
-}
 .block[data-type="pump"] {
   z-index: 5;
 }
 
-/* === Type-mode fills (default) ============================== */
-
-.block[data-type="wake_window"][data-color-mode="type"] {
-  background: var(--color-surface-raised);
-  border-color: var(--color-border-strong);
-}
-
-.block[data-type="nap"][data-color-mode="type"] {
-  background: var(--color-accent-soft);
-  border-color: var(--color-success);
-}
-
-/* Bedtime is a sleep block like a nap, but extends through the night.
- * Same fill family (sage tint) with a slightly darker stroke to read as
- * "deeper sleep" — and to distinguish it from a regular nap at a glance. */
-.block[data-type="bedtime"][data-color-mode="type"] {
-  background: var(--color-accent-soft);
-  border-color: var(--color-fg-soft);
-}
-
-.block[data-type="putdown"][data-color-mode="type"] {
-  /* Low-contrast diagonal stripes — surface-raised matches wake's fill
-   * so putdown reads as "still wake, but transitioning." --color-border
-   * provides just enough contrast for the stripe pattern to be visible
-   * without competing with the single-row label text on top. */
-  background: repeating-linear-gradient(
-    45deg,
-    var(--color-surface-raised) 0,
-    var(--color-surface-raised) 6px,
-    var(--color-border) 6px,
-    var(--color-border) 11px
-  );
-  border-color: var(--color-border-strong);
-}
-
-.block[data-type="extra"][data-color-mode="type"] {
-  background: var(--color-honey-soft);
-  border-color: var(--color-honey);
-}
-
-/* §F53: recurring-with-duration gets its own light-rust tint so it reads as a
- * distinct "recurring activity" class — not confused with honey extras or sage
- * sleep blocks. Derived via color-mix (matching the file's tint convention; wider
- * browser support than relative-color hsl). Border stays the default
- * --color-border-strong (a rust border read as alarming). */
-.block[data-type="daily_recurring"][data-color-mode="type"] {
-  background: color-mix(in srgb, var(--color-rust) 18%, var(--color-surface-raised));
-}
-
-/* Pump: distinct dusty-lavender fill so pumps read as their own
- * activity class. Owner is conveyed by the left stripe (existing
- * [data-owner] rule), not by text inside the block. */
-.block[data-type="pump"][data-color-mode="type"] {
-  background: var(--color-pump-tint);
-  border-color: color-mix(in srgb, var(--color-pump-tint) 80%, var(--color-fg) 20%);
-}
-
-/* === Owner-mode fills (alternate) ============================
- * In owner mode, the configured owner color tints the whole block.
- * 20% mix keeps text legible against the background; if no owner is
- * set, --owner-color falls back to transparent and the block stays
- * unstyled. Border picks up the raw owner color for a stronger edge.
- */
-
-.block[data-color-mode="owner"] {
-  background: color-mix(in srgb, var(--owner-color, transparent) 20%, transparent);
-  border-color: var(--owner-color, var(--color-border-strong));
-}
-
-/* === Owner stripe (only in type-mode; drops in owner-mode per §11.C)
- * The stripe is a 5px left border in the configured owner color, gated
- * on `[data-owner]` so unowned blocks don't reserve the 5px of layout
- * width — keeps the lane edge consistent for the no-owner case.
- */
-
-.block[data-color-mode="type"][data-owner] {
-  border-left: 5px solid var(--owner-color);
-}
-
-/* === Variant-specific shape =================================== */
-
-/* Putdown: narrower so the parent's label/time stay readable.
- * Zero vertical padding (vs the default 3px) so the synthetic block
- * can use its true natural height (= putdownLeadMinutes × pxPerMin)
- * without the 24px min-height clamp overflowing into the adjacent
- * parent block. Math: 20px block - 1.5px × 2 border = 17px content,
- * which clears the 16.8px line-height of `--text-sm × 1.2`. The
- * matching putdown floor of 20px lives in TimelineV3.tsx — keep both
- * values in sync if either changes. */
-.block[data-type="putdown"] {
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-  padding: 0 6px;
-}
-
-/* Custom: outline-only sub-block anchored to the right of the lane. */
 .block[data-type="extra"] {
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
-/* The 1px horizontal start/end marker lines for custom blocks. They extend
- * slightly past the block's edges on both sides so the start and end of
- * the user-defined event are visually unambiguous. */
+/* Start and end lines for an extra, a little wider than its band. */
 .markerLine {
   position: absolute;
   left: -4px;
@@ -194,19 +150,26 @@
   bottom: -1px;
 }
 
-/* === Past dimming ============================================ */
+/* === Text =====================================================
+ * A button centers its content, so .text is pinned to the top. laneLayout.ts
+ * assumes these rows are at most 18px (one row) and 32px (two rows).
+ */
 
-.block[data-past="true"] {
-  opacity: 0.45;
+.text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  height: 100%;
+  white-space: nowrap;
 }
 
-/* === Content ================================================= */
-
 .label {
+  max-width: 100%;
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   line-height: 1.2;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -217,17 +180,22 @@
   color: var(--color-fg-soft);
 }
 
-/* Inline time appended to putdown labels — slightly muted so the bold
- * "Putdown · Nap 3" reads first and the time sits as supporting info. */
-.inlineTime {
-  font-weight: var(--weight-regular);
-  color: var(--color-fg-soft);
+.aside {
   margin-left: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--color-muted);
 }
 
-.owner {
-  margin-left: var(--space-1);
-  font-size: 12px;
+.block[data-type="nap"] .aside {
+  color: var(--color-fg-soft);
+}
+
+/* These two sit on the open page, so they mask the hour line behind them. */
+.block[data-type="wake_window"] .label,
+.block[data-type="putdown"] .label {
+  padding-right: 6px;
+  background: var(--color-bg);
+  color: var(--color-fg-soft);
   font-weight: var(--weight-medium);
-  color: var(--owner-color, inherit);
 }

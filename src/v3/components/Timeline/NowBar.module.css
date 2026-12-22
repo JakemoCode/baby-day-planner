@@ -30,3 +30,16 @@
    * pixels past the axis lane onto the now-line, which is fine because
    * no event content is at the now-line y-band. */
 }
+
+/* 18px tall at most: laneLayout.ts reserves that much. The mix clears 4.5:1 on
+ * the page and on both sleep fills, which --color-danger alone does not. */
+.status {
+  position: absolute;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--color-danger) 85%, var(--color-fg));
+  z-index: 10;
+  pointer-events: none;
+}

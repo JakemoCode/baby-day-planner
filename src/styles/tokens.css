@@ -36,6 +36,7 @@
   --color-accent-soft: #c3d3c0; /* tinted backgrounds, hover */
   --color-success: #456443; /* deeper sage */
   --color-warning: #b86c48; /* terracotta */
+  --color-sun: #b87a14; /* wake-up marker */
   --color-danger: #a64f3a; /* deep rust */
   --color-pump-tint: #ddd2e5; /* dusty lavender — pump block fill */
   --color-pump: #9b7bb3; /* deeper purple — pump dot + edge (§F2b) */
@@ -59,6 +60,7 @@
   --color-owner-4: #7d8a5f; /* olive sage */
   --color-mauve: #b7869c; /* dusty mauve */
   --color-ochre: #b8943f; /* muted ochre */
+  --color-on-owner: #1a1613; /* an initial on any owner color, day or night */
 
   /* ─────── Charts ─────── */
   /* One hue per event family, aliased to the timeline's own type colors so a
@@ -141,6 +143,7 @@
   --color-accent-soft: #34402f;
   --color-success: #86a17d;
   --color-warning: #cf9068;
+  --color-sun: #e0b45c;
   --color-danger: #d5826a;
   --color-pump-tint: #33293a;
   --color-pump: #a78cc0;

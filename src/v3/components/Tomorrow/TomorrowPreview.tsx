@@ -51,10 +51,10 @@ export function TomorrowPreview({
       events={events}
       owners={owners}
       colorMode={settings.timelineColorMode}
-      dimPast={false}
       {...(onEventTap ? { onEventTap } : {})}
       viewportPaddingMin={0}
       clampToEvents
+      allPlanned
     />
   );
 }
