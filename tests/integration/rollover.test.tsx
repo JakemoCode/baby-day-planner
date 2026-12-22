@@ -9,7 +9,8 @@ import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type * as FirestoreSdk from "firebase/firestore";
 import { collection, getDocs, type Firestore, type QuerySnapshot } from "firebase/firestore";
 import { ALLOWED_USER, seedAllowedUser, startTestEnv } from "./firestore-test-utils";
-import { daysCollectionPath } from "../../src/lib/firestore/paths";
+import { clearHistoryCache, loadHistory } from "../../src/v3/lib/history/loadHistory";
+import { daysCollectionPath, eventsCollectionPath } from "../../src/lib/firestore/paths";
 import { RETRY_DELAYS_MS, useReconcileActiveDay } from "../../src/v3/hooks/useReconcileActiveDay";
 import { useDayPageState } from "../../src/v3/hooks/useDayPageState";
 import { aSettings } from "../../src/v3/__tests__/factories";
@@ -42,8 +43,8 @@ vi.mock("@/lib/firebase/client", () => ({
 /** Runs once, just before the next transaction. */
 let beforeTransaction: (() => Promise<unknown>) | undefined;
 
-/** Set to answer the next `getDocs` from an old snapshot, as the SDK's cache does while offline. */
-let cachedDays: QuerySnapshot | undefined;
+/** Answer the next `getDocs` calls in order, as the SDK's cache does while offline. */
+let cached: QuerySnapshot[] = [];
 
 vi.mock("firebase/firestore", async (importActual) => {
   const sdk = await importActual<typeof FirestoreSdk>();
@@ -56,9 +57,8 @@ vi.mock("firebase/firestore", async (importActual) => {
       return sdk.runTransaction(...args);
     },
     getDocs: (...args: Parameters<typeof sdk.getDocs>) => {
-      const cached = cachedDays;
-      cachedDays = undefined;
-      return cached ? Promise.resolve(cached) : sdk.getDocs(...args);
+      const old = cached.shift();
+      return old ? Promise.resolve(old) : sdk.getDocs(...args);
     },
   };
 });
@@ -223,11 +223,11 @@ describe("rolling over to today (emulator-backed)", () => {
       ownerOverrides: { nap_2: { slot: "parent2" } },
     });
     await createDay(testDb, today);
-    if (onServer) cachedDays = seen;
+    if (onServer) cached = [seen];
 
     await rollover();
 
-    cachedDays = undefined;
+    cached = [];
     expect(await getDay(testDb, CHILD, TODAY_ID)).toMatchObject(today);
     expect((await getDay(testDb, CHILD, YESTERDAY_ID))?.status).toBe("archived");
   });
@@ -249,7 +249,7 @@ describe("rolling over to today (emulator-backed)", () => {
     const seen = await getDocs(collection(testDb, daysCollectionPath(CHILD)));
     await createDay(testDb, aDay({ status: "archived" }));
     await createDay(testDb, aDay({ id: "day-1779364800000", date: TODAY }));
-    cachedDays = seen;
+    cached = [seen];
 
     await expect(rollover()).rejects.toThrow(/retry/);
     await rollover();
@@ -386,6 +386,83 @@ const aNap = (overrides: Partial<Event>): Event => ({
   ...overrides,
 });
 
+describe("the closing day's forecast bottles (DOMAIN.md §2)", () => {
+  const rollover = () => rolloverToToday(testDb, CHILD, { today: TODAY, defaultWakeTime: 7 * 60 });
+  const aBottle = (startTime: number, overrides: Partial<Event> = {}): Event => ({
+    id: `recorded_bottle_t${startTime}`,
+    dayId: YESTERDAY_ID,
+    eventKey: "bottle_1",
+    type: "bottle",
+    kind: "instant",
+    label: "Bottle",
+    startTime,
+    amountOz: 4,
+    hasPutdown: false,
+    owner: NO_OWNER,
+    lifecycle: { state: "completed", committedAt: startTime },
+    ...overrides,
+  });
+  const bottles = async () =>
+    (await listEvents(testDb, CHILD, YESTERDAY_ID))
+      .filter((e) => e.type === "bottle")
+      .map((e) => [e.id, e.startTime, e.amountOz]);
+
+  beforeEach(async () => {
+    clearHistoryCache();
+    // Wakes at 7:00, so the forecast is 7:10, 10:10, 13:15 and 16:30, 5 oz each.
+    await saveSettings(testDb, CHILD, aSettings({ childId: CHILD }));
+  });
+
+  it("counts them in History beside the logged ones, once", async () => {
+    await createDay(testDb, aDay());
+    await createEvent(testDb, CHILD, aBottle(430));
+    await createEvent(testDb, CHILD, aBottle(610));
+
+    await Promise.all([rollover(), rollover()]);
+    await rollover();
+
+    const history = await loadHistory(testDb, CHILD, "7", TODAY);
+    expect(history?.summaries).toMatchObject([
+      { date: YESTERDAY, bottleCount: 4, bottleOz: 4 + 4 + 5 + 5 },
+    ]);
+  });
+
+  it("keeps a logged bottle that was moved off its forecast time", async () => {
+    await createDay(testDb, aDay());
+    await createEvent(testDb, CHILD, aBottle(430));
+    await createEvent(testDb, CHILD, aBottle(610, { startTime: 640, realizedForecast: false }));
+
+    await rollover();
+
+    expect(await bottles()).toContainEqual(["recorded_bottle_t610", 640, 4]);
+  });
+
+  it("reads the day from the server when this phone missed a bottle", async () => {
+    await createDay(testDb, aDay());
+    const oldDays = await getDocs(collection(testDb, daysCollectionPath(CHILD)));
+    const oldEvents = await getDocs(collection(testDb, eventsCollectionPath(CHILD, YESTERDAY_ID)));
+    await createEvent(testDb, CHILD, aBottle(500, { id: "bottle_1", realizedForecast: true }));
+    cached = [oldDays, oldEvents];
+
+    await rollover();
+
+    cached = [];
+    const times = (await bottles()).map(([, start]) => start);
+    expect(times).toContain(500);
+    expect(times).not.toContain(430);
+    expect(times.length).toBeGreaterThan(1);
+  });
+
+  it("saves none on a day that was only ever planned", async () => {
+    await createDay(testDb, aDay({ status: "planned" }));
+
+    await rollover();
+
+    expect((await getDay(testDb, CHILD, YESTERDAY_ID))?.status).toBe("archived");
+    expect(await bottles()).toEqual([]);
+  });
+});
+
 it.each([
   ["just after it opened", 0],
   ["later in the day", RETRY_DELAYS_MS[0]! + 200],
@@ -462,7 +539,7 @@ it("keeps a pump logged before the baby woke when the wake time is then edited",
   expect((await getDay(testDb, CHILD, TODAY_ID))?.wakeTime).toBe(7 * 60 + 40);
   const logged = (await listEvents(testDb, CHILD, TODAY_ID)).filter((e) => e.type === "pump");
   expect(logged.map((e) => [e.id, e.startTime, e.endTime])).toEqual([["pump-655", 415, 435]]);
-  const [night] = await listEvents(testDb, CHILD, YESTERDAY_ID);
+  const night = (await listEvents(testDb, CHILD, YESTERDAY_ID)).find((e) => e.type === "bedtime");
   expect(night?.endTime).toBe(7 * 60 + 40 + 1440);
 });
 
