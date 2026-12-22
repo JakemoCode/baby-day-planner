@@ -831,6 +831,52 @@ describe("EventEditDrawerV3", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 3/);
   });
 
+  describe("a projected bottle beside recorded bottles that share its eventKey (§F77)", () => {
+    const source = projectedBottle({
+      id: "proj_bottle_t480",
+      eventKey: "bottle_3",
+      label: "Bottle 3",
+      startTime: 8 * 60,
+    });
+    const recordedAt = (startTime: TimeMin, eventKey = "bottle_3") =>
+      recordedBottleNeighbor({ id: `recorded_bottle_t${startTime}`, eventKey, startTime });
+
+    const editTimeBeside = async (neighbour: Event) => {
+      render(
+        <EventEditDrawerV3
+          open
+          mode="edit"
+          event={source}
+          owners={owners}
+          nowMinutes={NOW}
+          bedtimeThreshold={THRESHOLD}
+          defaultWakeTime={DEFAULT_WAKE_TIME}
+          existingEvents={[neighbour]}
+          onSave={() => {}}
+          onCancel={() => {}}
+        />,
+      );
+      const start = screen.getByLabelText("Start time");
+      await userEvent.clear(start);
+      await userEvent.type(start, "08:05");
+    };
+
+    it("treats the doc the save writes as itself", async () => {
+      await editTimeBeside(recordedAt(8 * 60 + 5));
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("flags a different recorded bottle within 10 min", async () => {
+      await editTimeBeside(recordedAt(8 * 60 + 8));
+      expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
+    });
+
+    it("flags another slot's bottle already stored under that doc id", async () => {
+      await editTimeBeside(recordedAt(8 * 60 + 5, "bottle_2"));
+      expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
+    });
+  });
+
   it("shows no validation and locks the form while a save is in flight", async () => {
     let finishSave: () => void = () => {};
     const onSave = vi.fn(
