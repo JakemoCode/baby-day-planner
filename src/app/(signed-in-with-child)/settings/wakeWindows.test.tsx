@@ -83,6 +83,15 @@ describe("Settings: wake windows", () => {
     expect(savedWindows().at(-1)).toEqual([95, 85, 120]);
   });
 
+  it("drops the typed text when its row is removed without a blur, as iOS Safari does", () => {
+    renderWithAuth(<SettingsPage />);
+    act(() => publish(aSettings({ wakeWindowsMinutes: [95, 100, 110] })));
+    fireEvent.change(screen.getByLabelText("After nap 1"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove wake window 2" }));
+    expect(savedWindows()).toEqual([[95, 110]]);
+    expect(screen.getByLabelText("After nap 1")).toHaveValue(110);
+  });
+
   it("writes nothing on blur when the co-parent removed the row being edited", () => {
     renderWithAuth(<SettingsPage />);
     act(() => publish(aSettings({ wakeWindowsMinutes: [95, 100, 110] })));
