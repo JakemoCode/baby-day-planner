@@ -69,8 +69,9 @@ Two consequences the implementation must honor:
 
 1. **Projections are ephemeral during the active day.** Pure recompute from the
    recorded facts every render; **never persisted**. No write-on-view ⇒ no zombie,
-   no flicker, *by construction*. A forecast nobody tapped is
-   not kept in history (the day-close snapshot that did so was removed, §7).
+   no flicker, *by construction*. The "zero-edit forecast sticks in history"
+   feature is preserved by snapshotting the forecast into recorded docs once, at
+   day-close: the only moment history must freeze.
 2. **Absorption realizes only the imminent next slot.** A recorded/added feed
    re-flows the forecast **forward** from itself (consumption-adjusted interval) and
    never deletes an earlier or extra feed. An added bottle **inserts**; it is a fact.
@@ -164,7 +165,7 @@ What #303 delivered, against the planned steps:
 | Planned step | Disposition in #303 |
 |---|---|
 | PR-K — keepers (flicker `81e2554`, R12.6 chronological owners, R12.10 positional overrides) + FAB-add fix | **Landed.** Keepers extracted; absorption *removed entirely* (stronger than the planned "narrow the window" — see §4 / the no-absorption decision). |
-| PR-B — no persist-on-view; ephemeral projections; day-close snapshot; recorded bottles → uuid | **Landed**, with one deviation: recorded *bottles* kept the deterministic `recorded_bottle_t<startTime>` id (`recordedIdForEvent`/`isRecordedBottleId` retained) rather than moving to uuid. The zombie/flicker root was killed by deleting `useAutoPromotePersistence` (projections never persist on view); the day-close `forecastSnapshotDocs` freeze was then the single moment history was written (since removed, §7). The uuid migration was judged unnecessary once persist-on-view was gone. |
+| PR-B — no persist-on-view; ephemeral projections; day-close snapshot; recorded bottles → uuid | **Landed**, with one deviation: recorded *bottles* kept the deterministic `recorded_bottle_t<startTime>` id (`recordedIdForEvent`/`isRecordedBottleId` retained) rather than moving to uuid. The zombie/flicker root was killed by deleting `useAutoPromotePersistence` (projections never persist on view); the day-close `forecastSnapshotDocs` freeze is the single moment history is written. The uuid migration was judged unnecessary once persist-on-view was gone. |
 | PR-D — retire `bottlesPerDay` | **Deferred.** Engine already ignores it (`81e2554`); schema/UI field removal is still pending as a mechanical fast-follow. |
 
 ---
@@ -181,11 +182,14 @@ What #303 delivered, against the planned steps:
   recorded bottles kept `recorded_bottle_t<startTime>` rather than moving to uuid —
   the no-persist-on-view change alone closed the zombie/dup, so the migration wasn't
   needed.
-- ~~Day-close snapshot: which device writes it / what triggers archival.~~ Removed with
-  the dashboard wake confirm, the only caller. A closed day keeps the bottles that
-  were logged; forecast ones nobody tapped are not stored.
+- ~~Day-close snapshot: which device writes it / what triggers archival.~~ Written by
+  the rollover (`rolloverToToday`), in the transaction that archives the day, from the
+  day's events as the server holds them. Bottle docs are created only when absent: a
+  moved `recorded_bottle_t<T>` keeps its id and must not be overwritten. The dream feed
+  is not saved. A day that never opened has no forecast to save.
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
-  recompute every render; the cascade is idempotent. Projections never persist.
+  recompute every render; the cascade is idempotent. Projections never persist
+  except the one day-close freeze.
 - ~~PR A model decision (below).~~ Resolved: a FAB-add is an intentional **extra**
   that inserts and never deletes/relocates a forecast; recorded bottles re-cascade
   the forward forecast but never absorb an earlier slot.

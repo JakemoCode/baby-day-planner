@@ -24,10 +24,14 @@ import {
 import { dayPath, daysCollectionPath } from "@/lib/firestore/paths";
 import { v3DayConverter } from "../firestore/converters";
 import { addDays } from "../lib/history/series";
+import { projectDay } from "../engine/projectDay";
+import { forecastSnapshotDocs } from "../lib/forecastSnapshot";
 import { recordedIdFor } from "../lib/eventConventions";
 import { reduceLifecycle } from "../lifecycle";
 import type { Day, Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
-import { eventRef } from "./events";
+import { eventRef, listEventsFromServer } from "./events";
+import { settingsRef } from "./settings";
+import { templateRef } from "./templates";
 import { isPromotable, planRef } from "./tomorrowPlans";
 
 function dayRef(db: Firestore, childId: string, dayId: string) {
@@ -191,6 +195,32 @@ async function readDaysToClose(tx: Transaction, db: Firestore, childId: string, 
     for (const id of dayIds) tx.update(dayRef(db, childId, id), { status: "archived" });
     for (const { ref, night } of nights) tx.update(ref, closedAtWake(night, wakeTime));
   };
+}
+
+/**
+ * A closing day's forecast bottles that nobody logged. They count as having happened
+ * (DOMAIN.md §2). A bottle keeps its id when its time is edited, so an id already on the
+ * day is that bottle, and is left alone (R5.14).
+ */
+async function readPassedForecast(
+  tx: Transaction,
+  db: Firestore,
+  childId: string,
+  dayId: string,
+  actuals: Event[],
+): Promise<Event[]> {
+  const day = (await tx.get(dayRef(db, childId, dayId))).data();
+  const settings = (await tx.get(settingsRef(db, childId))).data();
+  if (!day || !settings) return [];
+  const template = day.templateId
+    ? (await tx.get(templateRef(db, childId, day.templateId))).data()
+    : undefined;
+  const projected = projectDay({ day, settings, actuals, ...(template ? { template } : {}) });
+  const unheld: Event[] = [];
+  for (const e of forecastSnapshotDocs(projected, dayId)) {
+    if (!(await tx.get(eventRef(db, childId, dayId, e.id))).exists()) unheld.push(e);
+  }
+  return unheld;
 }
 
 /** End and lifecycle of a bedtime closed by a wake-up, in the frame of the day it started on. */
@@ -423,7 +453,7 @@ export type RolloverInput = {
 
 /**
  * The only path from yesterday's day to today's: archive every day before today, end its
- * open bedtime, and open today from the plan when one qualifies, or plain. A today that is
+ * open bedtime, save its passed forecast bottles, and open today from the plan when one qualifies, or plain. A today that is
  * already open is left as it is. Safe to repeat and to race with another phone.
  */
 export async function rolloverToToday(
@@ -444,6 +474,12 @@ export async function rolloverToToday(
   );
   if (current && stale.length === 0) return;
 
+  // Only a day the family saw open, and whose date has passed, has a forecast that happened.
+  const actualsOfOpened = await Promise.all(
+    stale
+      .filter((d) => d.data().status === "active" && d.data().date < today)
+      .map(async ({ id }) => [id, await listEventsFromServer(db, childId, id)] as const),
+  );
   const todayRef = current?.ref ?? dayRef(db, childId, deterministicDayId(childId, today));
 
   await runTransaction(db, async (tx) => {
@@ -461,6 +497,12 @@ export async function rolloverToToday(
       const held = await tx.get(eventRef(db, childId, todayRef.id, extra.id));
       if (!held.exists()) extras.push(extra);
     }
+    const forecasts: Event[] = [];
+    for (const [id, actuals] of actualsOfOpened) {
+      if (stillStale.includes(id)) {
+        forecasts.push(...(await readPassedForecast(tx, db, childId, id, actuals)));
+      }
+    }
     const close = await readDaysToClose(tx, db, childId, stillStale);
 
     if (signal?.aborted) throw new Error("rolloverToToday: superseded");
@@ -471,6 +513,7 @@ export async function rolloverToToday(
 
     const wakeTime = (open ? todayDay : promotable)?.wakeTime ?? defaultWakeTime;
     close(wakeTime);
+    for (const e of forecasts) tx.set(eventRef(db, childId, e.dayId, e.id), e);
     if (open) return;
     openDay(
       tx,

@@ -226,8 +226,8 @@ past naps don't stretch future wake-windows.
 ### R14.1 Exactly one Day has `status: "active"` at any time
 
 `rolloverToToday` runs on opening the app and at midnight. In one Firestore
-transaction it archives every day before today, ends their open bedtimes, and
-creates today, with the plan's extras when a plan is promoted. A today that is
+transaction it archives every day before today, ends their open bedtimes,
+saves the forecast bottles of each day that was open (BOTTLE_SPEC §7), and creates today, with the plan's extras when a plan is promoted. A today that is
 already open is left as it is. A today that was closed opens again from the plan or
 the defaults and keeps the events already on it.
 

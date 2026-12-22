@@ -61,9 +61,13 @@ the event stays ephemeral — still a `proj_` id, never written to Firestore
 the id). "Behind the Now line" makes an event *look* happened; realizing it
 makes it *be* stored.
 
-Realization is triggered only when the user **commits a specific detail** to a
-projection: a drawer time/amount edit, end-nap, or log-bottle-now. (Owner-only
-edits do NOT realize; they route to `Day.ownerOverrides` and stay projected.)
+Realization is triggered by exactly two things:
+1. The user **commits a specific detail** to a projection: a drawer
+   time/amount edit, end-nap, or log-bottle-now. (Owner-only edits do NOT
+   realize; they route to `Day.ownerOverrides` and stay projected.)
+2. **Day-close freeze**: the rollover saves the closing day's remaining
+   forecast bottles into history, because a forecast the clock has passed
+   counts as having happened (`forecastSnapshotDocs`).
 
 The durable `id` for the persisted doc is resolved via `recordedIdForEvent`
 — renumberable bottles key off `startTime`, not the renumbering `eventKey`

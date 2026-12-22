@@ -5,7 +5,7 @@ import { templatePath, templatesCollectionPath } from "@/lib/firestore/paths";
 import { v3TemplateConverter } from "../firestore/converters";
 import type { OwnershipTemplate } from "../schemas";
 
-function templateRef(db: Firestore, childId: string, templateId: string) {
+export function templateRef(db: Firestore, childId: string, templateId: string) {
   return doc(db, templatePath(childId, templateId)).withConverter(v3TemplateConverter);
 }
 

@@ -497,7 +497,8 @@ it("saves a new event to today when a phone with a fast clock opens a later day"
   act(() => result.current.openCreate(nap));
   await act(() => result.current.onSave(nap));
 
-  expect((await listEvents(testDb, CHILD, TODAY_ID)).map((e) => e.label)).toEqual(["Nap 1"]);
+  const naps = (await listEvents(testDb, CHILD, TODAY_ID)).filter((e) => e.type === "nap");
+  expect(naps.map((e) => e.label)).toEqual(["Nap 1"]);
 });
 
 it("looks again when the day went stale while a rollover was running", async () => {
