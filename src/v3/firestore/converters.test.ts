@@ -7,8 +7,9 @@
 import { describe, expect, it } from "vitest";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
 import type { Day, Event } from "../schemas";
-import { NO_OWNER } from "../schemas";
+import { MIN_WAKE_WINDOW_MINUTES, NO_OWNER } from "../schemas";
 import { v3DayConverter, v3EventConverter, v3SettingsConverter } from "./converters";
+import { makeDefaultSettings } from "./settingsDefaults";
 
 function mockSnap(data: Record<string, unknown>): QueryDocumentSnapshot {
   return {
@@ -65,12 +66,30 @@ describe("v3SettingsConverter", () => {
     expect(back.wakeWindowsMinutes).toEqual([95, 100, 110, 120, 120, 120]);
   });
 
-  it("toFirestore is a passthrough", () => {
+  it("toFirestore passes a writable doc through unchanged", () => {
     const partial = { childId: "c-1", defaultWakeTime: 7 * 60 };
     // toFirestore should return exactly what it receives (no modification).
     // Cast to partial to avoid building a complete Settings fixture.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(v3SettingsConverter.toFirestore(partial as any)).toBe(partial);
+  });
+});
+
+describe("v3SettingsConverter.toFirestore: wake-window floor", () => {
+  const withWindows = (wakeWindowsMinutes: number[]) => ({
+    ...makeDefaultSettings("c-1"),
+    wakeWindowsMinutes,
+  });
+
+  it.each([0, -20, MIN_WAKE_WINDOW_MINUTES - 1, NaN])("refuses a %d minute wake window", (bad) => {
+    expect(() => v3SettingsConverter.toFirestore(withWindows([95, bad]))).toThrow(/wake window/i);
+  });
+
+  it("writes wake windows at the floor and an empty list", () => {
+    for (const windows of [[MIN_WAKE_WINDOW_MINUTES, 95], []]) {
+      const settings = withWindows(windows);
+      expect(v3SettingsConverter.toFirestore(settings)).toBe(settings);
+    }
   });
 });
 

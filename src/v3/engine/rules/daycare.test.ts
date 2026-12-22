@@ -4,7 +4,13 @@
 
 import { describe, expect, it } from "vitest";
 import { aContext, aDay, aSettings } from "../../__tests__/factories";
-import { NO_OWNER, type Context, type Event, type WeekdayFlags } from "../../schemas";
+import {
+  MIN_WAKE_WINDOW_MINUTES,
+  NO_OWNER,
+  type Context,
+  type Event,
+  type WeekdayFlags,
+} from "../../schemas";
 import { projectDay } from "../projectDay";
 import { ALL_RULES } from "./index";
 
@@ -291,6 +297,52 @@ describe("R21.2 — nominal time shifted out of nap windows", () => {
     const dropoff = out.find((e) => e.type === "daycare_dropoff");
     expect(dropoff?.startTime).toBe(8 * 60 + 30);
   });
+});
+
+describe("R21.2: a run of touching naps", () => {
+  function daycareDay(wakeWindowsMinutes: number[], defaultNapLengthMinutes = 45): Context {
+    return aContext({
+      day: aDay({ wakeTime: 7 * 60, date: "2026-05-11" }), // Monday
+      nowMinutes: 0,
+      settings: aSettings({
+        wakeWindowsMinutes,
+        defaultNapLengthMinutes,
+        daycare: {
+          enabled: true,
+          dropoffTime: 9 * 60,
+          pickupTime: 16 * 60,
+          weekdays: { ...ALL_DAYS_FALSE, mon: true },
+        },
+      }),
+    });
+  }
+
+  it("moves dropoff and pickup past the whole run instead of throwing CONVERGENCE", () => {
+    const out = run(daycareDay([95, 0], 30));
+    const lastNapEnd = Math.max(...out.filter((e) => e.type === "nap").map((e) => e.endTime!));
+    expect(out.find((e) => e.type === "daycare_dropoff")?.startTime).toBe(lastNapEnd);
+    expect(out.find((e) => e.type === "daycare_pickup")?.startTime).toBe(lastNapEnd);
+  });
+
+  it.each([-30, 0, 1, 5, 15, MIN_WAKE_WINDOW_MINUTES, 45, 95])(
+    "settles with daycare outside every nap when later wake windows are %i min",
+    (wakeWindow) => {
+      for (const napLength of [5, 20, 45, 120]) {
+        for (const first of [wakeWindow, 95]) {
+          const out = run(daycareDay([first, wakeWindow], napLength));
+          const naps = out.filter((e) => e.type === "nap");
+          const daycare = out.filter((e) => e.type.startsWith("daycare_"));
+          expect(daycare).toHaveLength(2);
+          for (const dc of daycare) {
+            const inside = naps.filter(
+              (n) => n.startTime <= dc.startTime && dc.startTime < n.endTime!,
+            );
+            expect(inside).toEqual([]);
+          }
+        }
+      }
+    },
+  );
 });
 
 describe("R21 — defensive edge case", () => {

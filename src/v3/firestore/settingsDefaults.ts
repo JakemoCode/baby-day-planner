@@ -6,7 +6,7 @@
  * Defaults are conservative: daycare disabled, owners have empty displayNames.
  */
 
-import type { PumpSession, Settings } from "../schemas";
+import { MIN_WAKE_WINDOW_MINUTES, type PumpSession, type Settings } from "../schemas";
 
 /** Schema fallback for `Settings.defaultWakeTime` — 7:00 AM as TimeMin.
  * Re-exported so consumers that need to construct day docs before the
@@ -126,6 +126,7 @@ export function makeDefaultSettings(childId: string): Settings {
  * 1. pumpTimes: number[] → PumpSession[] (pre-#155)
  * 2. timelinePxPerHour 80 → 120 (gated on timelineColorMode==null so
  *    deliberate 80 values are preserved)
+ * 3. wakeWindowsMinutes below MIN_WAKE_WINDOW_MINUTES are raised to it
  */
 export function normalizeSettingsDoc(raw: unknown): Settings {
   const input = raw as Partial<Settings>;
@@ -139,6 +140,10 @@ export function normalizeSettingsDoc(raw: unknown): Settings {
     childId: input.childId ?? "",
     pumpTimes: normalizePumpTimes(
       (input as { pumpTimes?: unknown }).pumpTimes ?? baseline.pumpTimes,
+    ),
+    // Docs saved before the floor existed can hold 0 or negatives.
+    wakeWindowsMinutes: (input.wakeWindowsMinutes ?? baseline.wakeWindowsMinutes).map((minutes) =>
+      minutes >= MIN_WAKE_WINDOW_MINUTES ? minutes : MIN_WAKE_WINDOW_MINUTES,
     ),
     bottleChain: { ...baseline.bottleChain, ...input.bottleChain },
     daycare: {

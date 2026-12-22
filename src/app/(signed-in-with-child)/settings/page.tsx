@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
@@ -20,6 +21,7 @@ import type {
   Weekday,
   WeekdayFlags,
 } from "@/v3/schemas";
+import { MIN_WAKE_WINDOW_MINUTES } from "@/v3/schemas";
 import { newEventId } from "@/v3/lib/newEventId";
 import { formatHM24 } from "@/v3/ui/time";
 import styles from "./page.module.css";
@@ -383,6 +385,35 @@ function NumberRow({
   );
 }
 
+/** Shows the typed text until blur: "85" passes through "8", which is never saved. */
+function WakeWindowInput({
+  id,
+  minutes,
+  onChange,
+}: {
+  id: string;
+  minutes: number;
+  onChange: (next: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      id={id}
+      type="number"
+      value={draft ?? minutes}
+      min={MIN_WAKE_WINDOW_MINUTES}
+      aria-describedby="ww-help"
+      onChange={(e) => {
+        const text = e.target.value;
+        setDraft(text);
+        if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(Number(text));
+      }}
+      onBlur={() => setDraft(null)}
+      className={styles.repeaterInputFlex}
+    />
+  );
+}
+
 function WakeWindowsRow({
   value,
   onChange,
@@ -392,25 +423,19 @@ function WakeWindowsRow({
 }) {
   return (
     <div className={styles.repeater}>
+      <small id="ww-help" className={styles.fieldHelp}>
+        Minutes awake before each nap. Anything under {MIN_WAKE_WINDOW_MINUTES} is not saved.
+      </small>
       {value.map((mins, i) => (
         <div key={i} className={styles.repeaterRow}>
           <label htmlFor={`ww-${i}`} className={styles.repeaterLabelWide}>
             {i === 0 ? "After wake-up" : `After nap ${i}`}
           </label>
-          <input
+          <WakeWindowInput
+            key={value.length} // Rows have no id, so a changed count drops any open edit.
             id={`ww-${i}`}
-            type="number"
-            value={mins}
-            min={0}
-            onChange={(e) => {
-              const next = [...value];
-              const n = Number(e.target.value);
-              if (Number.isFinite(n)) {
-                next[i] = n;
-                onChange(next);
-              }
-            }}
-            className={styles.repeaterInputFlex}
+            minutes={mins}
+            onChange={(minutes) => onChange(value.map((m, j) => (j === i ? minutes : m)))}
           />
           <button
             type="button"
