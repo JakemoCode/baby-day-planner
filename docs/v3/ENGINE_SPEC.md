@@ -709,7 +709,8 @@ replaces nap_N with bedtime where `bedtime.startTime = nap_N.startTime`.
 ### R9.1 Pumps are emitted from `settings.pumpTimes`
 
 Each entry has a `time` and an optional duration; the engine emits one
-projected pump per entry unless a logged pump fills that entry (R9.4).
+projected pump per entry unless a logged pump fills that entry or
+overlaps its block (R9.4).
 
 ### R9.2 Pump eventKey is `pump_${HH:MM}`
 
