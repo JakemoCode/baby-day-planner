@@ -457,7 +457,7 @@ export async function promoteFromPlan(
  * Whether a day of this date can be the open day on a phone dated `today`. One day ahead is
  * a phone in a later time zone. Further ahead is a phone whose date is wrong.
  */
-export function isOpenDate(date: string, today: string): boolean {
+function isOpenDate(date: string, today: string): boolean {
   return date === today || date === addDays(today, 1);
 }
 
