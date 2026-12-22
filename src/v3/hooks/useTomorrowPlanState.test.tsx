@@ -134,3 +134,18 @@ describe("useTomorrowPlanState: clear() against autosave", () => {
     });
   });
 });
+
+describe("useTomorrowPlanState: confirm() against autosave", () => {
+  it("does not write a draft over the plan that was just confirmed", async () => {
+    const { result } = renderWithSavedPlan();
+    act(() => result.current.setWakeTime(DEFAULT_WAKE + 30));
+    act(() => vi.advanceTimersByTime(DEBOUNCE_MS - 1));
+
+    // The debounce comes due before the confirmed snapshot arrives.
+    await act(() => result.current.confirm());
+    act(() => vi.advanceTimersByTime(DEBOUNCE_MS * 4));
+
+    const statuses = vi.mocked(saveTomorrowPlan).mock.calls.map(([, , plan]) => plan.status);
+    expect(statuses).toEqual(["confirmed"]);
+  });
+});
