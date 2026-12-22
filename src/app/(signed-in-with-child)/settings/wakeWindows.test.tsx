@@ -74,23 +74,47 @@ describe("Settings: wake windows", () => {
     expect(savedWindows()).toEqual([]);
   });
 
-  it("lets the parent finish typing when the co-parent adds a row", async () => {
+  it("saves nothing half-typed when the co-parent adds a row mid-edit", async () => {
     renderWithAuth(<SettingsPage />);
     await userEvent.clear(screen.getByLabelText("After nap 1"));
     await userEvent.keyboard("8");
     act(() => publish(aSettings({ wakeWindowsMinutes: [95, 100, 120] })));
     await userEvent.keyboard("5");
-    expect(savedWindows().at(-1)).toEqual([95, 85, 120]);
+    expect(savedWindows()).toEqual([]);
+    expect(screen.getByLabelText("After nap 1")).toHaveValue(100);
   });
 
-  it("drops the typed text when its row is removed without a blur, as iOS Safari does", () => {
+  it("lets the parent finish typing when the co-parent changes the same row", async () => {
     renderWithAuth(<SettingsPage />);
-    act(() => publish(aSettings({ wakeWindowsMinutes: [95, 100, 110] })));
-    fireEvent.change(screen.getByLabelText("After nap 1"), { target: { value: "8" } });
-    fireEvent.click(screen.getByRole("button", { name: "Remove wake window 2" }));
-    expect(savedWindows()).toEqual([[95, 110]]);
-    expect(screen.getByLabelText("After nap 1")).toHaveValue(110);
+    await userEvent.clear(screen.getByLabelText("After nap 1"));
+    await userEvent.keyboard("8");
+    act(() => publish(aSettings({ wakeWindowsMinutes: [95, 110] })));
+    await userEvent.keyboard("5");
+    expect(savedWindows()).toEqual([[95, 85]]);
   });
+
+  it("does not type into the next nap when the co-parent removes an equal row", async () => {
+    renderWithAuth(<SettingsPage />);
+    act(() => publish(aSettings({ wakeWindowsMinutes: [95, 120, 120] })));
+    await userEvent.clear(screen.getByLabelText("After nap 1"));
+    await userEvent.keyboard("8");
+    act(() => publish(aSettings({ wakeWindowsMinutes: [95, 120] })));
+    await userEvent.keyboard("5");
+    expect(savedWindows()).toEqual([]);
+    expect(screen.getByLabelText("After nap 1")).toHaveValue(120);
+  });
+
+  it.each([110, 100])(
+    "drops the typed text when its row is removed without a blur, as iOS Safari does (next row %i)",
+    (next) => {
+      renderWithAuth(<SettingsPage />);
+      act(() => publish(aSettings({ wakeWindowsMinutes: [95, 100, next] })));
+      fireEvent.change(screen.getByLabelText("After nap 1"), { target: { value: "8" } });
+      fireEvent.click(screen.getByRole("button", { name: "Remove wake window 2" }));
+      expect(savedWindows()).toEqual([[95, next]]);
+      expect(screen.getByLabelText("After nap 1")).toHaveValue(next);
+    },
+  );
 
   it("writes nothing on blur when the co-parent removed the row being edited", () => {
     renderWithAuth(<SettingsPage />);
