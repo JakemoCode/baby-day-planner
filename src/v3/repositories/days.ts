@@ -404,6 +404,14 @@ export async function promoteFromPlan(
 // rolloverToToday
 // ---------------------------------------------------------------------------
 
+/**
+ * Whether a day of this date can be the open day on a phone dated `today`. One day ahead is
+ * a phone in a later time zone. Further ahead is a phone whose date is wrong.
+ */
+export function isOpenDate(date: string, today: string): boolean {
+  return date === today || date === addDays(today, 1);
+}
+
 export type RolloverInput = {
   /** Local calendar date, `YYYY-MM-DD`. */
   today: string;
@@ -426,11 +434,10 @@ export async function rolloverToToday(
   const { docs } = await getDocs(
     query(daysRef(db, childId), where("status", "in", ["active", "planned"])),
   );
-  const activeOn = (date: string) =>
-    docs.find((d) => d.data().status === "active" && d.data().date === date);
-  // One day ahead is a phone in a later time zone, not a stale day: rolling back to this
-  // phone's date would archive the open day and blank the one before it.
-  const current = activeOn(addDays(today, 1)) ?? activeOn(today);
+  // The later one wins: a phone in a later time zone has already closed the other.
+  const [current] = docs
+    .filter((d) => d.data().status === "active" && isOpenDate(d.data().date, today))
+    .sort((a, b) => b.data().date.localeCompare(a.data().date));
   // A planned day before today never opened, but it can hold that night's events.
   const stale = docs.filter(
     (d) => d.id !== current?.id && (d.data().status === "active" || d.data().date < today),
@@ -447,6 +454,13 @@ export async function rolloverToToday(
     for (const { id, ref } of stale) {
       if ((await tx.get(ref)).data()?.status !== "archived") stillStale.push(id);
     }
+    const promotable = isPromotable(plan) ? plan : undefined;
+    // A today that was closed and is opening again can hold extras the family has changed.
+    const extras: Event[] = [];
+    for (const extra of promotable?.extras ?? []) {
+      const held = await tx.get(eventRef(db, childId, todayRef.id, extra.id));
+      if (!held.exists()) extras.push(extra);
+    }
     const close = await readDaysToClose(tx, db, childId, stillStale);
 
     if (signal?.aborted) throw new Error("rolloverToToday: superseded");
@@ -455,7 +469,6 @@ export async function rolloverToToday(
       throw new Error("rolloverToToday: the active day changed underneath; retry");
     }
 
-    const promotable = isPromotable(plan) ? plan : undefined;
     const wakeTime = (open ? todayDay : promotable)?.wakeTime ?? defaultWakeTime;
     close(wakeTime);
     if (open) return;
@@ -463,7 +476,9 @@ export async function rolloverToToday(
       tx,
       db,
       childId,
-      promotable ? dayFromPlan(promotable, wakeTime) : { newDate: today, newWakeTime: wakeTime },
+      promotable
+        ? dayFromPlan({ ...promotable, extras }, wakeTime)
+        : { newDate: today, newWakeTime: wakeTime },
     );
   });
 }

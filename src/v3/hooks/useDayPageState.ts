@@ -18,7 +18,7 @@ import { useDrawer, type DrawerState, type UseDrawerResult } from "./useDrawer";
 import { useDayDrawerSuppressions } from "./useDayDrawerSuppressions";
 import { useReconcileActiveDay } from "./useReconcileActiveDay";
 import { useCurrentLocalDate } from "./useCurrentLocalDate";
-import { updateDayOwnerOverride } from "../repositories/days";
+import { isOpenDate, updateDayOwnerOverride } from "../repositories/days";
 import { createEventOnCalendarDay } from "../repositories/eventRouting";
 import { currentLocalDate, currentLocalMinutes } from "../ui/time";
 
@@ -72,7 +72,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   const saveNewEvent = useCallback(
     async (event: Event) => {
       const nowDate = currentLocalDate();
-      if (!day || !settings || nowDate <= day.date) {
+      if (!day || !settings || isOpenDate(day.date, nowDate)) {
         await saveEvent(event);
         return;
       }

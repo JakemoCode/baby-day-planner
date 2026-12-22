@@ -380,8 +380,9 @@ const aNap = (overrides: Partial<Event>): Event => ({
   type: "nap",
   kind: "block",
   label: "Nap 1",
-  endTime: 11 * 60,
-  lifecycle: { state: "completed", committedAt: 11 * 60 },
+  startTime: 9 * 60,
+  endTime: 10 * 60,
+  lifecycle: { state: "completed", committedAt: 10 * 60 },
   ...overrides,
 });
 
