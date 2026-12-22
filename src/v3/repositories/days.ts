@@ -447,9 +447,23 @@ export type RolloverInput = {
   signal?: AbortSignal;
 };
 
+/** Same evening cutoff as the dashboard's "End overnight sleep" (`decideMode`). */
+function startedAfterMidnight(bedtime: Event): boolean {
+  return bedtime.startTime < 12 * 60;
+}
+
+/** Whether an open bedtime on the day being woken into is last night's, not tonight's. */
+function putDownBefore(bedtime: Event, wakeTime: TimeMin): boolean {
+  if (bedtime.lifecycle.state !== "recorded") return false;
+  // An evening start is last night's when it was logged before the wake-up.
+  const putDown = startedAfterMidnight(bedtime) ? bedtime.startTime : bedtime.lifecycle.annotatedAt;
+  return putDown < wakeTime;
+}
+
 /**
- * Set the wake time a parent confirmed on `day` and end last night's sleep at it: the two
- * are one action (R14.4). Queries only find ids; each doc written is re-read here first.
+ * Set the wake time a parent confirmed on `day` and end last night at it: the two are one
+ * action (R14.4). A night is one block on the eve, from its first put-down to the wake-up
+ * (DOMAIN.md §3), so a bedtime logged on `day` after midnight becomes it or merges into it.
  */
 async function confirmWake(
   db: Firestore,
@@ -457,35 +471,31 @@ async function confirmWake(
   day: { id: string; date: string },
   wakeTime: TimeMin,
 ): Promise<void> {
+  // These queries only find ids. The transaction re-reads each doc before it writes.
   const found = await findOpenBedtime(db, childId, day.id);
   const eve = addDays(day.date, -1);
-  // The day History shows for that date, which can carry an old timestamped id.
   const [shown] = await listArchivedDaysInRange(db, childId, { from: eve, to: eve });
   const eveId = shown?.id ?? deterministicDayId(childId, eve);
   const eveRef = dayRef(db, childId, eveId);
-  const eveBedtimeRef = eventRef(db, childId, eveId, recordedIdFor("bedtime"));
+  const eveBedtimeRef = (eventKey: string) => eventRef(db, childId, eveId, recordedIdFor(eventKey));
 
   await runTransaction(db, async (tx) => {
-    const replacedWakeTime = (await tx.get(dayRef(db, childId, day.id))).data()?.wakeTime;
     const eveDay = (await tx.get(eveRef)).data();
-    const eveBedtime = (await tx.get(eveBedtimeRef)).data();
+    const evening = (await tx.get(eveBedtimeRef("bedtime"))).data();
+    // A bedtime the eve holds from after midnight is the night before last, so a night
+    // that itself began after midnight has its own slot.
+    const eventKey = evening && !startedAfterMidnight(evening) ? "bedtime" : `bedtime_${day.date}`;
+    const nightRef = eveBedtimeRef(eventKey);
+    const night = (await tx.get(nightRef)).data();
     const open = found && (await tx.get(found.ref)).data();
 
     tx.update(dayRef(db, childId, day.id), { wakeTime });
+    if (night) tx.update(nightRef, closedAtWake(night, wakeTime));
+    if (!found || !open || !putDownBefore(open, wakeTime)) return;
 
-    // Rollover already ended last night, at the wake time being replaced.
-    if (
-      eveBedtime &&
-      !startedAfterMidnight(eveBedtime) &&
-      replacedWakeTime !== undefined &&
-      eveBedtime.endTime === replacedWakeTime + 24 * 60
-    ) {
-      tx.update(eveBedtimeRef, closedAtWake(eveBedtime, wakeTime));
-    }
-
-    // A bedtime still open on the day being woken into is last night's, logged after
-    // midnight. Left here, the engine reads it as the end of today, so it moves to the eve.
-    if (!found || open?.lifecycle.state !== "recorded") return;
+    // Left on this day, the engine would read it as the end of the day.
+    tx.delete(found.ref);
+    if (night) return;
     if (!eveDay) {
       tx.set(eveRef, {
         id: eveId,
@@ -500,23 +510,15 @@ async function confirmWake(
     } else if (eveDay.status !== "archived") {
       tx.update(eveRef, { status: "archived" }); // History lists archived days only.
     }
-    // Its own id and slot, because the eve can hold a bedtime of its own.
-    const slot = `bedtime_${day.date}`;
-    tx.set(eventRef(db, childId, eveId, recordedIdFor(slot)), {
+    tx.set(nightRef, {
       ...open,
       ...closedAtWake(open, wakeTime),
-      id: recordedIdFor(slot),
-      eventKey: slot,
+      id: recordedIdFor(eventKey),
+      eventKey,
       dayId: eveId,
       startTime: startedAfterMidnight(open) ? open.startTime + 24 * 60 : open.startTime,
     });
-    tx.delete(found.ref);
   });
-}
-
-/** Same evening cutoff as the dashboard's "End overnight sleep" (`decideMode`). */
-function startedAfterMidnight(bedtime: Event): boolean {
-  return bedtime.startTime < 12 * 60;
 }
 
 /**

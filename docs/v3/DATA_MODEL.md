@@ -30,6 +30,7 @@
 
 **Slot events (nap, bedtime) use deterministic ids: `id === eventKey`.**
 Nap N has `id === eventKey === "nap_N"`. Bedtime has `id === eventKey === "bedtime"`.
+The exception is a night that began after midnight, filed on the day before (R14.4).
 Events are scoped under a per-day Firestore path
 (`children/{childId}/days/{dayId}/events/{id}`), so ids need not be
 globally unique — day scoping provides the namespace.
@@ -250,10 +251,10 @@ prior day's bedtime block. That tap closes yesterday's bedtime
 yesterday's frame of reference.
 
 Rollover usually opens today first, and ends last night at the plan's or the
-default wake time. The confirm then moves that end to the confirmed time. A
-bedtime logged after midnight sits on today's day until the wake-up; the confirm
-files it under the day before (after-midnight starts become `startTime + 1440`)
-so today's cascade does not read it as the end of today.
+default wake time. The confirm then moves that end to the confirmed time. A night
+is one block on the day before (DOMAIN.md §3), so a bedtime logged on today after
+midnight merges into the evening one there. With no evening one, it becomes the
+night: eventKey `bedtime_<today>`, after-midnight starts stored as `startTime + 1440`.
 
 - **Why**: between bedtime start and bedtime end, the engine assumes
   the baby is asleep. Modeling overnight as a single duration removes
