@@ -167,7 +167,7 @@ export type Day = {
   /** ISO date string in local time, e.g. "2026-05-08". */
   date: string;
   status: DayStatus;
-  /** Set when "End Bedtime" of yesterday's bedtime closes today. */
+  /** Set when the rollover opens the day, then edited on the Timeline (R14.4). */
   wakeTime?: TimeMin;
   /** Per-day skip list for recurring events (R11.6). */
   suppressedRecurringIds: string[];

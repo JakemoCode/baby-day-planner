@@ -17,7 +17,7 @@ fixes this at the root by making **projections ephemeral (never persisted on vie
 and snapshotting to recorded docs only at **day-close**. That re-adopts
 "projections never persisted / bottles use uuid" — which the 2026-06-01 revision
 rejected, but its three objections no longer hold: nap/bedtime reset is untouched
-(bullets 1/3 stand); history is preserved by the day-close snapshot; and the
+(bullets 1/3 stand); history is preserved by the day-close snapshot (since removed, BOTTLE_SPEC §7); and the
 concurrent-uuid zombie can't recur because auto-promote is no longer a write path
 (recorded bottles come only from explicit single-user actions). **Net: bullet 2 is
 superseded — auto-promoted bottles cease to exist; recorded bottles use `<type>_<uuid>`.

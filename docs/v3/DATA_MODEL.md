@@ -228,16 +228,17 @@ past naps don't stretch future wake-windows.
 `rolloverToToday` runs on opening the app and at midnight. In one Firestore
 transaction it archives every day before today, ends their open bedtimes, and
 creates today, with the plan's extras when a plan is promoted. A today that is
-already open is left as it is.
+already open is left as it is, and a closed one reopens with what was on it.
 
 Until today is open, the dashboard and timeline show a loading state, or the
-error while the rollover keeps retrying. They never show the stale day, so
+error while the rollover keeps retrying. They never offer the stale day, so
 nothing can be saved to it. Logging therefore needs a connection until the
 morning's rollover lands.
 
 ### R14.2 Day lifecycle states: `planned | active | archived`
 
-- `planned` — not currently used by V2 dashboard; reserved.
+- `planned`: a day that holds events before it opens. The rollover opens it on its
+  date, or archives it if that date has passed.
 - `active` — today's day; dashboard shows it.
 - `archived` — prior days; surfaced on /history.
 

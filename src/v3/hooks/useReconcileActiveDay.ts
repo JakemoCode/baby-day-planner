@@ -23,20 +23,27 @@ export type UseReconcileActiveDayResult = {
  * `defaultWakeTime` is null until the settings doc has loaded, and the
  * reconcile waits for it: a day created from a placeholder wake time is
  * a day the household starts at the wrong hour.
+ *
+ * `stale` is true while the active day is before today. A phone with an old date can take
+ * the day back after the rollover has settled, so a stale day starts another one.
  */
 export function useReconcileActiveDay(
   childId: string,
   today: string,
   defaultWakeTime: TimeMin | null,
+  stale = false,
 ): UseReconcileActiveDayResult {
   const [done, setDone] = useState(false);
   const [error, setError] = useState<Error | undefined>(undefined);
   // Ref keeps the latest defaultWakeTime available to the effect without adding it
   // as a dep, because a later settings edit would otherwise re-fire the reconcile.
   const wakeTimeRef = useRef(defaultWakeTime);
+  const staleRef = useRef(stale);
   useEffect(() => {
     wakeTimeRef.current = defaultWakeTime;
+    staleRef.current = stale;
   });
+  const attemptRef = useRef<() => Promise<void>>(async () => {});
   const settingsReady = defaultWakeTime !== null;
 
   useEffect(() => {
@@ -57,7 +64,8 @@ export function useReconcileActiveDay(
 
     async function attempt() {
       const wakeTime = wakeTimeRef.current;
-      if (status !== "idle" || signal.aborted || wakeTime === null) return;
+      if (status === "running" || signal.aborted || wakeTime === null) return;
+      if (status === "settled" && !staleRef.current) return;
       status = "running";
       clearTimeout(timer);
       try {
@@ -65,6 +73,9 @@ export function useReconcileActiveDay(
         status = "settled";
         if (signal.aborted) return;
         setError(undefined);
+        failures = 0;
+        // The day can go stale while this ran; the retry stops at once if it did not.
+        timer = setTimeout(() => void attempt(), RETRY_DELAYS_MS[0]);
       } catch (err) {
         status = "idle";
         if (signal.aborted) return;
@@ -85,6 +96,7 @@ export function useReconcileActiveDay(
     };
     window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisible);
+    attemptRef.current = attempt;
     void attempt();
 
     return () => {
@@ -94,6 +106,10 @@ export function useReconcileActiveDay(
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [childId, today, settingsReady]);
+
+  useEffect(() => {
+    if (stale) void attemptRef.current();
+  }, [stale]);
 
   return error !== undefined ? { done, error } : { done };
 }

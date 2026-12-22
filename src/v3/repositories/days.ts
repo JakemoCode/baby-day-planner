@@ -21,8 +21,8 @@ import {
   type Firestore,
   type Transaction,
 } from "firebase/firestore";
-import { dayPath, daysCollectionPath, eventsCollectionPath } from "@/lib/firestore/paths";
-import { v3DayConverter, v3EventConverter } from "../firestore/converters";
+import { dayPath, daysCollectionPath } from "@/lib/firestore/paths";
+import { v3DayConverter } from "../firestore/converters";
 import { addDays } from "../lib/history/series";
 import { recordedIdFor } from "../lib/eventConventions";
 import { reduceLifecycle } from "../lifecycle";
@@ -171,24 +171,26 @@ export function suppressDreamFeedForDay(
   return setDayBooleanFlag(db, childId, dayId, "suppressedDreamFeed");
 }
 
-type StoredEvent = { ref: DocumentReference<Event>; event: Event };
+/** The night of the given day. Every path that records one uses this id. */
+function nightRefOf(db: Firestore, childId: string, dayId: string) {
+  return eventRef(db, childId, dayId, recordedIdFor("bedtime"));
+}
 
-/** The day's in-progress bedtime. Transactions cannot run collection queries, so read it first. */
-async function findOpenBedtime(
-  db: Firestore,
-  childId: string,
-  dayId: string,
-): Promise<StoredEvent | null> {
-  const snap = await getDocs(
-    collection(db, eventsCollectionPath(childId, dayId)).withConverter(v3EventConverter),
-  );
-  for (const d of snap.docs) {
-    const event = d.data();
-    if (event.type === "bedtime" && event.lifecycle.state === "recorded") {
-      return { ref: d.ref, event };
-    }
+/**
+ * Reads the nights still open on these days, and returns the write that archives the days and
+ * ends those nights. In the transaction because the other phone can log a bedtime meanwhile.
+ */
+async function readDaysToClose(tx: Transaction, db: Firestore, childId: string, dayIds: string[]) {
+  const nights: { ref: DocumentReference<Event>; night: Event }[] = [];
+  for (const id of dayIds) {
+    const ref = nightRefOf(db, childId, id);
+    const night = (await tx.get(ref)).data();
+    if (night?.lifecycle.state === "recorded") nights.push({ ref, night });
   }
-  return null;
+  return (wakeTime: TimeMin) => {
+    for (const id of dayIds) tx.update(dayRef(db, childId, id), { status: "archived" });
+    for (const { ref, night } of nights) tx.update(ref, closedAtWake(night, wakeTime));
+  };
 }
 
 /** End and lifecycle of a bedtime closed by a wake-up, in the frame of the day it started on. */
@@ -215,12 +217,7 @@ export async function editWakeTime(
   const eve = addDays(day.date, -1);
   // The day History shows for that date, which can carry an old timestamped id.
   const [shown] = await listArchivedDaysInRange(db, childId, { from: eve, to: eve });
-  const nightRef = eventRef(
-    db,
-    childId,
-    shown?.id ?? deterministicDayId(childId, eve),
-    recordedIdFor("bedtime"),
-  );
+  const nightRef = nightRefOf(db, childId, shown?.id ?? deterministicDayId(childId, eve));
   await runTransaction(db, async (tx) => {
     const night = (await tx.get(nightRef)).data();
     tx.update(dayRef(db, childId, dayId), { wakeTime: newWakeTime });
@@ -362,10 +359,9 @@ export async function startNewDay(
   input: StartNewDayInput,
 ): Promise<StartNewDayResult> {
   const closing = await findActiveDay(db, childId);
-  const bedtime = closing ? await findOpenBedtime(db, childId, closing.id) : null;
   return runTransaction(db, async (tx) => {
-    if (closing) tx.update(closing.ref, { status: "archived" });
-    if (bedtime) tx.update(bedtime.ref, closedAtWake(bedtime.event, input.newWakeTime));
+    const close = await readDaysToClose(tx, db, childId, closing ? [closing.id] : []);
+    close(input.newWakeTime);
     return { archivedDayId: closing?.id ?? null, newDayId: openDay(tx, db, childId, input) };
   });
 }
@@ -419,60 +415,59 @@ export type RolloverInput = {
 
 /**
  * The only path from yesterday's day to today's: archive every day before today, end its
- * open bedtime, and open today from the plan when one qualifies, or plain. A today that is
- * already open is left as it is. Safe to repeat and to race with another phone.
+ * open bedtime, and open today from the plan when one qualifies, or plain. A today that was
+ * already opened keeps everything on it. Safe to repeat and to race with another phone.
  */
 export async function rolloverToToday(
   db: Firestore,
   childId: string,
   { today, defaultWakeTime, signal }: RolloverInput,
 ): Promise<void> {
-  const unarchived = await getDocs(
+  const { docs } = await getDocs(
     query(daysRef(db, childId), where("status", "in", ["active", "planned"])),
   );
-  const active = unarchived.docs.filter((d) => d.data().status === "active");
+  const activeOn = (date: string) =>
+    docs.find((d) => d.data().status === "active" && d.data().date === date);
   // One day ahead is a phone in a later time zone, not a stale day: rolling back to this
   // phone's date would archive the open day and blank the one before it.
-  if (active.some((d) => d.data().date === addDays(today, 1))) return;
-  const current = active.find((d) => d.data().date === today);
+  const current = activeOn(addDays(today, 1)) ?? activeOn(today);
   // A planned day before today never opened, but it can hold that night's events.
-  const stale = unarchived.docs.filter(
+  const stale = docs.filter(
     (d) => d.id !== current?.id && (d.data().status === "active" || d.data().date < today),
   );
   if (current && stale.length === 0) return;
 
-  const closing = await Promise.all(
-    stale.map(async ({ id, ref }) => ({ ref, bedtime: await findOpenBedtime(db, childId, id) })),
-  );
   const todayRef = current?.ref ?? dayRef(db, childId, deterministicDayId(childId, today));
 
   await runTransaction(db, async (tx) => {
     // The query ran outside the transaction, and can come from an old cache.
     const todayDay = (await tx.get(todayRef)).data();
     const plan = (await tx.get(planRef(db, childId, today))).data();
-    const stillStale = [];
-    for (const day of closing) {
-      if ((await tx.get(day.ref)).data()?.status !== "archived") stillStale.push(day);
+    const stillStale: string[] = [];
+    for (const { id, ref } of stale) {
+      if ((await tx.get(ref)).data()?.status !== "archived") stillStale.push(id);
     }
+    const close = await readDaysToClose(tx, db, childId, stillStale);
 
     if (signal?.aborted) throw new Error("rolloverToToday: superseded");
     const open = todayDay?.status === "active";
-    if (!open && stillStale.length < closing.length) {
+    if (!open && (current || stillStale.length < stale.length)) {
       throw new Error("rolloverToToday: the active day changed underneath; retry");
     }
 
+    const lived = open || todayDay?.status === "archived" ? todayDay : undefined;
     const promotable = isPromotable(plan) ? plan : undefined;
-    const newWakeTime = (open ? todayDay.wakeTime : promotable?.wakeTime) ?? defaultWakeTime;
-    for (const { ref, bedtime } of stillStale) {
-      tx.update(ref, { status: "archived" });
-      if (bedtime) tx.update(bedtime.ref, closedAtWake(bedtime.event, newWakeTime));
+    const wakeTime = (lived ?? promotable)?.wakeTime ?? defaultWakeTime;
+    close(wakeTime);
+    if (lived) {
+      if (!open) tx.update(todayRef, { status: "active" });
+      return;
     }
-    if (open) return;
     openDay(
       tx,
       db,
       childId,
-      promotable ? dayFromPlan(promotable, newWakeTime) : { newDate: today, newWakeTime },
+      promotable ? dayFromPlan(promotable, wakeTime) : { newDate: today, newWakeTime: wakeTime },
     );
   });
 }

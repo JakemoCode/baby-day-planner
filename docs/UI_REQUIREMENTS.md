@@ -209,7 +209,7 @@ Periods end yesterday (today is not archived). Values come from recorded events 
 - **Tomorrow promotion**: same as Start New Day.
 - **Edit event**: optimistic update; on failure, watcher reverts; error toast.
 - **Sign-in failure**: SignIn component already shows error message.
-- **Offline**: Firestore caches mutations; UI shows offline indicator (sync icon turns gray); operations queue and flush on reconnect.
+- **Offline**: Firestore caches mutations; UI shows offline indicator (sync icon turns gray); operations queue and flush on reconnect. The first open of a new day needs a connection (DATA_MODEL R14.1).
 
 ### Responsive behavior
 - Mobile layout: single-column stack, bottom tabs, drawers from bottom

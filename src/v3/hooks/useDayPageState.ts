@@ -53,13 +53,21 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   // active day (which mixed yesterday's recorded events with today's fresh ones). §F68.
   const today = useCurrentLocalDate();
   // Null until the settings doc arrives; the hook waits rather than rolling over at a placeholder.
-  const { error } = useReconcileActiveDay(childId, today, settings?.defaultWakeTime ?? null);
   // Ahead of this phone's date is a phone in a later time zone, and it is open.
-  const day = activeDay && activeDay.date >= today ? activeDay : null;
-  const dayLoading = activeDayLoading || (activeDay !== null && day === null);
+  const stale = activeDay !== null && activeDay.date < today;
+  const { done, error } = useReconcileActiveDay(
+    childId,
+    today,
+    settings?.defaultWakeTime ?? null,
+    stale,
+  );
+  const day = stale ? null : activeDay;
+  const dayLoading = activeDayLoading || stale || (!day && settings !== null && !done);
   // Another phone can open today while this one waits to retry.
   const rolloverError = day ? undefined : error;
-  const { events: actuals, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");
+  const { events, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");
+  // The hook holds the last day's events until this day's first snapshot.
+  const actuals = useMemo(() => events.filter((e) => e.dayId === day?.id), [events, day?.id]);
   const { templates } = useV3Templates(childId);
   const drawerSuppressions = useDayDrawerSuppressions(db, childId, day?.id);
 

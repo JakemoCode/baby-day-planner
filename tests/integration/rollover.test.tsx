@@ -10,6 +10,7 @@ import type * as FirestoreSdk from "firebase/firestore";
 import { collection, getDocs, type Firestore, type QuerySnapshot } from "firebase/firestore";
 import { ALLOWED_USER, seedAllowedUser, startTestEnv } from "./firestore-test-utils";
 import { daysCollectionPath } from "../../src/lib/firestore/paths";
+import { RETRY_DELAYS_MS, useReconcileActiveDay } from "../../src/v3/hooks/useReconcileActiveDay";
 import { useDayPageState } from "../../src/v3/hooks/useDayPageState";
 import { aSettings } from "../../src/v3/__tests__/factories";
 import {
@@ -355,10 +356,14 @@ describe("rolling over to today (emulator-backed)", () => {
   });
 });
 
-it("opens today again when a phone with an old date takes it back", async () => {
+it.each([
+  ["just after it opened", 0],
+  ["later in the day", RETRY_DELAYS_MS[0]! + 200],
+])("opens today again when a phone with an old date takes it back %s", async (_name, wait) => {
   await saveSettings(testDb, CHILD, aSettings({ childId: CHILD }));
   const { result } = renderHook(() => useDayPageState(testDb, CHILD));
   await waitFor(() => expect(result.current.day?.id).toBe(TODAY_ID));
+  await act(() => new Promise((resolve) => setTimeout(resolve, wait)));
 
   await act(() =>
     rolloverToToday(testDb, CHILD, { today: addDays(TODAY, -2), defaultWakeTime: 7 * 60 }),
@@ -369,6 +374,22 @@ it("opens today again when a phone with an old date takes it back", async () => 
       expect((await getDay(testDb, CHILD, TODAY_ID))?.status).toBe("active");
       expect(result.current.day?.id).toBe(TODAY_ID);
     },
+    { timeout: 4_000 },
+  );
+});
+
+it("looks again when the day went stale while a rollover was running", async () => {
+  await createDay(testDb, aDay());
+  const hook = renderHook(
+    ({ stale }: { stale: boolean }) => useReconcileActiveDay(CHILD, TODAY, 7 * 60, stale),
+    { initialProps: { stale: false } },
+  );
+  beforeTransaction = async () => hook.rerender({ stale: true });
+  await waitFor(() => expect(hook.result.current.done).toBe(true));
+  await rolloverToToday(testDb, CHILD, { today: addDays(TODAY, -2), defaultWakeTime: 7 * 60 });
+
+  await waitFor(
+    async () => expect((await getDay(testDb, CHILD, TODAY_ID))?.status).toBe("active"),
     { timeout: 4_000 },
   );
 });
