@@ -439,6 +439,8 @@ export type RolloverInput = {
   defaultWakeTime: TimeMin;
   /** The wake time a parent just confirmed. Beats the plan's, and applies to an open day too. */
   confirmedWakeTime?: TimeMin;
+  /** The clock when they confirmed it, if not the wake time itself. */
+  nowMinutes?: TimeMin;
   /** Template for a day that has no plan. */
   templateId?: string;
   /** See `StartNewDayInput.freezeForecast`. Ignored unless it belongs to the closing day. */
@@ -452,12 +454,17 @@ function startedAfterMidnight(bedtime: Event): boolean {
   return bedtime.startTime < 12 * 60;
 }
 
-/** Whether an open bedtime on the day being woken into is last night's, not tonight's. */
-function putDownBefore(bedtime: Event, wakeTime: TimeMin): boolean {
+type ConfirmedWake = { wakeTime: TimeMin; nowMinutes: TimeMin };
+
+/**
+ * Whether an open bedtime on the day being woken into is last night's, not tonight's. For
+ * an evening start this is the test that shows "End overnight sleep" (`decideMode`).
+ */
+function isLastNights(bedtime: Event, { wakeTime, nowMinutes }: ConfirmedWake): boolean {
   if (bedtime.lifecycle.state !== "recorded") return false;
-  // An evening start is last night's when it was logged before the wake-up.
-  const putDown = startedAfterMidnight(bedtime) ? bedtime.startTime : bedtime.lifecycle.annotatedAt;
-  return putDown < wakeTime;
+  return startedAfterMidnight(bedtime)
+    ? bedtime.startTime < wakeTime
+    : nowMinutes < bedtime.startTime;
 }
 
 /**
@@ -469,8 +476,9 @@ async function confirmWake(
   db: Firestore,
   childId: string,
   day: { id: string; date: string },
-  wakeTime: TimeMin,
+  confirmed: ConfirmedWake,
 ): Promise<void> {
+  const { wakeTime } = confirmed;
   // These queries only find ids. The transaction re-reads each doc before it writes.
   const found = await findOpenBedtime(db, childId, day.id);
   const eve = addDays(day.date, -1);
@@ -490,12 +498,22 @@ async function confirmWake(
     const open = found && (await tx.get(found.ref)).data();
 
     tx.update(dayRef(db, childId, day.id), { wakeTime });
-    if (night) tx.update(nightRef, closedAtWake(night, wakeTime));
-    if (!found || !open || !putDownBefore(open, wakeTime)) return;
+    if (!found || !open || !isLastNights(open, confirmed)) {
+      if (night) tx.update(nightRef, closedAtWake(night, wakeTime));
+      return;
+    }
 
+    const putDown = startedAfterMidnight(open) ? open.startTime + 24 * 60 : open.startTime;
+    tx.set(nightRef, {
+      ...(night ?? open),
+      ...closedAtWake(open, wakeTime),
+      id: recordedIdFor(eventKey),
+      eventKey,
+      dayId: eveId,
+      startTime: Math.min(night?.startTime ?? putDown, putDown),
+    });
     // Left on this day, the engine would read it as the end of the day.
     tx.delete(found.ref);
-    if (night) return;
     if (!eveDay) {
       tx.set(eveRef, {
         id: eveId,
@@ -510,14 +528,6 @@ async function confirmWake(
     } else if (eveDay.status !== "archived") {
       tx.update(eveRef, { status: "archived" }); // History lists archived days only.
     }
-    tx.set(nightRef, {
-      ...open,
-      ...closedAtWake(open, wakeTime),
-      id: recordedIdFor(eventKey),
-      eventKey,
-      dayId: eveId,
-      startTime: startedAfterMidnight(open) ? open.startTime + 24 * 60 : open.startTime,
-    });
   });
 }
 
@@ -533,7 +543,11 @@ export async function rolloverToToday(
 ): Promise<void> {
   const { today, confirmedWakeTime } = input;
   const applyConfirmedWake = async (day: { id: string; date: string }) => {
-    if (confirmedWakeTime !== undefined) await confirmWake(db, childId, day, confirmedWakeTime);
+    if (confirmedWakeTime === undefined) return;
+    await confirmWake(db, childId, day, {
+      wakeTime: confirmedWakeTime,
+      nowMinutes: input.nowMinutes ?? confirmedWakeTime,
+    });
   };
 
   const closing = await findActiveDay(db, childId);

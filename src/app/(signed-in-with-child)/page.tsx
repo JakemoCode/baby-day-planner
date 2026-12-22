@@ -117,6 +117,7 @@ export default function DashboardPage() {
         today,
         defaultWakeTime: settings.defaultWakeTime,
         confirmedWakeTime: wakeTime,
+        nowMinutes,
         ...(day.templateId ? { templateId: day.templateId } : {}),
         // Used only when this confirm is itself the rollover: projections are ephemeral,
         // and the midnight rollover has none to freeze into history.
