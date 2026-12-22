@@ -727,27 +727,22 @@ Override: if `day.wakeTime` is set AND there's at least one entry in
 - **Why**: nursing parents pump first thing in the morning; settings
   shouldn't have to track day-by-day variation in wake time.
 
-### R9.4 Reality wins: a logged pump fills its entry for the day
+### R9.4 Reality wins: a logged pump fills one entry
 
-A logged pump carries `pumpEntry`, the index of the `settings.pumpTimes`
-entry it fills, or `null` for an extra. An entry with a logged pump is
-not forecast, wherever that pump or `day.wakeTime` later moves.
+An entry a logged pump fills is not forecast. Which entry that is:
 
-The drawer decides the stamp once, at save, and the engine never
-re-decides it:
+1. **Tapped forecast.** Logging a forecast stores its entry as
+   `pumpEntry`, the index in `settings.pumpTimes`. It fills that entry
+   for the day, wherever the pump or `day.wakeTime` later moves.
+2. **Any other pump** (+ button, or stored before the field existed) is
+   matched on every projection to the entry nearest its start, if that
+   is within 90 minutes. On a tie it takes the earlier entry.
+3. A pump whose nearest entry is farther, or already filled, is an extra
+   and removes no forecast.
 
-- **Tapped forecast.** It keeps the forecast's own entry.
-- **+ button.** It takes the nearest entry still forecast, by start
-  time, within 90 minutes (the earlier entry on a tie). With none that
-  close it is an extra and removes no forecast.
-
-Pumps stored before the field existed are mapped as `projectDay` takes
-its input, and nothing is rewritten: a `pump_HH:MM` key fills the later
-entry at that time, or else the first entry, whose key moved with wake.
-Pumps with any other key then follow the + button rule in start order.
-A + pump saved just after midnight onto the new day is stored without a
-stamp, because the drawer measured it against the day before, and is
-mapped the same way.
+Entries at the same time count as one. `pumpEntry` is a position, so
+adding, removing or reordering pump times mid-day can make a tapped pump
+point at a different entry until the next day.
 
 ### R9.5 Pumps are `kind: "instant"` chips
 

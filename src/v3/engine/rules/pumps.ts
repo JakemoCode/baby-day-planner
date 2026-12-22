@@ -3,13 +3,15 @@
  * First entry anchors to day.wakeTime (R9.3). Eventkey = pump_HH:MM (R9.2).
  */
 
-import { pumpEventKey, pumpScheduleFor } from "../../lib/pumpEntry";
-import type { Context, Event, TimeMin } from "../../schemas";
+import type { Context, Event, PumpSession, TimeMin } from "../../schemas";
 import type { Rule } from "../evaluator";
 import { hasType, projectedEvent } from "../helpers";
 import { missingScheduledEvents } from "./missingScheduledEvents";
 
 const isPump = hasType("pump");
+
+/** Fitted to this household: all but 4 of 794 pumps logged within 90 min, nearest extra at 120. */
+const MAX_MINUTES_FROM_ENTRY = 90;
 
 const RuleProjectPumps: Rule = {
   id: "R9.1",
@@ -18,53 +20,73 @@ const RuleProjectPumps: Rule = {
   produces: (events, ctx) => {
     const missing = missingPumps(events, ctx);
     if (missing.length === 0) return events;
-    return [...events, ...missing.map((t) => buildProjectedPump(ctx, t))];
+    return [...events, ...missing.map((entry) => buildProjectedPump(ctx, entry))];
   },
 };
 
-type PumpTarget = {
-  entry: number;
-  startTime: TimeMin;
-  eventKey: string;
-  durationMinutes?: number;
-};
+type PumpEntry = PumpSession & { index: number };
 
-/** The entries still to forecast. */
-function missingPumps(events: readonly Event[], ctx: Context): PumpTarget[] {
-  const pumps = events.filter(isPump);
-  const filled = new Set(pumps.map((p) => p.pumpEntry));
-  // The key becomes the doc id on save, so two entries at one time forecast one pump.
-  const seen = new Set<string>();
-  const targets: PumpTarget[] = [];
-  pumpScheduleFor(ctx.day, ctx.settings).forEach((s, entry) => {
-    const eventKey = pumpEventKey(s.time);
-    if (filled.has(entry) || seen.has(eventKey)) return;
-    seen.add(eventKey);
-    targets.push({
-      entry,
-      startTime: s.time,
-      eventKey,
-      ...(s.durationMinutes !== undefined ? { durationMinutes: s.durationMinutes } : {}),
-    });
-  });
-  return missingScheduledEvents(targets, pumps);
+/** The day's schedule: the first entry moved to wake (R9.3), entries at one time as one. */
+function pumpEntries(ctx: Context): PumpEntry[] {
+  const { wakeTime } = ctx.day;
+  const entries = ctx.settings.pumpTimes.map((s, index) =>
+    index === 0 && wakeTime !== undefined ? { ...s, index, time: wakeTime } : { ...s, index },
+  );
+  return entries.filter((e, i) => entries.findIndex((o) => o.time === e.time) === i);
 }
 
-function buildProjectedPump(ctx: Context, target: PumpTarget): Event {
-  const { entry, startTime, eventKey } = target;
-  const duration = target.durationMinutes ?? ctx.settings.defaultPumpDurationMinutes;
+/**
+ * R9.4: a tapped forecast stored its entry, which is a fact. Any other pump is matched afresh
+ * on every projection, because what it fills changes when wake or another pump is corrected.
+ */
+function filledEntries(entries: readonly PumpEntry[], pumps: readonly Event[]): Set<number> {
+  const filled = new Set(pumps.flatMap((p) => p.pumpEntry ?? []));
+  for (const { startTime, pumpEntry } of pumps) {
+    if (pumpEntry !== undefined) continue;
+    const gap = (e: PumpEntry) => Math.abs(e.time - startTime);
+    const [nearest] = [...entries].sort((a, b) => gap(a) - gap(b) || a.time - b.time);
+    if (nearest && gap(nearest) <= MAX_MINUTES_FROM_ENTRY) filled.add(nearest.index);
+  }
+  return filled;
+}
+
+function missingPumps(events: readonly Event[], ctx: Context): PumpEntry[] {
+  const pumps = events.filter(isPump);
+  const entries = pumpEntries(ctx);
+  const filled = filledEntries(entries, pumps);
+  const open = entries
+    .filter((e) => !filled.has(e.index))
+    .map((e) => ({ ...e, eventKey: pumpEventKey(e.time) }));
+  // The key becomes the doc id on save, so one already stored must not be offered again.
+  return missingScheduledEvents(open, pumps);
+}
+
+/** Format a TimeMin as `pump_HH:MM` (zero-padded, 24-hour, cross-day safe). */
+function pumpEventKey(time: TimeMin): string {
+  const hours = Math.floor(time / 60);
+  const minutes = time % 60;
+  return `pump_${pad2(hours)}:${pad2(minutes)}`;
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+function buildProjectedPump(ctx: Context, entry: PumpEntry): Event {
+  const eventKey = pumpEventKey(entry.time);
+  const duration = entry.durationMinutes ?? ctx.settings.defaultPumpDurationMinutes;
   const event = projectedEvent({
     ctx,
     id: `proj_${eventKey}`,
     eventKey,
     type: "pump",
     kind: "block",
-    startTime,
-    endTime: startTime + duration,
+    startTime: entry.time,
+    endTime: entry.time + duration,
     label: "Pump",
     owner: { slot: ctx.settings.pumpOwnerSlot },
   });
-  return { ...event, pumpEntry: entry };
+  return { ...event, pumpEntry: entry.index };
 }
 
 export const RULES: Rule[] = [RuleProjectPumps];

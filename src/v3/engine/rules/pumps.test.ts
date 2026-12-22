@@ -137,7 +137,7 @@ describe("R9.1 — eventKey deduplication across collisions", () => {
   });
 });
 
-describe("R9.4 — reality wins: a projected pump never lands on a manually-entered pump block", () => {
+describe("R9.4 — reality wins: a manually-entered pump near an entry replaces its forecast", () => {
   it("a manually-added pump block (uuid key) suppresses the wake-anchored projection that overlaps it", () => {
     // Kelly adds a pump session at wake (uuid eventKey, so the time-based dedup
     // never matches it), then the wake-anchored first pump re-projects on top.
@@ -229,53 +229,55 @@ describe("R9.4 — reality wins: a projected pump never lands on a manually-ente
   });
 });
 
-describe("R9.4: pumps stored before entries were stamped", () => {
-  const SCHEDULE = [{ time: 6 * 60 }, { time: 11 * 60 }, { time: 16 * 60 }];
-  const pumps = (wakeTime: number, actuals: Event[]) =>
+describe("R9.1: pump length", () => {
+  it("is the entry's own duration, else the default", () => {
+    const settings = aSettings({
+      pumpTimes: [{ time: 6 * 60, durationMinutes: 40 }, { time: 11 * 60 }],
+      defaultPumpDurationMinutes: 25,
+    });
+    const pumps = projectDay({
+      day: aDay({ wakeTime: 420 }),
+      settings,
+      actuals: [],
+      nowMinutes: 0,
+    });
+    expect(pumps.filter((e) => e.type === "pump").map((p) => p.endTime! - p.startTime)).toEqual([
+      40, 25,
+    ]);
+  });
+});
+
+describe("R9.4: a pump with no stored entry is matched by time", () => {
+  const starts = (actuals: Event[], times = [6, 11, 16]) =>
     projectDay(
       {
-        day: aDay({ wakeTime }),
-        settings: aSettings({ pumpTimes: SCHEDULE, pumpOwnerSlot: "parent2" }),
+        day: aDay({ wakeTime: 420 }),
+        settings: aSettings({ pumpTimes: times.map((h) => ({ time: h * 60 })) }),
         actuals,
         nowMinutes: 12 * 60,
       },
       { rules: ALL },
-    ).filter((e) => e.type === "pump");
-  const starts = (wakeTime: number, actuals: Event[]) =>
-    pumps(wakeTime, actuals).map((p) => p.startTime);
-  const entries = (wakeTime: number, actuals: Event[]) =>
-    pumps(wakeTime, actuals).map((p) => p.pumpEntry);
-
-  it("a key that matches no entry is the first pump, however far wake has moved", () => {
-    expect(starts(10 * 60, [aRecordedPump(415, "pump_06:55")])).toEqual([415, 660, 960]);
-  });
-
-  it("a key that matches an entry fills it at any logged time", () => {
-    expect(starts(420, [aRecordedPump(9 * 60, "pump_11:00")])).toEqual([420, 540, 960]);
-  });
+    )
+      .filter((e) => e.type === "pump")
+      .map((p) => p.startTime);
 
   it.each([
     [90, [420, 570, 960]],
     [91, [420, 569, 660, 960]],
-  ])("an unkeyed pump %i min from an entry", (gap, expected) => {
-    expect(starts(420, [aRecordedPump(660 - gap, "pump_uuid")])).toEqual(expected);
+  ])("%i min from an entry", (gap, expected) => {
+    expect(starts([aRecordedPump(660 - gap, "pump_uuid")])).toEqual(expected);
   });
 
-  it("each entry goes to one pump: stamped, then keyed, then the earliest unkeyed", () => {
-    const late = aRecordedPump(650, "pump_uuid_b");
-    const early = aRecordedPump(600, "pump_uuid_a");
-    const keyed = aRecordedPump(660, "pump_11:00");
-    const stamped: Event = { ...aRecordedPump(660, "pump_uuid_c"), pumpEntry: 1 };
-    expect(entries(420, [late, early])).toEqual([0, 1, null, 2]);
-    expect(entries(420, [late, keyed])).toEqual([0, null, 1, 2]);
-    expect(entries(420, [late, stamped])).toEqual([0, null, 1, 2]);
-  });
+  it.each([[[6, 9, 11]], [[6, 11, 9]]])(
+    "halfway between two entries it fills the earlier one, listed as %j",
+    (times) => {
+      expect(starts([aRecordedPump(600, "pump_uuid")], times)).toEqual([420, 600, 660]);
+    },
+  );
 
-  it("a stored stamp wins over the key and the time", () => {
-    const extra: Event = { ...aRecordedPump(660, "pump_uuid"), pumpEntry: null };
-    expect(starts(420, [extra])).toEqual([420, 660, 660, 960]);
+  it("a stored entry wins over the time", () => {
     const third: Event = { ...aRecordedPump(600, "pump_uuid"), pumpEntry: 2 };
-    expect(starts(420, [third])).toEqual([420, 600, 660]);
+    expect(starts([third])).toEqual([420, 600, 660]);
   });
 });
 

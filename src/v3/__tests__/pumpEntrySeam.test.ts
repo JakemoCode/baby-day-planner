@@ -1,7 +1,7 @@
 /**
- * Seam: a pump saved in the drawer fills one settings entry for the rest of the day (R9.4).
- * Real drawer hook, Firestore converter and projectDay: the second morning pump came from
- * the engine re-deriving, on every projection, which entry a logged pump stood for.
+ * Seam: a pump logged in the drawer fills one settings entry (R9.4), through the real drawer
+ * hook, Firestore converter and projectDay. The second morning pump came from matching a
+ * tapped forecast by a key that moved with wake.
  */
 
 import { act, renderHook } from "@testing-library/react";
@@ -139,9 +139,16 @@ describe("seam: a pump logged before wake is corrected stays the only morning pu
     day.wake = at(5, 30);
     expect(day.starts()).toEqual([at(7), at(11), at(16), at(20, 30)]);
   });
+
+  it("a tapped 16:00 pump corrected to 11:00 still fills 16:00", async () => {
+    const day = new PumpDay(at(7));
+    await day.tap(at(16), at(16));
+    await day.correct(at(16), at(11), at(16, 5));
+    expect(day.starts()).toEqual([at(7), at(11), at(11), at(20, 30)]);
+  });
 });
 
-describe("seam: which entry a + pump fills is decided once, at save", () => {
+describe("seam: a + pump fills the entry nearest it in time", () => {
   it("at 10:15 it fills the 11:00 entry", async () => {
     const day = new PumpDay(at(7));
     await day.plus(at(10, 15));
@@ -152,13 +159,6 @@ describe("seam: which entry a + pump fills is decided once, at save", () => {
     const day = new PumpDay(at(7));
     await day.plus(at(18, 30));
     expect(day.starts()).toEqual([at(7), at(11), at(16), at(18, 30), at(20, 30)]);
-  });
-
-  it("an extra stays an extra when wake later moves next to it", async () => {
-    const day = new PumpDay(at(6));
-    await day.plus(at(8, 30));
-    day.wake = at(8);
-    expect(day.starts()).toEqual([at(8), at(8, 30), at(11), at(16), at(20, 30)]);
   });
 
   it("a fifth pump on a four-entry day removes nothing", async () => {
@@ -173,7 +173,6 @@ describe("seam: which entry a + pump fills is decided once, at save", () => {
     await day.plus(at(10, 40));
     await day.plus(at(11, 30));
     expect(day.starts()).toEqual([at(7), at(10, 40), at(11, 30), at(16), at(20, 30)]);
-    expect(day.stored.map((p) => p.pumpEntry)).toEqual([1, null]);
   });
 });
 
@@ -258,12 +257,5 @@ describe("seam: known limit, the pump schedule is edited after a pump is logged"
     await day.tap(at(16), at(16));
     day.pumpTimes = without11;
     expect(day.starts()).toEqual([at(7), at(16)]);
-  });
-
-  it("a + pump at 16:10 also lets the 16:00 forecast back", async () => {
-    const day = new PumpDay(at(7));
-    await day.plus(at(16, 10));
-    day.pumpTimes = without11;
-    expect(day.starts()).toEqual([at(7), at(16), at(16, 10)]);
   });
 });

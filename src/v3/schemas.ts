@@ -146,10 +146,10 @@ export type Event = {
   /** pump only. Per-side recorded output in ounces; session total = left + right. */
   pumpVolumeOz?: { left: number; right: number };
   /**
-   * pump only. Index of the `settings.pumpTimes` entry this pump fills; `null` ⇒ an extra.
-   * Absent on docs stored before the field, which `projectDay` maps on input (R9.4).
+   * pump only. Index of the `settings.pumpTimes` entry this pump was forecast for, kept when
+   * the forecast is logged. Absent on a + pump, which the engine matches by time (R9.4).
    */
-  pumpEntry?: number | null;
+  pumpEntry?: number;
 
   /**
    * Render-only flag. true ⇒ renderer prepends a virtual putdown block.

@@ -7,9 +7,6 @@
  * ENGINE_SPEC §R3.12: a nap logged from the FAB records into the first projected nap
  * slot still open at its start, one that ends after it (its key, label and recorded id),
  * instead of minting a new slot the cascade would place after every projected one.
- *
- * ENGINE_SPEC §R9.4: a pump added from the FAB is stamped with the entry it fills. A tapped
- * forecast pump already carries its own.
  */
 
 import type { Event, TimeMin } from "../schemas";
@@ -19,7 +16,6 @@ import {
   isRecordedBottleId,
   recordedIdForEvent,
 } from "./eventConventions";
-import { withPumpEntry } from "./pumpEntry";
 import { isRenderSynthetic } from "./syntheticEvents";
 
 export type RealizeTagInput = {
@@ -40,9 +36,8 @@ export type RealizeTagInput = {
 };
 
 export function withRealizeTag(input: RealizeTagInput): Event {
-  const { mode, source, saved, projection } = input;
+  const { mode, source, saved } = input;
   if (saved.type === "nap") return mode === "create" ? intoFirstProjectedSlot(input) : saved;
-  if (saved.type === "pump") return mode === "create" ? withPumpEntry(saved, projection) : saved;
   if (saved.type !== "bottle" || isDreamFeed(saved)) return saved;
   if (mode === "create") {
     return loggedAfterTheFactRealizes(input) ? { ...saved, realizedForecast: true } : saved;

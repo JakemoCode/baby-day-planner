@@ -65,20 +65,21 @@ describe("v3 events repository", () => {
         (e) => e.type === "pump",
       );
     const forecast = project(415, [])[0]!;
-    const extra = { ...forecast, id: "pump_x", eventKey: "pump_x", startTime: 540, endTime: 565 };
+    const { pumpEntry: _, ...unstamped } = forecast;
+    const extra = { ...unstamped, id: "pump_x", eventKey: "pump_x", startTime: 540, endTime: 565 };
     await createEvent(database, "child-1", {
       ...forecast,
       id: "recorded_pump_06:55",
       dayId: "day-1",
       lifecycle: { state: "recorded", annotatedAt: 415 },
     });
-    await createEvent(database, "child-1", { ...extra, dayId: "day-1", pumpEntry: null });
+    await createEvent(database, "child-1", { ...extra, dayId: "day-1" });
     await updateEvent(database, "child-1", "day-1", "recorded_pump_06:55", {
       pumpVolumeOz: { left: 5, right: 7 },
     });
 
     const stored = await listEvents(database, "child-1", "day-1");
-    expect(stored.map((e) => e.pumpEntry)).toEqual([0, null]);
+    expect(stored.map((e) => e.pumpEntry)).toEqual([0, undefined]);
     expect(project(475, stored).map((e) => e.startTime)).toEqual([415, 540, 660]);
   });
 
