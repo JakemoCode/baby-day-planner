@@ -24,9 +24,10 @@ import {
 import { dayPath, daysCollectionPath, eventsCollectionPath } from "@/lib/firestore/paths";
 import { v3DayConverter, v3EventConverter } from "../firestore/converters";
 import { addDays } from "../lib/history/series";
+import { recordedIdFor } from "../lib/eventConventions";
 import { reduceLifecycle } from "../lifecycle";
 import type { Day, Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
-import { isRecorded } from "../schemas";
+import { eventRef } from "./events";
 import { isPromotable, planRef } from "./tomorrowPlans";
 
 function dayRef(db: Firestore, childId: string, dayId: string) {
@@ -35,10 +36,6 @@ function dayRef(db: Firestore, childId: string, dayId: string) {
 
 function daysRef(db: Firestore, childId: string) {
   return collection(db, daysCollectionPath(childId)).withConverter(v3DayConverter);
-}
-
-function eventRef(db: Firestore, childId: string, dayId: string, eventId: string) {
-  return doc(db, eventsCollectionPath(childId, dayId), eventId).withConverter(v3EventConverter);
 }
 
 export async function createDay(db: Firestore, day: Day): Promise<void> {
@@ -176,25 +173,22 @@ export function suppressDreamFeedForDay(
 
 type StoredEvent = { ref: DocumentReference<Event>; event: Event };
 
-/** A day's first matching bedtime. Transactions cannot run collection queries, so read it first. */
-async function findBedtime(
+/** The day's in-progress bedtime. Transactions cannot run collection queries, so read it first. */
+async function findOpenBedtime(
   db: Firestore,
   childId: string,
   dayId: string,
-  matches: (event: Event) => boolean,
 ): Promise<StoredEvent | null> {
   const snap = await getDocs(
     collection(db, eventsCollectionPath(childId, dayId)).withConverter(v3EventConverter),
   );
   for (const d of snap.docs) {
     const event = d.data();
-    if (event.type === "bedtime" && matches(event)) return { ref: d.ref, event };
+    if (event.type === "bedtime" && event.lifecycle.state === "recorded") {
+      return { ref: d.ref, event };
+    }
   }
   return null;
-}
-
-function findOpenBedtime(db: Firestore, childId: string, dayId: string) {
-  return findBedtime(db, childId, dayId, (e) => e.lifecycle.state === "recorded");
 }
 
 /** End and lifecycle of a bedtime closed by a wake-up, in the frame of the day it started on. */
@@ -206,48 +200,10 @@ function closedAtWake(bedtime: Event, wakeTime: TimeMin): Pick<Event, "endTime" 
   };
 }
 
-type LastNight = { day: Day; bedtime: StoredEvent | null };
-
-/** The day before `dayId`, and the bedtime it already holds. The day may not be stored yet. */
-async function findLastNight(
-  db: Firestore,
-  childId: string,
-  dayId: string,
-): Promise<LastNight | null> {
-  const day = await getDay(db, childId, dayId);
-  if (!day) return null;
-  const date = addDays(day.date, -1);
-  const [archived] = await listArchivedDaysInRange(db, childId, { from: date, to: date });
-  const stored = archived ?? (await getDayByDate(db, childId, date));
-  if (stored) {
-    const bedtime = await findBedtime(db, childId, stored.id, (e) => isRecorded(e.lifecycle));
-    return { day: stored, bedtime };
-  }
-  const missing: Day = {
-    id: deterministicDayId(childId, date),
-    childId,
-    date,
-    status: "archived",
-    suppressedRecurringIds: [],
-    suppressedDaycareDay: false,
-    suppressedDreamFeed: false,
-    suppressedNapKeys: [],
-  };
-  return { day: missing, bedtime: null };
-}
-
-/** Same evening cutoff as the dashboard's "End overnight sleep" (`decideMode`). */
-function startedAfterMidnight(bedtime: Event, wakeTime: TimeMin): boolean {
-  return bedtime.startTime < Math.min(wakeTime, 12 * 60);
-}
-
 /**
  * Update wakeTime AND close any in-progress overnight bedtime in a single transaction.
- * Without the close, the dashboard treats last night's open bedtime as still in progress.
- *
- * A bedtime logged after midnight is last night's sleep (DOMAIN.md §3), and left on this
- * day the engine reads it as the end of the day. So it moves to the day before, or, when
- * that day already has a bedtime, that one runs on to the wake-up: a night is one block.
+ * Without the bedtime trim the dashboard treats yesterday's open bedtime as still in-progress.
+ * Idempotent: if no in-progress bedtime exists, only the Day write runs.
  */
 export async function editWakeTime(
   db: Firestore,
@@ -256,32 +212,9 @@ export async function editWakeTime(
   newWakeTime: TimeMin,
 ): Promise<void> {
   const bedtime = await findOpenBedtime(db, childId, dayId);
-  const lastNight =
-    bedtime && startedAfterMidnight(bedtime.event, newWakeTime)
-      ? await findLastNight(db, childId, dayId)
-      : null;
-
   await runTransaction(db, async (tx) => {
     tx.update(dayRef(db, childId, dayId), { wakeTime: newWakeTime });
-    if (!bedtime) return;
-    const closed = closedAtWake(bedtime.event, newWakeTime);
-    if (!lastNight) {
-      tx.update(bedtime.ref, closed);
-      return;
-    }
-    // History lists archived days only.
-    tx.set(dayRef(db, childId, lastNight.day.id), { ...lastNight.day, status: "archived" });
-    if (lastNight.bedtime) {
-      tx.update(lastNight.bedtime.ref, closed);
-    } else {
-      tx.set(eventRef(db, childId, lastNight.day.id, bedtime.event.id), {
-        ...bedtime.event,
-        ...closed,
-        dayId: lastNight.day.id,
-        startTime: bedtime.event.startTime + 24 * 60,
-      });
-    }
-    tx.delete(bedtime.ref);
+    if (bedtime) tx.update(bedtime.ref, closedAtWake(bedtime.event, newWakeTime));
   });
 }
 
@@ -293,6 +226,7 @@ export async function editWakeTime(
 function supersedes(id: string, existingId: string): boolean {
   const timestamped = isTimestampedDayId(id);
   if (timestamped !== isTimestampedDayId(existingId)) return timestamped;
+  if (timestamped) return id.slice(-13) > existingId.slice(-13);
   return id > existingId;
 }
 
@@ -514,6 +448,76 @@ export type RolloverInput = {
 };
 
 /**
+ * Set the wake time a parent confirmed on `day` and end last night's sleep at it: the two
+ * are one action (R14.4). Every write to the eve goes by its deterministic id, re-read here.
+ */
+async function confirmWake(
+  db: Firestore,
+  childId: string,
+  day: { id: string; date: string },
+  wakeTime: TimeMin,
+): Promise<void> {
+  const found = await findOpenBedtime(db, childId, day.id);
+  const eve = addDays(day.date, -1);
+  const eveId = deterministicDayId(childId, eve);
+  const eveRef = dayRef(db, childId, eveId);
+  const eveBedtimeRef = eventRef(db, childId, eveId, recordedIdFor("bedtime"));
+
+  await runTransaction(db, async (tx) => {
+    const replacedWakeTime = (await tx.get(dayRef(db, childId, day.id))).data()?.wakeTime;
+    const eveDay = (await tx.get(eveRef)).data();
+    const eveBedtime = (await tx.get(eveBedtimeRef)).data();
+    const open = found && (await tx.get(found.ref)).data();
+
+    tx.update(dayRef(db, childId, day.id), { wakeTime });
+
+    // Rollover already ended last night, at the wake time being replaced.
+    if (
+      eveBedtime &&
+      !startedAfterMidnight(eveBedtime) &&
+      replacedWakeTime !== undefined &&
+      eveBedtime.endTime === replacedWakeTime + 24 * 60
+    ) {
+      tx.update(eveBedtimeRef, closedAtWake(eveBedtime, wakeTime));
+    }
+
+    // A bedtime still open on the day being woken into is last night's, logged after
+    // midnight. Left here, the engine reads it as the end of today, so it moves to the eve.
+    if (!found || open?.lifecycle.state !== "recorded") return;
+    if (!eveDay) {
+      tx.set(eveRef, {
+        id: eveId,
+        childId,
+        date: eve,
+        status: "archived",
+        suppressedRecurringIds: [],
+        suppressedDaycareDay: false,
+        suppressedDreamFeed: false,
+        suppressedNapKeys: [],
+      });
+    } else if (eveDay.status !== "archived") {
+      tx.update(eveRef, { status: "archived" }); // History lists archived days only.
+    }
+    // Its own id and slot, because the eve can hold a bedtime of its own.
+    const slot = `bedtime_${day.date}`;
+    tx.set(eventRef(db, childId, eveId, recordedIdFor(slot)), {
+      ...open,
+      ...closedAtWake(open, wakeTime),
+      id: recordedIdFor(slot),
+      eventKey: slot,
+      dayId: eveId,
+      startTime: startedAfterMidnight(open) ? open.startTime + 24 * 60 : open.startTime,
+    });
+    tx.delete(found.ref);
+  });
+}
+
+/** Same evening cutoff as the dashboard's "End overnight sleep" (`decideMode`). */
+function startedAfterMidnight(bedtime: Event): boolean {
+  return bedtime.startTime < 12 * 60;
+}
+
+/**
  * The only path from yesterday's day to today's. Today already open: apply a confirmed
  * wake time, if any. Otherwise archive the active day and open today's from the plan when
  * one qualifies, or plain. Safe to repeat and to race with another phone.
@@ -524,19 +528,21 @@ export async function rolloverToToday(
   input: RolloverInput,
 ): Promise<void> {
   const { today, confirmedWakeTime } = input;
-  const applyConfirmedWake = async (dayId: string) => {
-    if (confirmedWakeTime !== undefined) await editWakeTime(db, childId, dayId, confirmedWakeTime);
+  const applyConfirmedWake = async (day: { id: string; date: string }) => {
+    if (confirmedWakeTime !== undefined) await confirmWake(db, childId, day, confirmedWakeTime);
   };
 
   const closing = await findActiveDay(db, childId);
-  if (closing?.date === today) {
-    await applyConfirmedWake(closing.id);
+  // One day ahead is a phone in a later time zone, not a stale day: rolling back to this
+  // phone's date would archive the open day and blank the one before it.
+  if (closing && (closing.date === today || closing.date === addDays(today, 1))) {
+    await applyConfirmedWake(closing);
     return;
   }
   const bedtime = closing ? await findOpenBedtime(db, childId, closing.id) : null;
   const todayId = deterministicDayId(childId, today);
 
-  const alreadyOpen = await runTransaction(db, async (tx) => {
+  await runTransaction(db, async (tx) => {
     // The active-day query ran outside the transaction, so re-read what it found.
     const todayDay = (await tx.get(dayRef(db, childId, todayId))).data();
     const stillClosing = closing ? (await tx.get(closing.ref)).data()?.status === "active" : false;
@@ -568,8 +574,8 @@ export async function rolloverToToday(
       };
       openDay(tx, db, childId, promotable ? dayFromPlan(promotable, newWakeTime) : plain);
     }
-    return open;
   });
 
-  if (alreadyOpen) await applyConfirmedWake(todayId);
+  // Also when this call opened today: its planned stub may hold an open bedtime.
+  await applyConfirmedWake({ id: todayId, date: today });
 }

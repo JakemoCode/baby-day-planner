@@ -20,7 +20,7 @@ import { v3EventConverter } from "../firestore/converters";
 import { annotationTime } from "../lib/annotationTime";
 import type { Event } from "../schemas";
 
-function eventRef(db: Firestore, childId: string, dayId: string, eventId: string) {
+export function eventRef(db: Firestore, childId: string, dayId: string, eventId: string) {
   return doc(db, eventPath(childId, dayId, eventId)).withConverter(v3EventConverter);
 }
 

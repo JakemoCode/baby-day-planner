@@ -249,11 +249,11 @@ prior day's bedtime block. That tap closes yesterday's bedtime
 `wakeTime = now()`. The two are the same action, expressed from
 yesterday's frame of reference.
 
-A bedtime logged after midnight sits on today's day until the wake-up.
-Closing it (`editWakeTime`) moves it to the day before, at `startTime + 1440`,
-so today's cascade does not read it as today's bedtime. When the day before
-already has a bedtime, that one is extended to the wake-up instead, because a
-night is one block (DOMAIN.md §3).
+Rollover usually opens today first, and ends last night at the plan's or the
+default wake time. The confirm then moves that end to the confirmed time. A
+bedtime logged after midnight sits on today's day until the wake-up; the confirm
+files it under the day before (after-midnight starts become `startTime + 1440`)
+so today's cascade does not read it as the end of today.
 
 - **Why**: between bedtime start and bedtime end, the engine assumes
   the baby is asleep. Modeling overnight as a single duration removes

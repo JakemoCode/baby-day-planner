@@ -189,6 +189,7 @@ What #303 delivered, against the planned steps:
   the single client that confirms morning wake (`handleConfirmWake` → `rolloverToToday`
   with `freezeForecast: forecastSnapshotDocs(...)`); the archival transaction freezes
   the closing day's forecast bottles into its history. Single-writer, no concurrency.
+  Only when that confirm is itself the rollover: a midnight rollover freezes nothing.
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
   recompute every render; the cascade is idempotent. Projections never persist
   except the one day-close freeze.

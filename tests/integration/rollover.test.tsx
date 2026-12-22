@@ -24,6 +24,7 @@ import {
 import { createEvent, listEvents } from "../../src/v3/repositories/events";
 import { saveSettings } from "../../src/v3/repositories/settings";
 import { saveTomorrowPlan } from "../../src/v3/repositories/tomorrowPlans";
+import { summarizeDay } from "../../src/v3/lib/history/daySummary";
 import { addDays } from "../../src/v3/lib/history/series";
 import { NO_OWNER, type Day, type Event, type TomorrowPlan } from "../../src/v3/schemas";
 import { currentLocalDate } from "../../src/v3/ui/time";
@@ -175,7 +176,7 @@ describe("one path from yesterday to today (emulator-backed)", () => {
       e.lifecycle.state,
     ]);
 
-  it("treats a second put-down after midnight as part of last night's bedtime", async () => {
+  it("counts a second put-down after midnight as part of last night in History", async () => {
     await createDay(testDb, aDay());
     await createEvent(testDb, CHILD, anOpenBedtime({ dayId: YESTERDAY_ID, startTime: 20 * 60 }));
     await rollover();
@@ -183,7 +184,9 @@ describe("one path from yesterday to today (emulator-backed)", () => {
 
     await rollover({ confirmedWakeTime: 6 * 60 + 30 });
 
-    expect(await spans(YESTERDAY_ID)).toEqual([[20 * 60, 6 * 60 + 30 + 1440, "completed"]]);
+    const yesterday = (await getDay(testDb, CHILD, YESTERDAY_ID))!;
+    const night = summarizeDay(yesterday, await listEvents(testDb, CHILD, YESTERDAY_ID));
+    expect([night.bedtime, night.nightSleepMinutes]).toEqual([20 * 60, 10 * 60 + 30]);
     expect(await spans(TODAY_ID)).toEqual([]);
   });
 
@@ -324,6 +327,16 @@ describe("one path from yesterday to today (emulator-backed)", () => {
 });
 
 describe("history of days the old wake confirm doubled", () => {
+  it("shows the newest of two timestamped days, whatever their id shape", async () => {
+    const newest = "day-1779364800000";
+    await createDay(testDb, aDay({ id: `day-${YESTERDAY}-1779300000000`, status: "archived" }));
+    await createDay(testDb, aDay({ id: newest, status: "archived" }));
+
+    const days = await listArchivedDaysInRange(testDb, CHILD, {});
+
+    expect(days.map((d) => d.id)).toEqual([newest]);
+  });
+
   it("shows the day that was lived, not the stub archived that morning", async () => {
     const lived = "day-1779364800000";
     await createDay(testDb, aDay({ status: "archived", wakeTime: 7 * 60 }));

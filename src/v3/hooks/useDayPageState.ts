@@ -53,11 +53,9 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   // active day (which mixed yesterday's recorded events with today's fresh ones). §F68.
   const today = useCurrentLocalDate();
   // Null until the settings doc arrives; the hook waits rather than rolling over at a placeholder.
-  const { error: rolloverError } = useReconcileActiveDay(
-    childId,
-    today,
-    settings?.defaultWakeTime ?? null,
-  );
+  const { error } = useReconcileActiveDay(childId, today, settings?.defaultWakeTime ?? null);
+  // The wake confirm, or another phone, can open today while the hook waits to retry.
+  const rolloverError = day?.date === today ? undefined : error;
   const { events: actuals, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");
   const { templates } = useV3Templates(childId);
   const drawerSuppressions = useDayDrawerSuppressions(db, childId, day?.id);

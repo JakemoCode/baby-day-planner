@@ -116,8 +116,8 @@ export default function DashboardPage() {
         defaultWakeTime: settings.defaultWakeTime,
         confirmedWakeTime: wakeTime,
         ...(day.templateId ? { templateId: day.templateId } : {}),
-        // Projections are ephemeral, so this is the one moment the closing day's
-        // forecast bottles can be frozen into history.
+        // Used only when this confirm is itself the rollover: projections are ephemeral,
+        // and the midnight rollover has none to freeze into history.
         freezeForecast: forecastSnapshotDocs(projected, day.id),
       });
     } catch (err) {
@@ -145,7 +145,7 @@ export default function DashboardPage() {
   return (
     <div className={styles.page}>
       {rolloverAlert}
-      {wakeFailed && (
+      {wakeFailed && inProgressBedtime && (
         <p role="alert" className={styles.alert}>
           The wake time did not save. Check your connection and try again.
         </p>
