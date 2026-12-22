@@ -140,15 +140,21 @@ describe("seam: a pump logged before wake is corrected stays the only morning pu
     expect(day.starts()).toEqual([at(7), at(11), at(16), at(20, 30)]);
   });
 
-  it("a tapped 16:00 pump corrected to 11:00 still fills 16:00", async () => {
+  it("a tapped 16:00 pump corrected to 11:00 still fills 16:00, and covers 11:00", async () => {
     const day = new PumpDay(at(7));
     await day.tap(at(16), at(16));
     await day.correct(at(16), at(11), at(16, 5));
-    expect(day.starts()).toEqual([at(7), at(11), at(11), at(20, 30)]);
+    expect(day.starts()).toEqual([at(7), at(11), at(20, 30)]);
   });
 });
 
 describe("seam: a + pump fills the entry nearest it in time", () => {
+  it("up to 90 min before wake it is the morning pump", async () => {
+    const day = new PumpDay(at(7));
+    await day.plus(at(5, 30));
+    expect(day.starts()).toEqual([at(5, 30), at(11), at(16), at(20, 30)]);
+  });
+
   it("at 10:15 it fills the 11:00 entry", async () => {
     const day = new PumpDay(at(7));
     await day.plus(at(10, 15));
@@ -236,6 +242,23 @@ describe("seam: what a + pump fills follows the day as it is corrected", () => {
     await day.tap(at(11), at(11));
     day.stored = day.stored.map(({ pumpEntry: _, ...old }) => old);
     expect(day.starts()).toEqual([at(7), at(11), at(16)]);
+  });
+});
+
+describe("seam: a forecast is never drawn over a logged pump", () => {
+  const close = [{ time: at(6) }, { time: at(8, 30) }, { time: at(11) }];
+
+  it("the morning pump at 8:10 runs into the 8:30 entry", async () => {
+    const day = new PumpDay(at(8, 10), close);
+    await day.tap(at(8, 10), at(8, 10));
+    expect(day.starts()).toEqual([at(8, 10), at(11)]);
+  });
+
+  it("wake is corrected to 8:35, inside the logged 8:30 pump", async () => {
+    const day = new PumpDay(at(7), close);
+    await day.tap(at(8, 30), at(8, 30));
+    day.wake = at(8, 35);
+    expect(day.starts()).toEqual([at(8, 30), at(11)]);
   });
 });
 
