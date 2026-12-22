@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { disableNetwork, type Firestore } from "firebase/firestore";
 import { fireEvent, renderWithAuth, screen, TEST_CHILD, waitFor } from "@/test-utils";
 import { aSettings } from "@/v3/__tests__/factories";
-import { MIN_WAKE_WINDOW_MINUTES } from "@/v3/schemas";
 import { db } from "@/lib/firebase/client";
 import { saveSettings, watchSettings } from "@/v3/repositories/settings";
 import SettingsPage from "./page";
@@ -23,7 +22,7 @@ const microtasks = async () => {
   for (let i = 0; i < 200; i++) await Promise.resolve();
 };
 
-describe("Settings: a wake window under the floor, left by pressing a button", () => {
+describe("Settings: a wake window edit, left by pressing a button", () => {
   let stored: number[] | undefined;
   let stop: () => void = () => {};
 
@@ -42,10 +41,10 @@ describe("Settings: a wake window under the floor, left by pressing a button", (
   });
   afterEach(() => stop());
 
-  async function typeFiveThenPressAdd(betweenBlurAndClick: () => Promise<unknown>) {
+  async function typeThenPressAdd(betweenBlurAndClick: () => Promise<unknown>) {
     renderWithAuth(<SettingsPage />);
     const input = await screen.findByLabelText("After nap 1");
-    fireEvent.change(input, { target: { value: "5" } });
+    fireEvent.change(input, { target: { value: "85" } });
     await nextTask();
     fireEvent.blur(input);
     await betweenBlurAndClick();
@@ -54,13 +53,13 @@ describe("Settings: a wake window under the floor, left by pressing a button", (
     await nextTask();
   }
 
-  it("keeps the raised value when blur and click are separate tasks (mouse)", async () => {
-    await typeFiveThenPressAdd(nextTask);
-    expect(stored?.[1]).toBe(MIN_WAKE_WINDOW_MINUTES);
+  it("keeps the typed value when blur and click are separate tasks (mouse)", async () => {
+    await typeThenPressAdd(nextTask);
+    expect(stored?.[1]).toBe(85);
   });
 
-  it("keeps the raised value when a tap sends blur and click in one task (touch)", async () => {
-    await typeFiveThenPressAdd(microtasks);
-    expect(stored?.[1], "the add wrote over the raised wake window").toBe(MIN_WAKE_WINDOW_MINUTES);
+  it("keeps the typed value when a tap sends blur and click in one task (touch)", async () => {
+    await typeThenPressAdd(microtasks);
+    expect(stored?.[1], "the add wrote over the typed wake window").toBe(85);
   });
 });

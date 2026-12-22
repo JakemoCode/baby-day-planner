@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { renderWithAuth, screen, userEvent } from "@/test-utils";
 import { aSettings } from "@/v3/__tests__/factories";
@@ -43,24 +43,55 @@ describe("Settings: wake windows", () => {
     expect(input).toHaveValue(null);
     await userEvent.type(input, "85");
     expect(input).toHaveValue(85);
-    expect(savedWindows()).toEqual([
-      [95, MIN_WAKE_WINDOW_MINUTES],
-      [95, 85],
-    ]);
+    expect(savedWindows()).toEqual([[95, 85]]);
   });
 
-  it.each(["0", "-20", "5"])(
-    "saves %s as the floor and shows it once the parent leaves the field",
-    (typed) => {
-      renderWithAuth(<SettingsPage />);
-      const input = screen.getByLabelText("After nap 1");
-      fireEvent.change(input, { target: { value: typed } });
-      expect(input).toHaveValue(Number(typed));
-      fireEvent.blur(input);
-      expect(savedWindows()).toEqual([[95, MIN_WAKE_WINDOW_MINUTES]]);
-      expect(input).toHaveValue(MIN_WAKE_WINDOW_MINUTES);
-    },
-  );
+  it.each(["0", "-20", "5"])("never saves %s, and shows the saved value on blur", (typed) => {
+    renderWithAuth(<SettingsPage />);
+    const input = screen.getByLabelText("After nap 1");
+    fireEvent.change(input, { target: { value: typed } });
+    expect(input).toHaveValue(Number(typed));
+    fireEvent.blur(input);
+    expect(input).toHaveValue(100);
+    expect(savedWindows()).toEqual([]);
+  });
+
+  it("saves the floor itself", () => {
+    renderWithAuth(<SettingsPage />);
+    fireEvent.change(screen.getByLabelText("After nap 1"), {
+      target: { value: String(MIN_WAKE_WINDOW_MINUTES) },
+    });
+    expect(savedWindows()).toEqual([[95, MIN_WAKE_WINDOW_MINUTES]]);
+  });
+
+  it("keeps the saved value when the parent backspaces the field to empty", async () => {
+    renderWithAuth(<SettingsPage />);
+    const input = screen.getByLabelText("After nap 1");
+    await userEvent.type(input, "{Backspace}{Backspace}{Backspace}");
+    expect(input).toHaveValue(null);
+    await userEvent.tab();
+    expect(input).toHaveValue(100);
+    expect(savedWindows()).toEqual([]);
+  });
+
+  it("lets the parent finish typing when the co-parent adds a row", async () => {
+    renderWithAuth(<SettingsPage />);
+    await userEvent.clear(screen.getByLabelText("After nap 1"));
+    await userEvent.keyboard("8");
+    act(() => publish(aSettings({ wakeWindowsMinutes: [95, 100, 120] })));
+    await userEvent.keyboard("5");
+    expect(savedWindows().at(-1)).toEqual([95, 85, 120]);
+  });
+
+  it("writes nothing on blur when the co-parent removed the row being edited", () => {
+    renderWithAuth(<SettingsPage />);
+    act(() => publish(aSettings({ wakeWindowsMinutes: [95, 100, 110] })));
+    fireEvent.change(screen.getByLabelText("After nap 1"), { target: { value: "8" } });
+    act(() => publish(aSettings({ wakeWindowsMinutes: [95, 110] })));
+    fireEvent.blur(screen.getByLabelText("After nap 1"));
+    expect(screen.getByLabelText("After nap 1")).toHaveValue(110);
+    expect(savedWindows()).toEqual([]);
+  });
 
   it("puts the saved value back when the field is left empty", async () => {
     renderWithAuth(<SettingsPage />);
