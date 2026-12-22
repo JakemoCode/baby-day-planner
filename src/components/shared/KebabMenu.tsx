@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/lib/auth/useAuth";
 import { isNight, isNightOnServer, setNight, subscribeNight } from "@/lib/night/night";
+import { useEscapeKey } from "@/v3/ui/useEscapeKey";
 import styles from "./KebabMenu.module.css";
 
 export function KebabMenu() {
@@ -19,16 +20,11 @@ export function KebabMenu() {
         setOpen(false);
       }
     };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleEscape);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
-    };
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [open]);
+
+  useEscapeKey(open, () => setOpen(false));
 
   return (
     <div className={styles.root} ref={ref}>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useId } from "react";
+import { useEscapeKey } from "@/v3/ui/useEscapeKey";
 import styles from "./ConfirmDialog.module.css";
 
 export type ConfirmDialogProps = {
@@ -28,14 +29,7 @@ export function ConfirmDialog({
   const titleId = useId();
   const handleDismiss = onDismiss ?? onCancel;
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleDismiss();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, handleDismiss]);
+  useEscapeKey(open, handleDismiss);
 
   if (!open) return null;
 
