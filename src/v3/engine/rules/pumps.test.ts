@@ -298,6 +298,20 @@ describe("R9.4: which open entries are still forecast", () => {
     expect(starts(times, morning)).toEqual([570, 585]);
   });
 
+  it.each([
+    ["starts inside the forecast", 430, [430]],
+    ["would run into it at the default length", 396, [396]],
+    ["would end as it starts", 395, [395, 420]],
+  ])("a logged pump saved without an end time that %s", (_, start, expected) => {
+    const { endTime: _end, ...open } = aRecordedPump(start, "pump_08:30");
+    expect(starts([{ time: 360 }, { time: 510 }], { ...open, pumpEntry: 1 })).toEqual(expected);
+  });
+
+  it("a logged pump longer than the default hides a forecast its own end reaches", () => {
+    const long: Event = { ...aRecordedPump(380, "pump_08:30", 50), pumpEntry: 1 };
+    expect(starts([{ time: 360 }, { time: 510 }], long)).toEqual([380]);
+  });
+
   it("one whose key is already stored is not, since saving it would overwrite that pump", () => {
     const moved: Event = { ...aRecordedPump(780, "pump_16:00"), pumpEntry: 1 };
     expect(starts([{ time: 360 }, { time: 660 }, { time: 960 }], moved)).toEqual([420, 780]);
