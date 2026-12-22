@@ -17,6 +17,7 @@ const useV3TemplatesMock = vi.fn();
 const useV3ProjectionMock = vi.fn();
 const useNowMinutesMock = vi.fn();
 const startNewDayMock = vi.fn();
+const rolloverToTodayMock = vi.fn();
 const saveSettingsMock = vi.fn();
 const saveEventMock = vi.fn().mockResolvedValue(undefined);
 
@@ -40,10 +41,11 @@ vi.mock("@/hooks/useNowMinutes", () => ({
 }));
 vi.mock("@/v3/repositories/days", () => ({
   startNewDay: (...args: unknown[]) => startNewDayMock(...args),
+  rolloverToToday: (...args: unknown[]) => rolloverToTodayMock(...args),
   promoteFromPlan: (...args: unknown[]) => promoteFromPlanMock(...args),
 }));
 // Mocked to keep this test focused on dashboard rendering; rollover seam
-// covered by tests/integration/hooks/useReconcileActiveDay.test.tsx.
+// covered by tests/integration/rollover.test.tsx and hooks/useReconcileActiveDay.test.tsx.
 vi.mock("@/v3/hooks/useReconcileActiveDay", () => ({
   useReconcileActiveDay: () => ({ done: true }),
 }));
@@ -311,17 +313,14 @@ describe("DashboardPage (V3)", () => {
       lifecycle: { state: "recorded", annotatedAt: 20 * 60 },
     };
 
-    it("Confirm fires startNewDay with the picked wakeTime (NOT TIME_EDIT on the bedtime directly)", async () => {
+    it("Confirm rolls over with the picked wake time (NOT TIME_EDIT on the bedtime directly)", async () => {
       // 6:42 AM "now"; bedtime is in-progress because effectiveEnd extends
       // it past its placeholder endTime overnight.
       const { saveEvent } = setupHooks({
         actuals: [inProgressBedtime],
         nowMinutes: 6 * 60 + 42,
       });
-      startNewDayMock.mockResolvedValue({
-        archivedDayId: "day-1",
-        newDayId: "day-new",
-      });
+      rolloverToTodayMock.mockResolvedValue(undefined);
       renderWithAuth(<DashboardPage />);
 
       // CTA reads "End overnight sleep" when a bedtime is in progress.
@@ -336,17 +335,35 @@ describe("DashboardPage (V3)", () => {
       await userEvent.type(input, "06:30");
       await userEvent.click(screen.getByRole("button", { name: /^start day$/i }));
 
-      // Bedtime trim is startNewDay's responsibility (covered by days.test.ts); saveEvent must NOT be called.
-      expect(startNewDayMock).toHaveBeenCalledTimes(1);
-      expect(startNewDayMock).toHaveBeenCalledWith(
+      // Bedtime trim is rolloverToToday's responsibility (covered by days.test.ts); saveEvent must NOT be called.
+      expect(rolloverToTodayMock).toHaveBeenCalledTimes(1);
+      expect(rolloverToTodayMock).toHaveBeenCalledWith(
         expect.anything(),
         expect.any(String),
-        expect.objectContaining({ newWakeTime: 6 * 60 + 30 }),
+        expect.objectContaining({ confirmedWakeTime: 6 * 60 + 30 }),
       );
       expect(saveEvent).not.toHaveBeenCalled();
     });
 
-    it("Cancel closes the sheet without firing startNewDay", async () => {
+    it("says so when the wake time could not be saved, and clears it on the next try", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      setupHooks({ actuals: [inProgressBedtime], nowMinutes: 6 * 60 + 42 });
+      rolloverToTodayMock.mockRejectedValueOnce(new Error("offline"));
+      renderWithAuth(<DashboardPage />);
+      const confirm = async () => {
+        await userEvent.click(screen.getByRole("button", { name: /end overnight sleep/i }));
+        await userEvent.click(screen.getByRole("button", { name: /^start day$/i }));
+      };
+
+      await confirm();
+      expect(await screen.findByRole("alert")).toHaveTextContent(/wake time did not save/i);
+
+      rolloverToTodayMock.mockResolvedValueOnce(undefined);
+      await confirm();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("Cancel closes the sheet without rolling over", async () => {
       setupHooks({
         actuals: [inProgressBedtime],
         nowMinutes: 6 * 60 + 42,
@@ -356,7 +373,7 @@ describe("DashboardPage (V3)", () => {
       await userEvent.click(screen.getByRole("button", { name: /end overnight sleep/i }));
       await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
 
-      expect(startNewDayMock).not.toHaveBeenCalled();
+      expect(rolloverToTodayMock).not.toHaveBeenCalled();
       // Sheet is gone from the DOM.
       expect(screen.queryByLabelText(/wake time/i)).toBeNull();
     });

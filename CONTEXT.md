@@ -150,7 +150,7 @@ shows a mode-specific label when a contextual action is available.
 
 | Condition | Mode label | Action on tap |
 |---|---|---|
-| In-progress bedtime AND no projected bottle's Log Bottle window has opened yet | **End overnight sleep** | Opens wake-confirm sheet → `startNewDay` |
+| In-progress bedtime AND no projected bottle's Log Bottle window has opened yet | **End overnight sleep** | Opens wake-confirm sheet → `rolloverToToday` |
 | In-progress nap (start ≤ Now < end) | **End Nap** | Set nap.endTime = Now |
 | Bottle within ±15min, already user-logged (lifecycle "completed") | **✓ Bottle logged** | Re-tap → confirm dialog "change recorded time?" |
 | Bottle within ±15min, no in-progress nap | **Log bottle now** | Write recorded bottle: startTime = Now, amount = default (overwrites the projection at that slot) |

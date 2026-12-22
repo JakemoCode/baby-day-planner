@@ -225,8 +225,10 @@ past naps don't stretch future wake-windows.
 
 ### R14.1 Exactly one Day has `status: "active"` at any time
 
-`startNewDay` archives the previous active day in the same Firestore
-transaction as creating the new one.
+Midnight rollover and the wake confirm both go through `rolloverToToday`. It
+archives the previous active day in the same Firestore transaction that creates
+today's, with the plan's extras when a plan is promoted. If today is already open
+it only applies the confirmed wake time.
 
 ### R14.2 Day lifecycle states: `planned | active | archived`
 
@@ -246,6 +248,10 @@ prior day's bedtime block. That tap closes yesterday's bedtime
 (`endTime = now()`) and creates today's Day record with
 `wakeTime = now()`. The two are the same action, expressed from
 yesterday's frame of reference.
+
+A bedtime logged after midnight sits on today's day until the wake-up.
+Closing it (`editWakeTime`) moves it to the day before, at `startTime + 1440`,
+so today's cascade does not read it as today's bedtime.
 
 - **Why**: between bedtime start and bedtime end, the engine assumes
   the baby is asleep. Modeling overnight as a single duration removes

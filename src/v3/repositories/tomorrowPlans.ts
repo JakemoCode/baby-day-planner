@@ -22,8 +22,13 @@ import { tomorrowPlanPath, tomorrowPlansCollectionPath } from "@/lib/firestore/p
 import { v3TomorrowPlanConverter } from "../firestore/converters";
 import type { TimeMin, TomorrowPlan } from "../schemas";
 
-function planRef(db: Firestore, childId: string, date: string) {
+export function planRef(db: Firestore, childId: string, date: string) {
   return doc(db, tomorrowPlanPath(childId, date)).withConverter(v3TomorrowPlanConverter);
+}
+
+/** Whether a plan becomes the day at rollover. The only place that decides it. */
+export function isPromotable(plan: TomorrowPlan | null | undefined): plan is TomorrowPlan {
+  return plan?.status === "confirmed";
 }
 
 export async function loadTomorrowPlan(

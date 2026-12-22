@@ -11,7 +11,8 @@ import { useNowMinutes } from "@/hooks/useNowMinutes";
 import { useV3TomorrowPlan } from "@/v3/hooks/useV3TomorrowPlan";
 import { useDayPageState } from "@/v3/hooks/useDayPageState";
 import { isEngineEmittedId, recordedIdForEvent } from "@/v3/lib/eventConventions";
-import { promoteFromPlan, startNewDay } from "@/v3/repositories/days";
+import { promoteFromPlan, rolloverToToday, startNewDay } from "@/v3/repositories/days";
+import { isPromotable } from "@/v3/repositories/tomorrowPlans";
 import { forecastSnapshotDocs } from "@/v3/lib/forecastSnapshot";
 import { deleteEvent, listEvents, reconcileDuplicateEventDocs } from "@/v3/repositories/events";
 import { db } from "@/lib/firebase/client";
@@ -53,8 +54,9 @@ export default function DashboardPage() {
   }, [CHILD_ID, day?.id]);
   // Supplies the dev StartDayButton with today's confirmed plan for re-promotion.
   const { plan: todaysPlan } = useV3TomorrowPlan(CHILD_ID, todayDate());
-  const hasTomorrowPlan = todaysPlan?.status === "confirmed";
+  const hasTomorrowPlan = isPromotable(todaysPlan);
   const [wakeSheetOpen, setWakeSheetOpen] = useState(false);
+  const [wakeFailed, setWakeFailed] = useState(false);
 
   // Show skeleton until day+settings arrive. `wakeTime === undefined` is the gate
   // (not `!wakeTime`) because wakeTime:0 is valid (midnight).
@@ -93,18 +95,23 @@ export default function DashboardPage() {
       lifecycle: reduceLifecycle(event.lifecycle, { type: "TIME_EDIT", at: endTime }),
     });
   };
-  // Confirms morning wake-up; startNewDay archives the active day and trims yesterday's bedtime.
   const handleConfirmWake = async (wakeTime: TimeMin) => {
     setWakeSheetOpen(false);
-    await startNewDay(db, CHILD_ID, {
-      newDayId: `day-${Date.now()}`,
-      newDate: todayDate(),
-      newWakeTime: wakeTime,
-      ...(day.templateId ? { templateId: day.templateId } : {}),
-      // §F66 Slice 4: freeze the closing day's forecast bottles into history
-      // (projections are ephemeral, so this is the one moment we persist them).
-      freezeForecast: forecastSnapshotDocs(projected, day.id),
-    });
+    setWakeFailed(false);
+    try {
+      await rolloverToToday(db, CHILD_ID, {
+        today: todayDate(),
+        defaultWakeTime: settings.defaultWakeTime,
+        confirmedWakeTime: wakeTime,
+        ...(day.templateId ? { templateId: day.templateId } : {}),
+        // Projections are ephemeral, so this is the one moment the closing day's
+        // forecast bottles can be frozen into history.
+        freezeForecast: forecastSnapshotDocs(projected, day.id),
+      });
+    } catch (err) {
+      console.error("[dashboard] wake confirm failed", err);
+      setWakeFailed(true);
+    }
   };
   const handleStartDay = async ({ useTomorrowPlan }: { useTomorrowPlan: boolean }) => {
     // Dev-only: delete all events before replacing the day doc to avoid subcollection collision
@@ -113,7 +120,7 @@ export default function DashboardPage() {
       const existing = await listEvents(db, CHILD_ID, day.id);
       await Promise.all(existing.map((e) => deleteEvent(db, CHILD_ID, day.id, e.id)));
     }
-    if (useTomorrowPlan && todaysPlan?.status === "confirmed") {
+    if (useTomorrowPlan && isPromotable(todaysPlan)) {
       await promoteFromPlan(db, CHILD_ID, todaysPlan, settings.defaultWakeTime);
       return;
     }
@@ -125,6 +132,11 @@ export default function DashboardPage() {
 
   return (
     <div className={styles.page}>
+      {wakeFailed && (
+        <p role="alert" className={styles.alert}>
+          The wake time did not save. Check your connection and try again.
+        </p>
+      )}
       <NowBanner
         {...(inProgressNap ? { inProgressNap } : {})}
         {...(inProgressBedtime ? { inProgressBedtime } : {})}

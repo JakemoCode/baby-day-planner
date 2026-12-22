@@ -186,7 +186,7 @@ What #303 delivered, against the planned steps:
   the no-persist-on-view change alone closed the zombie/dup, so the migration wasn't
   needed.
 - ~~Day-close snapshot: which device writes it / what triggers archival.~~ Written by
-  the single client that confirms morning wake (`handleConfirmWake` → `startNewDay`
+  the single client that confirms morning wake (`handleConfirmWake` → `rolloverToToday`
   with `freezeForecast: forecastSnapshotDocs(...)`); the archival transaction freezes
   the closing day's forecast bottles into its history. Single-writer, no concurrency.
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure

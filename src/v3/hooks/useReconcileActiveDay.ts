@@ -1,12 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { collection, getDocs, limit, query, where } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
-import { daysCollectionPath } from "@/lib/firestore/paths";
-import { v3DayConverter } from "../firestore/converters";
-import { promoteFromPlan, startNewDay } from "../repositories/days";
-import { deleteStaleTomorrowPlans, loadTomorrowPlan } from "../repositories/tomorrowPlans";
+import { rolloverToToday } from "../repositories/days";
+import { deleteStaleTomorrowPlans } from "../repositories/tomorrowPlans";
 import type { TimeMin } from "../schemas";
 
 export type UseReconcileActiveDayResult = {
@@ -42,53 +39,30 @@ export function useReconcileActiveDay(
 
   useEffect(() => {
     if (!settingsReady) return;
-    let cancelled = false;
+    const wakeTime = wakeTimeRef.current;
+    if (wakeTime === null) return;
+    // A superseded run (today or childId moved, settings doc deleted, StrictMode
+    // double-mount) must not write; the replacement effect does the rollover.
+    const controller = new AbortController();
+    const { signal } = controller;
 
-    async function reconcile() {
-      const daysRef = collection(db, daysCollectionPath(childId)).withConverter(v3DayConverter);
-      const activeQuery = query(daysRef, where("status", "==", "active"), limit(1));
-      const activeSnap = await getDocs(activeQuery);
-      const active = activeSnap.empty ? null : activeSnap.docs[0]!.data();
-
-      // Best-effort GC of past plans; errors leave shadow docs for the next reconcile.
-      deleteStaleTomorrowPlans(db, childId, today).catch((err) => {
-        console.error("[useReconcileActiveDay] stale-plan GC failed", err);
-      });
-
-      if (active && active.date === today) {
-        if (!cancelled) setDone(true);
-        return;
-      }
-
-      // Active day is stale or missing; promote from confirmed plan or settings defaults.
-      const plan = await loadTomorrowPlan(db, childId, today);
-      // A superseded run (today or childId moved, settings doc deleted, StrictMode
-      // double-mount) must not write; the replacement effect does the rollover.
-      const wakeTime = wakeTimeRef.current;
-      if (cancelled || wakeTime === null) return;
-      if (plan?.status === "confirmed") {
-        await promoteFromPlan(db, childId, plan, wakeTime);
-      } else {
-        await startNewDay(db, childId, {
-          newDate: today,
-          newWakeTime: wakeTime,
-        });
-      }
-
-      if (!cancelled) setDone(true);
-    }
-
-    reconcile().catch((err) => {
-      console.error("[useReconcileActiveDay] failed", err);
-      if (!cancelled) {
-        setError(err as Error);
-        setDone(true);
-      }
+    // Best-effort GC of past plans; errors leave shadow docs for the next reconcile.
+    deleteStaleTomorrowPlans(db, childId, today).catch((err) => {
+      console.error("[useReconcileActiveDay] stale-plan GC failed", err);
     });
 
-    return () => {
-      cancelled = true;
-    };
+    rolloverToToday(db, childId, { today, defaultWakeTime: wakeTime, signal })
+      .then(() => {
+        if (!signal.aborted) setDone(true);
+      })
+      .catch((err) => {
+        if (signal.aborted) return;
+        console.error("[useReconcileActiveDay] failed", err);
+        setError(err as Error);
+        setDone(true);
+      });
+
+    return () => controller.abort();
   }, [childId, today, settingsReady]);
 
   return error !== undefined ? { done, error } : { done };
