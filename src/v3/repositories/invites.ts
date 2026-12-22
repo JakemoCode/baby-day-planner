@@ -34,6 +34,7 @@ export async function createInvite(db: Firestore, invite: Invite): Promise<void>
 
 /**
  * Atomically: mark invite consumed AND add childId to the consumer's user doc.
+ * The user doc carries the token because `firestore.rules` checks it against the invite.
  * Throws on: not found / already consumed / expired / creator-is-consumer.
  *
  * Returns the childId the consumer just joined, so the caller can route.
@@ -61,12 +62,16 @@ export async function consumeInvite(
 
     const userSnap = await tx.get(userRef(db, consumerUid));
     if (userSnap.exists()) {
-      tx.update(userRef(db, consumerUid), { childIds: arrayUnion(invite.childId) });
+      tx.update(userRef(db, consumerUid), {
+        childIds: arrayUnion(invite.childId),
+        inviteToken: token,
+      });
     } else {
       const newUser: User = {
         uid: consumerUid,
         childIds: [invite.childId],
         createdAt: Date.now(),
+        inviteToken: token,
       };
       tx.set(userRef(db, consumerUid), newUser);
     }

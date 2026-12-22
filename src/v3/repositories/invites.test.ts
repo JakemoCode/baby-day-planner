@@ -13,7 +13,7 @@ import {
 } from "../../../tests/integration/firestore-test-utils";
 import type { Invite } from "../schemas";
 import { consumeInvite, createInvite, loadInvite } from "./invites";
-import { createUser, loadUser } from "./users";
+import { loadUser } from "./users";
 import { createChild } from "./children";
 
 const ALLOWED_USER_2 = { uid: "kelly-uid", email: "kellyrbarber@gmail.com" };
@@ -89,11 +89,7 @@ describe("v3 invites repository", () => {
     it("appends to existing /users/{consumerUid}.childIds without overwriting", async () => {
       await createInvite(dbAs(ALLOWED_USER), anInvite());
       // Kelly already has a previous child.
-      await createUser(dbAs(ALLOWED_USER_2), {
-        uid: ALLOWED_USER_2.uid,
-        childIds: ["older-child"],
-        createdAt: 0,
-      });
+      await seedAllowedUser(env, ALLOWED_USER_2.uid, ["older-child"]);
 
       await consumeInvite(dbAs(ALLOWED_USER_2), "tok-abc", ALLOWED_USER_2.uid);
 
