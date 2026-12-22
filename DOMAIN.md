@@ -112,18 +112,32 @@ Practically:
   morning rhythm is driven by wake-up, not a mid-night feed.
   The cascade still anchors at `wakeTime + buffer` regardless
   of any overnight bottles already recorded.
-- The bottle cascade stops at midnight (`1440`), not
-  tomorrow's wake time. Anything past midnight belongs to
-  tomorrow.
+- The bottle cascade stops at bedtime. The dream feed is the
+  one concession after it: optional, at a configured time,
+  and off by default. Anything past midnight belongs to
+  tomorrow: a bottle at 02:00 counts toward tomorrow's
+  intake, and the cascade never runs to tomorrow's wake.
+- A forecast bottle the clock has passed counts as having
+  happened, at the forecast time and amount, until someone
+  edits or deletes it; then what it counts for updates.
 
 **`bottlesPerDay` is a cold-start target, NOT a hard cap.** If
 no recordings exist yet, the engine projects exactly that many
 placeholders starting at `wake + buffer` (a useful seed for the
 parent). The moment a real recording exists, the cascade
-follows cadence to midnight — predicting the rest of the day
+follows cadence to bedtime — predicting the rest of the day
 regardless of count. Sick days, growth spurts, and other
 high-feed-count days don't suddenly leave the afternoon
-unpredicted just because the cap was reached by noon.
+unpredicted just because the cap was reached by noon. When
+the count obviously does not fit the day (ten bottles at a
+three-hour spacing before bedtime), the placeholders stop at
+bedtime and the count is ignored.
+
+**A passed forecast that is deleted did not happen.** It stops
+counting, the slot is gone for today, and later forecasts keep
+their times: the most recent recorded feed is always the
+anchor, and a feed he does take later is logged and stands in
+for the nearest forecast as usual.
 
 **Bottles are numbered by when they happen, not when they were
 logged.** The Nth bottle of the day is simply whatever bottle
@@ -135,6 +149,14 @@ re-sorts these display numbers so they always read in order. This
 numbering is **purely a display label** — the app keeps a stable
 internal identity for each logged bottle that does *not* change
 when the labels re-sort.
+
+**Newborn mode.** A newborn eats around the clock, every few
+hours, night included. With newborn mode on, the bottle
+cascade runs through bedtime to the morning wake at the same
+interval rules, so the night feeds are forecast inside
+bedtime like any other feed. Dream feed does not apply while
+it is on. Switching it off returns the cascade to stopping at
+bedtime.
 
 ---
 
@@ -191,6 +213,16 @@ hold them quietly, swaddle, whatever this particular baby
 needs. That wind-down window means baby is more relaxed and
 closer to sleep when actually placed in the crib.
 
+A bottle that falls right before a nap is drunk during the
+wind-down: in every case he drinks for at least a few minutes
+before falling asleep. So a forecast bottle that lands inside a
+forecast nap goes to the nearer edge, and "before the nap" means
+the start of the wind-down, not the moment he is placed in the
+crib. The parent doing it then adjusts the time to what actually
+happened. If a nap's start time is edited while a forecast bottle
+sits inside it, the bottle moves to the end of the nap: whoever
+logged the nap did not feed before it.
+
 **Why not put them down earlier?** Because if you try to put
 a baby down before they're tired, they get mad. Perfectly
 reasonable response.
@@ -236,20 +268,22 @@ feel baby is getting enough calories without it; others use
 it to maximize overnight sleep and total daily intake.
 
 **For the engine and UX, dream feed is just a bottle with a
-label** — nothing more. There is no `dream_feed` event type,
-no special anchor math, no separate scheduling logic. When
-the dream-feed setting is enabled, the **first bottle that
+label.** There is no `dream_feed` event type. When the
+dream-feed setting is enabled, the cascade places one bottle
+at the configured dream-feed time after bedtime, the only
+bottle it places past bedtime, and the **first bottle that
 lands after the actual bedtime gets labeled "Dream Feed" at
 render time.** That's the entire mechanic.
 
-The bottle itself comes from the regular cascade or from a
-user recording it manually. If a parent disables the dream-
-feed setting, the label disappears — no other changes.
+The bottle itself comes from that one slot or from a user
+recording it manually. If a parent disables the dream-feed
+setting, the slot and the label disappear, and nothing else
+changes.
 
-(Other overnight bottles can and will happen; they're just
-regular bottles the cascade has projected past bedtime and
-up to `tomorrowWake`. Only the FIRST one gets the dream-feed
-label.)
+Overnight bottles are logged, not forecast. They are real
+feeds that count for the day they fall on, and nothing about
+them changes the morning. The dream feed is the only bottle
+the cascade places after bedtime.
 
 ---
 
@@ -292,7 +326,12 @@ who might give baby a bottle, or who watches baby while
 they're awake, or who puts baby down for a nap, in
 absolutely no way influences when baby will want to do
 these things. Owner assignment is for adult coordination —
-the baby is indifferent.
+the baby is indifferent. Events do not need owners. An owner
+comes from the event itself, from the day's overrides, or from
+a template slot the household filled in; a slot left blank
+stays blank, and the app never derives one ("whoever did not
+do bedtime"). Putting an owner on a forecast leaves it a
+forecast.
 
 ---
 
