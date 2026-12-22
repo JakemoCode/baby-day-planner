@@ -292,6 +292,12 @@ export type PumpSession = {
   durationMinutes?: number;
 };
 
+/**
+ * Shortest wake window Settings accepts. DOMAIN.md §8.1 starts newborns at 45 min;
+ * 30 leaves room for a baby below that range and still separates every nap.
+ */
+export const MIN_WAKE_WINDOW_MINUTES = 30;
+
 export type Settings = {
   childId: string;
 

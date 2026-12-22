@@ -4,6 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { MIN_WAKE_WINDOW_MINUTES } from "../schemas";
 import {
   makeDefaultSettings,
   normalizeSettingsDoc,
@@ -146,6 +147,25 @@ describe("normalizeSettingsDoc", () => {
     expect(s.bottleChain.bufferAfterWakeMinutes).toBe(15);
     expect(s.timelinePxPerHour).toBe(120);
     expect(s.pumpTimes).toEqual([{ time: 480 }]);
+  });
+
+  it("raises stored wake windows below the floor and leaves the rest alone", () => {
+    const s = normalizeSettingsDoc({
+      childId: "child-1",
+      wakeWindowsMinutes: [95, 0, -20, MIN_WAKE_WINDOW_MINUTES, 120],
+    });
+    expect(s.wakeWindowsMinutes).toEqual([
+      95,
+      MIN_WAKE_WINDOW_MINUTES,
+      MIN_WAKE_WINDOW_MINUTES,
+      MIN_WAKE_WINDOW_MINUTES,
+      120,
+    ]);
+  });
+
+  it("keeps a stored empty wake-window list empty", () => {
+    const s = normalizeSettingsDoc({ childId: "child-1", wakeWindowsMinutes: [] });
+    expect(s.wakeWindowsMinutes).toEqual([]);
   });
 
   it("nested arrays not supplied by input are fresh — mutating one doc must not leak into another (symmetry with makeDefaultSettings)", () => {
