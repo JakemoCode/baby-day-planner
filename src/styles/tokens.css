@@ -1,9 +1,8 @@
 /*
  * Baby Day Planner — design tokens
  *
- * Theme A: calm earth tones (sage, terracotta, warm cream, dusty blue).
- * Light mode default; dark mode auto-applied via prefers-color-scheme,
- * also overridable by setting [data-theme="dark"] on <html>.
+ * Oat: a linen crib sheet and a mug of oat milk. Warm cream, sage,
+ * terracotta. Day by default; [data-theme="dark"] on <html> is night.
  *
  * Designed for 5 AM groggy use on a phone — soft contrast, warm palette,
  * spacious touch targets (≥44pt).
@@ -15,32 +14,28 @@
 
   /* Re-tint native form controls (checkboxes, radios, select-option focus
    * highlights) so they pick up the sage accent instead of OS-default
-   * blue. Single declaration covers all native form controls in light
-   * mode; dark-mode override below mirrors via prefers-color-scheme. */
+   * blue. Covers night too, because the accent token changes with it. */
   accent-color: var(--color-accent);
 
   /* ─────── Surfaces ─────── */
-  /* §F2a (2026-05-18): bg darkened to deepen cream so the existing
-     white cards visibly lift off the page (1.06 → 1.19). Cards stay
-     pure white; raised stays the original off-white for timeline
-     block warmth. Spec asked for ≥1.4 but the wedding palette doesn't
-     tolerate that delta without going sandy. */
-  --color-bg: #f2ebde; /* deeper warm cream */
-  --color-surface: #ffffff; /* white cards */
-  --color-surface-raised: #fefcf7; /* slight warm tint — timeline blocks */
+  /* The ground is deep enough that cards lift off it without going sandy. */
+  --color-bg: #f0e9db; /* oat */
+  --color-surface: #fffdf8; /* cards */
+  --color-surface-raised: #fbf7ee; /* slight warm tint — timeline blocks */
+  --color-selected: var(--color-surface); /* chosen segment in a segmented control */
 
   /* ─────── Foreground ─────── */
   --color-fg: #2a2520; /* warm near-black */
   --color-fg-soft: #4a4138; /* subordinate text */
-  --color-muted: #7a716a; /* warm gray, captions */
-  --color-border: #e9e3d8; /* soft warm border */
-  --color-border-strong: #d4ccbf; /* visible separators */
+  --color-muted: #6f665d; /* warm gray, captions */
+  --color-border: #e6dfd1; /* soft warm border */
+  --color-border-strong: #cfc6b6; /* visible separators */
 
   /* ─────── Brand / accents ─────── */
-  --color-accent: #7d9a7a; /* sage green — primary action */
-  --color-accent-soft: #b5c8b3; /* tinted backgrounds, hover */
-  --color-success: #5e7c5b; /* deeper sage */
-  --color-warning: #c97e5b; /* terracotta */
+  --color-accent: #4d6e4b; /* sage green — primary action */
+  --color-accent-soft: #c3d3c0; /* tinted backgrounds, hover */
+  --color-success: #456443; /* deeper sage */
+  --color-warning: #b86c48; /* terracotta */
   --color-danger: #a64f3a; /* deep rust */
   --color-pump-tint: #ddd2e5; /* dusty lavender — pump block fill */
   --color-pump: #9b7bb3; /* deeper purple — pump dot + edge (§F2b) */
@@ -109,9 +104,9 @@
   --tracking-caps: 0.04em; /* uppercase panel labels; em so it scales with the label's size */
 
   /* ─────── Shadow ─────── */
-  --shadow-sm: 0 1px 2px rgba(42, 37, 32, 0.05);
-  --shadow-card: 0 1px 2px rgba(42, 37, 32, 0.06), 0 2px 8px rgba(42, 37, 32, 0.04);
-  --shadow-elevated: 0 4px 12px rgba(42, 37, 32, 0.08), 0 2px 4px rgba(42, 37, 32, 0.04);
+  --shadow-sm: 0 1px 2px rgba(42, 37, 32, 0.06);
+  --shadow-card: 0 1px 2px rgba(42, 37, 32, 0.07), 0 4px 14px rgba(42, 37, 32, 0.06);
+  --shadow-elevated: 0 6px 18px rgba(42, 37, 32, 0.12), 0 2px 4px rgba(42, 37, 32, 0.05);
 
   /* ─────── Layout ─────── */
   --content-max: 480px; /* mobile-first cap */
@@ -126,69 +121,41 @@
   --easing-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Dark mode — disabled for now (Jake's preference; system preference
-   was forcing dark and that's not the look we want). To re-enable,
-   uncomment the @media block below.
-   The `:root[data-theme="dark"]` selector below still works as a
-   manual opt-in for whoever wants it. */
-
-/*
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #1c1916;
-    --color-surface: #26221d;
-    --color-surface-raised: #2e2924;
-
-    --color-fg: #f0e9dd;
-    --color-fg-soft: #c5bcaf;
-    --color-muted: #9a8e82;
-    --color-border: #3a3530;
-    --color-border-strong: #4a443d;
-
-    --color-accent: #94b291;
-    --color-accent-soft: #4a5e48;
-    --color-success: #7c9a78;
-    --color-warning: #d99878;
-    --color-danger: #c47659;
-    --color-pump-tint: #3c2f44;
-
-    --color-owner-parent-1: #94a8c0;
-    --color-owner-parent-2: #e0a695;
-    --color-owner-3: #aea295;
-    --color-owner-4: #9da895;
-    --color-mauve: #c8a3b3;
-    --color-ochre: #cfb275;
-
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.25);
-    --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.45), 0 2px 4px rgba(0, 0, 0, 0.3);
-  }
-}
-*/
-
-/* Manual override (forces dark mode regardless of system preference).
-   Apply [data-theme="dark"] to <html> from a user toggle in Settings. */
+/* Night. Set by the Night mode switch in the header menu, never by the system
+   preference: automatic dark mode was tried and turned off on purpose. */
 :root[data-theme="dark"] {
-  --color-bg: #1c1916;
-  --color-surface: #26221d;
-  --color-surface-raised: #2e2924;
+  color-scheme: dark;
+  --color-selected: var(--color-border-strong); /* must sit lighter than its track */
 
-  --color-fg: #f0e9dd;
-  --color-fg-soft: #c5bcaf;
-  --color-muted: #9a8e82;
-  --color-border: #3a3530;
-  --color-border-strong: #4a443d;
+  --color-bg: #15110d;
+  --color-surface: #1e1915;
+  --color-surface-raised: #26201a;
 
-  --color-accent: #94b291;
-  --color-accent-soft: #4a5e48;
-  --color-success: #7c9a78;
-  --color-warning: #d99878;
-  --color-danger: #c47659;
+  --color-fg: #e2d5c0;
+  --color-fg-soft: #b9ab95;
+  --color-muted: #94866f;
+  --color-border: #2e2720;
+  --color-border-strong: #40372d;
 
-  --color-owner-parent-1: #94a8c0;
-  --color-owner-parent-2: #e0a695;
-  --color-owner-3: #aea295;
-  --color-owner-4: #9da895;
-  --color-mauve: #c8a3b3;
-  --color-ochre: #cfb275;
+  --color-accent: #93ad8a;
+  --color-accent-soft: #34402f;
+  --color-success: #86a17d;
+  --color-warning: #cf9068;
+  --color-danger: #d5826a;
+  --color-pump-tint: #33293a;
+  --color-pump: #a78cc0;
+  --color-rust: #cf7646;
+  --color-honey: #c9a548;
+  --color-honey-soft: #4a3f1f;
+
+  --color-owner-parent-1: #8ea2ba;
+  --color-owner-parent-2: #d49a8a;
+  --color-owner-3: #a69a8d;
+  --color-owner-4: #96a37a;
+  --color-mauve: #c09aab;
+  --color-ochre: #c7aa6c;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 0 0 1px var(--color-border);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--color-border-strong);
 }

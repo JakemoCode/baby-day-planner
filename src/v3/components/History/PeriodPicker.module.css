@@ -49,7 +49,7 @@
 }
 
 .input:checked + .face {
-  background: var(--color-surface);
+  background: var(--color-selected);
   color: var(--color-fg);
   font-weight: var(--weight-semibold);
   box-shadow: var(--shadow-sm);

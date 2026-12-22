@@ -66,7 +66,7 @@ function InProgressBanner({
     >
       <span className={styles.dot} aria-hidden="true" />
       <span>
-        {label} <span className={styles.muted}>— {formatHoursMinutes(elapsed)}</span>
+        {label} <span>— {formatHoursMinutes(elapsed)}</span>
       </span>
     </div>
   );

@@ -21,7 +21,7 @@ Sign-in flow + `(authed)` layout already shipped in Plan B.
 ## Global layout
 
 - **Persistent header**: `Aden's Day · Mon, May 5` + sync status icon (tap to refresh)
-- **Bottom navigation**: 3 tabs (Dashboard, Timeline, Tomorrow) + kebab menu (History, Settings, Sign out)
+- **Bottom navigation**: 3 tabs (Dashboard, Timeline, Tomorrow) + kebab menu (Night mode, History, Day templates, Settings, Sign out)
 - **No sidebar.** Mobile-first PWA.
 
 ## Visual + UX system
@@ -219,7 +219,7 @@ Periods end yesterday (today is not archived). Values come from recorded events 
 
 ## Locked decisions / deferred work
 
-- **Dark mode** — light only is the locked decision (see project memory). Tokens are CSS-variable-friendly via `tokens.css`; user-selectable themes are tracked in FAST_FOLLOW §F33.
+- **Night mode** is a manual switch in the header menu, remembered per device. It never follows the system or the clock. Tokens are CSS-variable-friendly via `tokens.css`; user-selectable themes are tracked in FAST_FOLLOW §F33.
 - **Multi-child** — single hardcoded `NEXT_PUBLIC_DEFAULT_CHILD_ID=aden`. Data layer already supports `children/{childId}/...`. Onboarding + child picker tracked in FAST_FOLLOW §F10.
 - **Staging environment** — separate Firebase project, deployed at distinct URL. Belongs in a deployment plan, not this doc.
 

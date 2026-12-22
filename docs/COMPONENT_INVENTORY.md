@@ -28,13 +28,14 @@ Framework-agnostic chrome; survived the PR-C1 V2 wipe.
 | `AppShell` | Header + main + BottomTabs frame |
 | `Header` | Title, date, sync icon |
 | `BottomTabs` | 3 tabs + kebab |
-| `KebabMenu` | Overflow menu (history, settings, sign out) |
+| `KebabMenu` | Overflow menu (night mode, history, day templates, settings, sign out) |
 | `FAB` | Floating + button → opens `FABTypePicker` |
 | `FABTypePicker` | Event-type picker; uses `BottomSheet` chrome |
 | `BottomSheet` | Reusable bottom-sheet primitive |
 | `ConfirmDialog` | Destructive-action confirmation |
 | `EmptyState` / `LoadingState` | Generic fallback panels |
 | `SyncStatusIcon` | Firestore sync indicator |
+| `StatusBarSync` | Renders nothing; keeps the phone's status bar the page color in day and night |
 
 ## Dashboard — `src/v3/components/Dashboard/`
 

@@ -150,7 +150,7 @@ shipped post-cutover are condensed in `docs/v3/FAST_FOLLOW_COMPLETED.md`.
 ## Decisions locked (do not re-ask)
 
 - **Auth**: Google sign-in via Firebase, email allowlist (`jake136@yahoo.com`, `kellyrbarber@gmail.com`). Sticky persistence — sign in once per device, ~forever.
-- **Theme**: Earth-tone palette (sage / terracotta / warm cream / dusty blue / coral). **Light mode only** — dark mode disabled in `tokens.css` (re-enable by uncommenting the `@media (prefers-color-scheme: dark)` block).
+- **Theme**: Oat (warm cream / sage / terracotta), chosen 2026-12-21. Night mode is a manual switch in the header menu, remembered per device; it never follows the system or the clock.
 - **Time format**: 12-hour AM/PM in UI; engine internal is integer `TimeMin` (minutes since midnight, `≥1440` for cross-day).
 - **Touch targets**: spacious (≥44pt), silent UI on actions, error-only toasts.
 - **Editing**: tap an event on `/timeline` to open the edit drawer. Read-only view on `/history/[date]` with explicit edit affordance per event.

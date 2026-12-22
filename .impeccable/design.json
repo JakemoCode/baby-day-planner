@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T00:00:00.000Z",
+  "title": "Design System: Baby Day Planner",
+  "extensions": {
+    "colorMeta": {
+      "bg": { "role": "neutral", "displayName": "Oat", "canonical": "#f0e9db" },
+      "surface": { "role": "neutral", "displayName": "Cream", "canonical": "#fffdf8" },
+      "fg": { "role": "neutral", "displayName": "Warm Near-Black", "canonical": "#2a2520" },
+      "muted": { "role": "neutral", "displayName": "Warm Gray", "canonical": "#6f665d" },
+      "accent": { "role": "primary", "displayName": "Sage", "canonical": "#4d6e4b" },
+      "accent-soft": { "role": "primary", "displayName": "Soft Sage", "canonical": "#c3d3c0" },
+      "success": { "role": "primary", "displayName": "Deep Sage", "canonical": "#456443" },
+      "warning": { "role": "secondary", "displayName": "Terracotta", "canonical": "#b86c48" },
+      "danger": { "role": "secondary", "displayName": "Deep Rust", "canonical": "#a64f3a" },
+      "rust": { "role": "tertiary", "displayName": "Rust", "canonical": "#bc5b2e" },
+      "honey": { "role": "tertiary", "displayName": "Honey", "canonical": "#d9b347" },
+      "pump": { "role": "tertiary", "displayName": "Dusty Purple", "canonical": "#9b7bb3" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The time on the next-event card." },
+      "title": { "displayName": "Title", "purpose": "Page headings and card titles." },
+      "body": { "displayName": "Body", "purpose": "Default text and button labels." },
+      "label": { "displayName": "Label", "purpose": "Uppercase caption above a card's main value." }
+    },
+    "shadows": [
+      { "name": "sm", "value": "0 1px 2px rgba(42, 37, 32, 0.06)", "purpose": "Minor lifts." },
+      {
+        "name": "card",
+        "value": "0 1px 2px rgba(42, 37, 32, 0.07), 0 4px 14px rgba(42, 37, 32, 0.06)",
+        "purpose": "Dashboard cards."
+      },
+      {
+        "name": "elevated",
+        "value": "0 6px 18px rgba(42, 37, 32, 0.12), 0 2px 4px rgba(42, 37, 32, 0.05)",
+        "purpose": "Sheets and menus."
+      }
+    ],
+    "motion": [
+      { "name": "fast", "value": "120ms", "purpose": "Hover and press feedback." },
+      { "name": "base", "value": "200ms", "purpose": "State transitions." },
+      { "name": "slow", "value": "320ms", "purpose": "Sheets." },
+      {
+        "name": "easing-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Default easing."
+      }
+    ],
+    "breakpoints": [{ "name": "content-max", "value": "480px" }]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action on a screen, such as logging a bottle.",
+      "html": "<button class=\"ds-btn\">Log bottle</button>",
+      "css": ".ds-btn { width: 100%; min-height: 56px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); border: none; background: var(--color-accent-soft); color: var(--color-fg); font: inherit; font-weight: 600; cursor: pointer; transition: transform 120ms; } .ds-btn:hover { filter: brightness(0.97); } .ds-btn:active { transform: scale(0.99); } .ds-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A lower-priority action beside or below the primary one.",
+      "html": "<button class=\"ds-btn-secondary\">Start nap</button>",
+      "css": ".ds-btn-secondary { width: 100%; min-height: 56px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-fg); border: 1px solid var(--color-border-strong); font: inherit; font-weight: 600; cursor: pointer; } .ds-btn-secondary:hover { background: var(--color-bg); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Next Event Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Dashboard card: uppercase label, title, large time and countdown.",
+      "html": "<div class=\"ds-card\"><p class=\"ds-card-heading\">Next up</p><p class=\"ds-card-label\">Nap 2</p><div class=\"ds-card-row\"><span class=\"ds-card-time\">12:40 PM</span><span class=\"ds-card-delta\">in 1h 20m</span></div></div>",
+      "css": ".ds-card { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); } .ds-card-heading { margin: 0; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-muted); } .ds-card-label { margin: 0; font-size: var(--text-xl); font-weight: 600; color: var(--color-fg); } .ds-card-row { display: flex; align-items: baseline; gap: var(--space-3); } .ds-card-time { font-size: var(--text-2xl); font-weight: 600; color: var(--color-success); line-height: 1; } .ds-card-delta { font-size: var(--text-sm); color: var(--color-muted); }"
+    },
+    {
+      "name": "Owner Pill",
+      "kind": "chip",
+      "refersTo": "owner-pill",
+      "description": "Who owns an event, tinted with that caregiver's slot color.",
+      "html": "<span class=\"ds-owner\">Kelly</span>",
+      "css": ".ds-owner { display: inline-flex; align-items: center; font-size: var(--text-sm); color: var(--color-fg-soft); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-owner-parent-2) 20%, var(--color-bg)); }"
+    },
+    {
+      "name": "Bottom Tabs",
+      "kind": "nav",
+      "refersTo": "bottom-tabs",
+      "description": "Three daily destinations. The current tab is sage.",
+      "html": "<nav class=\"ds-tabs\"><a class=\"ds-tab\" aria-current=\"page\">Dashboard</a><a class=\"ds-tab\">Timeline</a><a class=\"ds-tab\">Tomorrow</a></nav>",
+      "css": ".ds-tabs { display: grid; grid-template-columns: repeat(3, 1fr); height: 64px; background: var(--color-surface); border-top: 1px solid var(--color-border); } .ds-tab { display: flex; align-items: center; justify-content: center; color: var(--color-muted); font-size: var(--text-xs); font-weight: 500; } .ds-tab[aria-current=\"page\"] { color: var(--color-accent); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The nursery at 5 AM",
+    "overview": "The tokens file states the brief in its own header: designed for 5 AM groggy use on a phone, soft contrast, a warm palette and generous touch targets. White cards sit on a warm cream page. One muted green marks the primary action and the current tab, and the event colors (rust for bottles, purple for pumps, honey for extras) appear only as small dots, edges and tinted fills.",
+    "keyCharacteristics": [
+      "Warm cream ground, white cards, one sage accent.",
+      "Rounded system type (ui-rounded), no webfont.",
+      "Single 480px column at every viewport width.",
+      "Color identifies event types and owners; it never decorates."
+    ],
+    "rules": [
+      {
+        "name": "The Filled Button Rule",
+        "body": "Soft fills carry fg text. Solid fills carry surface text, cream by day and near-black at night. Never write white: it falls under 3:1 on the night fills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Slot Color Rule",
+        "body": "Owner colors come from the fixed slot tokens. There is no per-owner color picker.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do check a new color pairing in both day and night.",
+      "Do keep every tap target at 44px or more.",
+      "Do route every color through a token in src/styles/tokens.css.",
+      "Do keep the bottom nav at three tabs."
+    ],
+    "donts": [
+      "Don't change the timeline's structure or behavior unless Jake picks a replacement.",
+      "Don't use the Inter typeface.",
+      "Don't let the system color scheme switch the theme on its own; the earlier automatic dark mode was removed for that reason."
+    ]
+  }
+}

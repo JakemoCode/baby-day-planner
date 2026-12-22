@@ -86,7 +86,7 @@
 }
 
 .error {
-  color: var(--color-error, #b54);
+  color: var(--color-danger);
   font-size: var(--font-size-sm);
   margin: 0;
 }
@@ -108,7 +108,7 @@
 
 .primary {
   background: var(--color-success, #4a7);
-  color: white;
+  color: var(--color-surface);
 }
 
 .secondary {

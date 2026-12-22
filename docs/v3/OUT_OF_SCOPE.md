@@ -298,11 +298,11 @@ mid-drag, optimistic preview. The handoff doc mentioned this as an
 **What it is**: respect `prefers-color-scheme` for an automatic dark
 mode.
 
-**Status**: `confirmed-out` (matches V2 locked decision).
+**Status**: `confirmed-out` for automatic switching. A manual Night mode
+switch shipped in PR #325.
 
-**Rationale**: light mode only is a confirmed locked decision in
-project memory. Dark mode would require palette work that doesn't
-exist. Not changing this.
+**Rationale**: automatic dark mode was tried and turned off on purpose.
+Night mode changes only when someone taps the switch.
 
 ---
 

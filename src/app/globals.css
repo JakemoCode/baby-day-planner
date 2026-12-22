@@ -33,3 +33,10 @@ button {
 a {
   color: var(--color-accent);
 }
+
+/* Night: text fields take the app's surface instead of the browser's gray.
+   :where() keeps this at zero specificity so any component style still wins. */
+:where([data-theme="dark"] input, [data-theme="dark"] select, [data-theme="dark"] textarea) {
+  background-color: var(--color-surface-raised);
+  color: var(--color-fg);
+}

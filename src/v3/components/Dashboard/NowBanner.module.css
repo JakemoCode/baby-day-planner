@@ -8,7 +8,8 @@
    * derives the tint from the configured `--owner-color` so any
    * palette flows through. Sage accent-soft is the no-owner fallback. */
   background: color-mix(in srgb, var(--owner-color, transparent) 20%, var(--color-accent-soft));
-  color: var(--color-fg-soft);
+  /* --color-fg, not --color-fg-soft: soft is 3.5:1 on an owner tint at night. */
+  color: var(--color-fg);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
@@ -19,11 +20,4 @@
   border-radius: 50%;
   background: var(--color-accent);
   flex-shrink: 0;
-}
-
-.muted {
-  /* On the tinted pill background (--color-accent-soft #c1cfbc), --color-muted
-   * #7a716a yields only 2.93:1 — below AA. Use --color-fg-soft instead which
-   * inherits the pill's text family and clears 4.5:1. */
-  color: var(--color-fg-soft);
 }

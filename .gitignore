@@ -52,3 +52,10 @@ next-env.d.ts
 
 # Firebase CLI deploy cache — local artifact, regenerated on each deploy
 .firebase/
+
+# impeccable runtime state
+/.impeccable/live/
+/.impeccable/hook.cache.json
+
+# look storyboard renders: taken against real family data, kept local
+/docs/design/looks/
