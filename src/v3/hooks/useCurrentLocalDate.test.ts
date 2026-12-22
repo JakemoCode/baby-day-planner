@@ -51,4 +51,21 @@ describe("useCurrentLocalDate", () => {
     });
     expect(result.current).toBe("2026-06-01");
   });
+
+  it("advances everywhere at once, however far apart the readers mounted", () => {
+    const header = renderHook(() => useCurrentLocalDate());
+    vi.advanceTimersByTime(30_000);
+    const page = renderHook(() => useCurrentLocalDate());
+    currentLocalDate.mockReturnValue("2026-06-01");
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect([header.result.current, page.result.current]).toEqual(["2026-06-01", "2026-06-01"]);
+  });
+
+  it("stops its timer once nobody reads the date", () => {
+    const { unmount } = renderHook(() => useCurrentLocalDate());
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
