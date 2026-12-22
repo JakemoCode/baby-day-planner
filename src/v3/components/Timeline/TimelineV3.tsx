@@ -9,7 +9,6 @@ import { GroupedEventsSheet } from "./GroupedEventsSheet";
 import { NowBar } from "./NowBar";
 import { PUTDOWN_KIND_TAG } from "./expandPutdown";
 import { groupInstants, mergeNearbyGroups, type InstantGroup } from "./groupInstants";
-import { annotationTime } from "../../lib/annotationTime";
 import { laneStatus, layoutLane, MIN_BLOCK_PX } from "./laneLayout";
 import { formatHoursMinutes, formatTimeShort } from "../../ui/time";
 import styles from "./TimelineV2.module.css";
@@ -135,14 +134,6 @@ function zOrder(e: Event): number {
   return 1;
 }
 
-/**
- * Stored as recorded or completed, but not here yet. The clock restarts at 0 at midnight,
- * while the day before can still be showing, so the time it was entered has to agree.
- */
-function isScheduledForLater(e: Event, now: TimeMin): boolean {
-  return e.startTime > now && annotationTime(e) < e.startTime;
-}
-
 export function TimelineV3({
   events: sourceEvents,
   owners,
@@ -158,8 +149,9 @@ export function TimelineV3({
 }: TimelineV3Props) {
   const events = useMemo<Event[]>(
     () =>
+      // An event scheduled for later is stored as recorded, but it has not happened yet.
       sourceEvents.map((e) =>
-        allPlanned || (nowMinutes !== undefined && isScheduledForLater(e, nowMinutes))
+        allPlanned || (nowMinutes !== undefined && e.startTime > nowMinutes)
           ? { ...e, lifecycle: { state: "projected" } }
           : e,
       ),

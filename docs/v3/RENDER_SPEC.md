@@ -133,11 +133,15 @@ block, drop the wake instant. (Rendering both = visual redundancy.)
 
 Keyed off `lifecycle.state`: `projected` is planned, anything else is
 logged, unless it starts after now. An event scheduled for later is stored
-as `recorded` and still draws as planned. Planned blocks get a faint fill and a dashed edge; planned
-instants get a hollow dot. The sleep in progress is filled down to the now
-line. The engine promotes a planned event to `recorded` when its time
-passes (ADR-0006), so filled does not prove that someone tapped. Tomorrow
-and Day templates pass `allPlanned`, because nothing there has happened.
+as `recorded` and still draws as planned. Planned blocks get a faint fill
+and a dashed edge; planned instants get a hollow dot. The sleep in progress
+is filled down to the now line.
+
+The engine promotes a planned event to `recorded` when its time passes
+(ADR-0006), so filled does not prove that someone tapped. Tomorrow and Day
+templates pass `allPlanned`, because nothing there has happened. Between
+midnight and the rollover the day on screen is over, so it gets no now line
+and draws like History.
 
 This replaced fading past events, and the "Dim past events" setting with
 it. Hour lines are thin and solid so that dashes only mean planned.
@@ -147,7 +151,7 @@ it. Hour lines are thin and solid so that dashes only mean planned.
 The status reads `"Awake 20m"` or `"Asleep 35m"`, counted from the start
 of the block covering now, and is absent when no block does. A planned nap
 counts once its time passes, as on the dashboard (ADR-0006). It sits under
-the line, or above it when a putdown needs that room. Updates each minute
+the line, or above it when a putdown, pump or sleep edge is in the way. Updates each minute
 via `useNowMinutes`.
 
 ### R16.11 Color encoding: type fills (default) or owner fills

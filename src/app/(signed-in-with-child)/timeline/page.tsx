@@ -6,6 +6,7 @@ import { useNowMinutes } from "@/hooks/useNowMinutes";
 import { useDayPageState } from "@/v3/hooks/useDayPageState";
 import { db } from "@/lib/firebase/client";
 import { editWakeTime } from "@/v3/repositories/days";
+import { currentLocalDate } from "@/v3/ui/time";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { AddEventFAB } from "@/v3/components/shared/AddEventFAB";
@@ -52,6 +53,8 @@ export default function TimelinePage() {
   }
 
   const { wakeTime } = day;
+  // Past midnight, until the rollover lands, the clock belongs to the next day.
+  const isToday = day.date === currentLocalDate();
   const saveWakeTime = async (next: TimeMin) => {
     if (editingWake && next !== editingWake.wakeTime) {
       await editWakeTime(db, CHILD_ID, editingWake.dayId, next);
@@ -65,7 +68,7 @@ export default function TimelinePage() {
         events={projected}
         owners={settings.owners}
         colorMode={settings.timelineColorMode}
-        nowMinutes={nowMinutes}
+        {...(isToday ? { nowMinutes } : {})}
         scrollToNowOnMount
         pxPerHour={settings.timelinePxPerHour}
         viewportPaddingMin={12}

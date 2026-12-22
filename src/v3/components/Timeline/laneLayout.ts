@@ -93,17 +93,15 @@ export function layoutLane(
   /** The wake marker, which the status must not cover. */
   marker?: Band,
 ): LaneLayout {
-  // Pumps and recurring blocks paint over the lane, so labels go below them.
-  const covers: Band[] = events
-    .filter((e) => e.kind === "block" && (e.type === "pump" || e.type === "daily_recurring"))
-    .map((e) => {
-      const top = yOf(e.startTime);
-      return { top, bottom: Math.max(top + MIN_BLOCK_PX, yOf(e.endTime ?? e.startTime)) };
-    });
-  const sleeps: Band[] = events.filter(isSleep).map((e) => {
+  const drawn = (e: Event): Band => {
     const top = yOf(e.startTime);
     return { top, bottom: Math.max(top + MIN_BLOCK_PX, yOf(e.endTime ?? e.startTime)) };
-  });
+  };
+  // Pumps and recurring blocks paint over the lane, so labels keep clear of them.
+  const covers = events
+    .filter((e) => e.kind === "block" && (e.type === "pump" || e.type === "daily_recurring"))
+    .map(drawn);
+  const sleeps = events.filter(isSleep).map(drawn);
   const sleepEdges = sleeps.flatMap((s) => [band(s.top - 1, 2), band(s.bottom - 1, 2)]);
   const putdowns = events.filter(isRenderSynthetic);
   const labels = new Map<string, LaneLabel>();
