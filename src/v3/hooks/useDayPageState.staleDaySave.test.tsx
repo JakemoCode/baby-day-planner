@@ -34,6 +34,20 @@ import { renderWithAuth, screen } from "@/test-utils";
 import TimelinePage from "@/app/(signed-in-with-child)/timeline/page";
 import { useDayPageState } from "./useDayPageState";
 
+const nap: Event = {
+  id: "recorded_nap_1",
+  dayId: "day-19",
+  eventKey: "nap_1",
+  type: "nap",
+  kind: "block",
+  label: "Nap 1",
+  startTime: 540,
+  endTime: 600,
+  hasPutdown: false,
+  owner: NO_OWNER,
+  lifecycle: { state: "completed", committedAt: 600 },
+};
+
 describe("the next morning, before the rollover lands", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 11, 19, 23, 58), toFake: ["Date"] });
@@ -71,19 +85,6 @@ describe("the next morning, before the rollover lands", () => {
 
   it("offers nothing of yesterday's while today's events are still arriving", () => {
     const { result, rerender } = renderHook(() => useDayPageState({} as Firestore, "child-1"));
-    const nap: Event = {
-      id: "recorded_nap_1",
-      dayId: "day-19",
-      eventKey: "nap_1",
-      type: "nap",
-      kind: "block",
-      label: "Nap 1",
-      startTime: 540,
-      endTime: 600,
-      hasPutdown: false,
-      owner: NO_OWNER,
-      lifecycle: { state: "completed", committedAt: 600 },
-    };
     act(() => deliver["day-19"]!([nap]));
     expect(result.current.actuals).toEqual([nap]);
 
@@ -92,6 +93,17 @@ describe("the next morning, before the rollover lands", () => {
     rerender();
     expect(result.current.actuals).toEqual([]);
     expect(result.current.projected.map((e) => e.dayId)).not.toContain("day-19");
+  });
+
+  it("saves a new event to the open day when that is ahead of this phone's date", async () => {
+    stored.day = aDay({ id: "day-20", date: "2026-12-20", wakeTime: 420 });
+    const { result } = renderHook(() => useDayPageState({} as Firestore, "child-1"));
+    const added = { ...nap, dayId: "day-20" };
+    act(() => result.current.openCreate(added));
+    await act(async () => {
+      await Promise.resolve(result.current.onSave(added)).catch(() => {});
+    });
+    expect(createEvent).toHaveBeenCalledWith(expect.anything(), "child-1", added);
   });
 
   it.each([false, true])("shows no timeline before the first day arrives, done: %s", (done) => {
