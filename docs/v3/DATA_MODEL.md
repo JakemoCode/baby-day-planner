@@ -228,7 +228,7 @@ past naps don't stretch future wake-windows.
 `rolloverToToday` runs on opening the app and at midnight. In one Firestore
 transaction it archives every day before today, ends their open bedtimes, and
 creates today, with the plan's extras when a plan is promoted. A today that is
-already open is left as it is, and a closed one reopens with what was on it.
+already open is left as it is.
 
 Until today is open, the dashboard and timeline show a loading state, or the
 error while the rollover keeps retrying. They never offer the stale day, so

@@ -55,14 +55,10 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   // Null until the settings doc arrives; the hook waits rather than rolling over at a placeholder.
   // Ahead of this phone's date is a phone in a later time zone, and it is open.
   const stale = activeDay !== null && activeDay.date < today;
-  const { done, error } = useReconcileActiveDay(
-    childId,
-    today,
-    settings?.defaultWakeTime ?? null,
-    stale,
-  );
+  const { error } = useReconcileActiveDay(childId, today, settings?.defaultWakeTime ?? null, stale);
   const day = stale ? null : activeDay;
-  const dayLoading = activeDayLoading || stale || (!day && settings !== null && !done);
+  // With settings, the rollover always opens a day, so having none means it is on its way.
+  const dayLoading = activeDayLoading || stale || (!day && settings !== null);
   // Another phone can open today while this one waits to retry.
   const rolloverError = day ? undefined : error;
   const { events, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");

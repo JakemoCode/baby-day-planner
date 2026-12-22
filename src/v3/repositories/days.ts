@@ -415,8 +415,8 @@ export type RolloverInput = {
 
 /**
  * The only path from yesterday's day to today's: archive every day before today, end its
- * open bedtime, and open today from the plan when one qualifies, or plain. A today that was
- * already opened keeps everything on it. Safe to repeat and to race with another phone.
+ * open bedtime, and open today from the plan when one qualifies, or plain. A today that is
+ * already open is left as it is. Safe to repeat and to race with another phone.
  */
 export async function rolloverToToday(
   db: Firestore,
@@ -455,14 +455,10 @@ export async function rolloverToToday(
       throw new Error("rolloverToToday: the active day changed underneath; retry");
     }
 
-    const lived = open || todayDay?.status === "archived" ? todayDay : undefined;
     const promotable = isPromotable(plan) ? plan : undefined;
-    const wakeTime = (lived ?? promotable)?.wakeTime ?? defaultWakeTime;
+    const wakeTime = (open ? todayDay : promotable)?.wakeTime ?? defaultWakeTime;
     close(wakeTime);
-    if (lived) {
-      if (!open) tx.update(todayRef, { status: "active" });
-      return;
-    }
+    if (open) return;
     openDay(
       tx,
       db,
