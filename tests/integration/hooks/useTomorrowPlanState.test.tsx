@@ -110,6 +110,43 @@ describe("useTomorrowPlanState — clear() seam (emulator-backed)", () => {
     expect(await loadTomorrowPlan(testDb, "child-1", DATE)).toBeNull();
   });
 
+  it("clear() stays cleared when the server is slower than the autosave debounce", async () => {
+    await saveTomorrowPlan(testDb, "child-1", {
+      childId: "child-1",
+      date: DATE,
+      status: "draft",
+      wakeTime: DEFAULT_WAKE + 90,
+      ownerOverrides: {},
+      extras: [],
+    });
+
+    const { result } = renderHook(() => useTomorrowPlanState("child-1", DATE, settings));
+    await waitFor(() => expect(result.current.wakeTime).toBe(DEFAULT_WAKE + 90), {
+      timeout: 2000,
+    });
+
+    // The emulator acks in a few ms; hold the ack back past the 250 ms debounce.
+    const issueDelete = vi.mocked(deleteTomorrowPlan).getMockImplementation()!;
+    vi.mocked(deleteTomorrowPlan).mockImplementationOnce(async (...args) => {
+      await issueDelete(...args);
+      await new Promise((r) => setTimeout(r, 600));
+    });
+    // Not one long act(): that would hold back the render the null snapshot causes.
+    let cleared!: Promise<void>;
+    act(() => {
+      cleared = result.current.clear();
+    });
+    await waitFor(() => expect(result.current.status).toBe("no-plan"), { timeout: 2000 });
+    await act(() => cleared);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 400));
+    });
+
+    expect(await loadTomorrowPlan(testDb, "child-1", DATE)).toBeNull();
+    expect(result.current.status).toBe("no-plan");
+    expect(result.current.wakeTime).toBe(DEFAULT_WAKE);
+  });
+
   it("restores autosave when the delete fails (clearing flag not stuck)", async () => {
     await saveTomorrowPlan(testDb, "child-1", {
       childId: "child-1",
