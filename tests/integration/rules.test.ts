@@ -1,20 +1,24 @@
 // @vitest-environment node
-import { describe, it, beforeAll, beforeEach, afterAll } from "vitest";
+import { describe, expect, it, beforeAll, beforeEach, afterAll } from "vitest";
 import {
   assertFails,
   assertSucceeds,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
+  collection,
   deleteField,
   doc,
   getDoc,
+  getDocs,
+  query,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
-import { consumeInvite } from "../../src/v3/repositories/invites";
+import { consumeInvite, createInvite, loadInvite } from "../../src/v3/repositories/invites";
 import {
   startTestEnv,
   seedAllowedUser,
@@ -198,6 +202,13 @@ describe("Firestore security rules: users/{uid}.childIds", () => {
   });
 
   describe("denies misusing an invite", () => {
+    it("finding one by listing them", async () => {
+      await seedInvite("tok");
+      const invites = collection(dbAs(STRANGER), "invites");
+      await assertFails(getDocs(invites));
+      await assertFails(getDocs(query(invites, where("childId", "==", "c1"))));
+    });
+
     it("naming one without consuming it", async () => {
       await seedInvite("tok");
       await assertFails(
@@ -253,6 +264,25 @@ describe("Firestore security rules: users/{uid}.childIds", () => {
       const db = dbAs(STRANGER);
       await assertSucceeds(consumeInvite(db, "tok", STRANGER.uid));
       await assertSucceeds(getDoc(doc(db, "children/c1")));
+    });
+
+    it("minting an invite, opening it by token and accepting it", async () => {
+      const now = Date.now();
+      await assertSucceeds(
+        createInvite(dbAs(JAKE), {
+          token: "tok",
+          childId: "c1",
+          createdBy: JAKE.uid,
+          createdAt: now,
+          expiresAt: now + HOUR,
+        }),
+      );
+      const db = dbAs(STRANGER);
+      await assertFails(getDoc(doc(db, "children/c1")));
+      expect((await loadInvite(db, "tok"))?.childId).toBe("c1");
+      await assertSucceeds(consumeInvite(db, "tok", STRANGER.uid));
+      await assertSucceeds(getDoc(doc(db, "children/c1")));
+      expect((await loadInvite(dbAs(JAKE), "tok"))?.consumedBy).toBe(STRANGER.uid);
     });
 
     it("accepting a second invite, for a user who joined through a first", async () => {
