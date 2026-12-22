@@ -18,6 +18,7 @@ const useV3ProjectionMock = vi.fn();
 const useNowMinutesMock = vi.fn();
 const startNewDayMock = vi.fn();
 const rolloverToTodayMock = vi.fn();
+const reconcileMock = vi.fn();
 const saveSettingsMock = vi.fn();
 const saveEventMock = vi.fn().mockResolvedValue(undefined);
 
@@ -47,7 +48,7 @@ vi.mock("@/v3/repositories/days", () => ({
 // Mocked to keep this test focused on dashboard rendering; rollover seam
 // covered by tests/integration/rollover.test.tsx and hooks/useReconcileActiveDay.test.tsx.
 vi.mock("@/v3/hooks/useReconcileActiveDay", () => ({
-  useReconcileActiveDay: () => ({ done: true }),
+  useReconcileActiveDay: () => reconcileMock(),
 }));
 vi.mock("@/v3/hooks/useV3TomorrowPlan", () => ({
   useV3TomorrowPlan: () => ({ plan: null, loading: false }),
@@ -140,6 +141,7 @@ function setupHooks({
 beforeEach(() => {
   vi.clearAllMocks();
   saveEventMock.mockResolvedValue(undefined);
+  reconcileMock.mockReturnValue({ done: true });
 });
 
 describe("DashboardPage (V3)", () => {
@@ -155,6 +157,16 @@ describe("DashboardPage (V3)", () => {
     renderWithAuth(<DashboardPage />);
     expect(screen.getByLabelText(/loading dashboard/i)).toBeVisible();
     expect(screen.queryByRole("button", { name: /Start first day/i })).toBeNull();
+  });
+
+  it.each([
+    ["yesterday is still open", makeDay()],
+    ["no day has opened yet", null],
+  ])("says today has not started when the rollover fails and %s", (_name, day) => {
+    reconcileMock.mockReturnValue({ done: true, error: new Error("offline") });
+    setupHooks({ day });
+    renderWithAuth(<DashboardPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/today has not started/i);
   });
 
   it("wake-gate: Day with wakeTime undefined still shows skeleton (no Wake-up CTA)", () => {

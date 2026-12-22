@@ -6,6 +6,9 @@ import { rolloverToToday } from "../repositories/days";
 import { deleteStaleTomorrowPlans } from "../repositories/tomorrowPlans";
 import type { TimeMin } from "../schemas";
 
+/** Waits between attempts after a failure. The last one repeats until an attempt succeeds. */
+export const RETRY_DELAYS_MS = [2_000, 10_000, 30_000];
+
 export type UseReconcileActiveDayResult = {
   /** True once the reconcile pass has completed (or errored — see error). */
   done: boolean;

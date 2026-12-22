@@ -4,15 +4,18 @@
  * Real emulator + real repos; only db singleton is swapped (infra-boundary mock).
  */
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type { Firestore } from "firebase/firestore";
 import { ALLOWED_USER, seedAllowedUser, startTestEnv } from "../firestore-test-utils";
 import { createDay, getDay } from "../../../src/v3/repositories/days";
 import { loadTomorrowPlan, saveTomorrowPlan } from "../../../src/v3/repositories/tomorrowPlans";
 import type { Day, TomorrowPlan } from "../../../src/v3/schemas";
-import { useReconcileActiveDay } from "../../../src/v3/hooks/useReconcileActiveDay";
+import {
+  RETRY_DELAYS_MS,
+  useReconcileActiveDay,
+} from "../../../src/v3/hooks/useReconcileActiveDay";
 
 let testDb: Firestore;
 
@@ -37,6 +40,11 @@ beforeEach(async () => {
   await seedAllowedUser(env, ALLOWED_USER.uid, ["child-1"]);
   const ctx = env.authenticatedContext(ALLOWED_USER.uid, { email: ALLOWED_USER.email });
   testDb = ctx.firestore() as unknown as Firestore;
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const TODAY = "2026-05-21";
@@ -209,5 +217,85 @@ describe("useReconcileActiveDay (emulator-backed)", () => {
     const created = await getDay(testDb, "child-1", "day-child-1-2026-05-21");
     expect(created?.status).toBe("active");
     expect(created?.wakeTime).toBe(6 * 60 + 15);
+  });
+
+  describe("when the first attempt fails", () => {
+    /** Renders with no access to the child, so the real repository call is refused. */
+    async function renderRefused() {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      // Only the hook's backoff is long enough to need skipping; the SDK keeps real pace.
+      vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
+      await createDay(testDb, yesterdaysActiveDay);
+      await saveTomorrowPlan(
+        testDb,
+        "child-1",
+        aPlan({ status: "confirmed", ownerOverrides: { nap_1: { slot: "parent1" } } }),
+      );
+      await seedAllowedUser(env, ALLOWED_USER.uid, []);
+      const view = renderHook(() => useReconcileActiveDay("child-1", TODAY, DEFAULT_WAKE));
+      await waitFor(() => expect(view.result.current.error).toBeDefined());
+      return view;
+    }
+
+    const regainAccess = () => seedAllowedUser(env, ALLOWED_USER.uid, ["child-1"]);
+
+    async function expectRolledOver(result: { current: { error?: Error } }) {
+      await waitFor(() => expect(result.current.error).toBeUndefined());
+      const today = await getDay(testDb, "child-1", "day-child-1-2026-05-21");
+      expect(today?.status).toBe("active");
+      expect(today?.ownerOverrides).toEqual({ nap_1: { slot: "parent1" } });
+    }
+
+    it("retries after a short backoff and clears the error", async () => {
+      const { result } = await renderRefused();
+      await regainAccess();
+
+      await act(() => vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0]!));
+
+      await expectRolledOver(result);
+    });
+
+    it("keeps retrying at the last delay while it keeps failing", async () => {
+      const { result } = await renderRefused();
+      for (const delay of RETRY_DELAYS_MS) {
+        const before = result.current.error;
+        await act(() => vi.advanceTimersByTimeAsync(delay));
+        await waitFor(() => expect(result.current.error).not.toBe(before));
+      }
+      await regainAccess();
+
+      await act(() => vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS.at(-1)!));
+
+      await expectRolledOver(result);
+    });
+
+    it.each([
+      ["the connection returns", () => window.dispatchEvent(new Event("online"))],
+      [
+        "the app comes back to the front",
+        () => document.dispatchEvent(new Event("visibilitychange")),
+      ],
+    ])("retries at once when %s", async (_name, wake) => {
+      const { result } = await renderRefused();
+      await regainAccess();
+
+      act(() => {
+        wake();
+      });
+
+      await expectRolledOver(result);
+    });
+
+    it("stops retrying after unmount", async () => {
+      const { unmount } = await renderRefused();
+      await regainAccess();
+      unmount();
+
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS.at(-1)! * 2);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(await getDay(testDb, "child-1", "day-child-1-2026-05-21")).toBeNull();
+    });
   });
 });
