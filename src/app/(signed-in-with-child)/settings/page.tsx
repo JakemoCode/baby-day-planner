@@ -385,10 +385,7 @@ function NumberRow({
   );
 }
 
-/**
- * Shows the typed text until blur: "85" passes through "8", which is never saved. Rows have
- * no id, so a value that is neither the old nor the typed one means another row moved here.
- */
+/** Shows the typed text until blur: "85" passes through "8", which is never saved. */
 function WakeWindowInput({
   id,
   minutes,
@@ -398,18 +395,17 @@ function WakeWindowInput({
   minutes: number;
   onChange: (next: number) => void;
 }) {
-  const [draft, setDraft] = useState<{ text: string; from: number } | null>(null);
-  const isSameRow = draft && (minutes === draft.from || minutes === Number(draft.text));
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <input
       id={id}
       type="number"
-      value={isSameRow ? draft.text : minutes}
+      value={draft ?? minutes}
       min={MIN_WAKE_WINDOW_MINUTES}
       aria-describedby="ww-help"
       onChange={(e) => {
         const text = e.target.value;
-        setDraft({ text, from: minutes });
+        setDraft(text);
         if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(Number(text));
       }}
       onBlur={() => setDraft(null)}
@@ -436,6 +432,7 @@ function WakeWindowsRow({
             {i === 0 ? "After wake-up" : `After nap ${i}`}
           </label>
           <WakeWindowInput
+            key={value.length} // Rows have no id, so a changed count drops any open edit.
             id={`ww-${i}`}
             minutes={mins}
             onChange={(minutes) => onChange(value.map((m, j) => (j === i ? minutes : m)))}
