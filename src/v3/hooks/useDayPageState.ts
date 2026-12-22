@@ -61,9 +61,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   const dayLoading = activeDayLoading || stale || (!day && settings !== null);
   // Another phone can open today while this one waits to retry.
   const rolloverError = day ? undefined : error;
-  const { events, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");
-  // The hook holds the last day's events until this day's first snapshot.
-  const actuals = useMemo(() => events.filter((e) => e.dayId === day?.id), [events, day?.id]);
+  const { events: actuals, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");
   const { templates } = useV3Templates(childId);
   const drawerSuppressions = useDayDrawerSuppressions(db, childId, day?.id);
 

@@ -57,7 +57,7 @@ export default function TimelinePage() {
   }
 
   const { wakeTime } = day;
-  // Past midnight, until the rollover lands, the clock belongs to the next day.
+  // A phone in a later time zone can have opened tomorrow, where this clock means nothing.
   const isToday = day.date === currentLocalDate();
   const saveWakeTime = async (next: TimeMin) => {
     if (editingWake && next !== editingWake.wakeTime) {
@@ -102,7 +102,7 @@ export default function TimelinePage() {
         onCancel={close}
       />
 
-      {editingWake && (
+      {editingWake?.dayId === day.id && (
         <EditWakeTimeDrawer
           wakeTime={editingWake.wakeTime}
           onSave={saveWakeTime}
