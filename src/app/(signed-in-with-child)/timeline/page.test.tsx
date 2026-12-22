@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithAuth, screen, userEvent, waitFor } from "@/test-utils";
 import { aDay, aRecordedNap, aSettings } from "@/v3/__tests__/factories";
+import { addDays } from "@/v3/lib/history/series";
 import type { Event } from "@/v3/schemas";
 import { currentLocalDate } from "@/v3/ui/time";
 import TimelinePage from "./page";
@@ -24,7 +25,9 @@ vi.mock("@/v3/hooks/useV3Events", () => ({
   useV3Events: () => ({ events, saveEvent: vi.fn(), deleteOptimistic: vi.fn() }),
 }));
 vi.mock("@/v3/hooks/useV3Templates", () => ({ useV3Templates: () => ({ templates: [] }) }));
-vi.mock("@/v3/hooks/useReconcileActiveDay", () => ({ useReconcileActiveDay: () => {} }));
+vi.mock("@/v3/hooks/useReconcileActiveDay", () => ({
+  useReconcileActiveDay: () => ({ done: true }),
+}));
 vi.mock("@/hooks/useNowMinutes", () => ({ useNowMinutes: () => 7 * 60 }));
 vi.mock("@/v3/repositories/days", () => ({
   editWakeTime: (...args: unknown[]) => editWakeTimeMock(...args),
@@ -65,28 +68,27 @@ describe("Timeline page: changing the wake time", () => {
     expect(editWakeTimeMock).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [
-      "another caregiver saves 6:55",
-      aDay({ id: "day-1", date: currentLocalDate(), wakeTime: 415 }),
-    ],
-    [
-      "midnight rolls over to a new day",
-      aDay({ id: "day-2", date: currentLocalDate(), wakeTime: 420 }),
-    ],
-  ])("does not write the old time back when %s before an untouched Save", async (_, changed) => {
+  it("does not write the old time back when another caregiver saves before an untouched Save", async () => {
     const { rerender } = renderWithAuth(<TimelinePage />);
     await userEvent.click(screen.getByRole("button", { name: "Woke 6:40a, edit" }));
-    day = changed;
+    day = aDay({ id: "day-1", date: currentLocalDate(), wakeTime: 415 });
     rerender(<TimelinePage />);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(editWakeTimeMock).not.toHaveBeenCalled();
   });
 
-  it("has no now line on a day that is over, and keeps what was logged filled", () => {
-    // Just after midnight, before the rollover: the clock says 7a but the day is an older one.
-    day = aDay({ id: "day-1", date: "2026-01-01", wakeTime: 400 });
+  it("closes the drawer when a new day opens, so a save cannot reach the old one", async () => {
+    const { rerender } = renderWithAuth(<TimelinePage />);
+    await userEvent.click(screen.getByRole("button", { name: "Woke 6:40a, edit" }));
+    day = aDay({ id: "day-2", date: currentLocalDate(), wakeTime: 420 });
+    rerender(<TimelinePage />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("has no now line on a day ahead of this phone, and keeps what was logged filled", () => {
+    // A phone in a later time zone opened tomorrow: the clock says 7a, but not of that day.
+    day = aDay({ id: "day-1", date: addDays(currentLocalDate(), 1), wakeTime: 400 });
     events = [aRecordedNap({ start: 780, lifecycle: { state: "recorded", annotatedAt: 540 } })];
     renderWithAuth(<TimelinePage />);
     expect(screen.queryByTestId("now-status")).toBeNull();
