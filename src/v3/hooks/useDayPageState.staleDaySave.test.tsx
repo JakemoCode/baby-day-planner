@@ -4,13 +4,14 @@ import type { Firestore } from "firebase/firestore";
 import { NO_OWNER, type Day, type Event } from "../schemas";
 import { aDay, aSettings } from "../__tests__/factories";
 
+const createEvent = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
 const deliver = vi.hoisted((): Record<string, (events: Event[]) => void> => ({}));
 const stored = vi.hoisted(() => ({ day: null as Day | null, settings: true }));
 const rollover = vi.hoisted(() => ({ result: {} as { done: boolean; error?: Error } }));
 
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
 vi.mock("../repositories/events", () => ({
-  createEvent: vi.fn(async () => {}),
+  createEvent,
   updateEvent: vi.fn(async () => {}),
   deleteEvent: vi.fn(async () => {}),
   watchEvents: (_db: unknown, _child: string, dayId: string, cb: (events: Event[]) => void) => {
@@ -50,6 +51,7 @@ const nap: Event = {
 describe("the next morning, before the rollover lands", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 11, 19, 23, 58), toFake: ["Date"] });
+    createEvent.mockClear();
     rollover.result = { done: false };
     stored.settings = true;
     stored.day = aDay({ id: "day-19", date: "2026-12-19", wakeTime: 420 });
@@ -92,6 +94,17 @@ describe("the next morning, before the rollover lands", () => {
     rerender();
     expect(result.current.actuals).toEqual([]);
     expect(result.current.projected.map((e) => e.dayId)).not.toContain("day-19");
+  });
+
+  it("saves a new event to the open day when that is ahead of this phone's date", async () => {
+    stored.day = aDay({ id: "day-20", date: "2026-12-20", wakeTime: 420 });
+    const { result } = renderHook(() => useDayPageState({} as Firestore, "child-1"));
+    const added = { ...nap, dayId: "day-20" };
+    act(() => result.current.openCreate(added));
+    await act(async () => {
+      await Promise.resolve(result.current.onSave(added)).catch(() => {});
+    });
+    expect(createEvent).toHaveBeenCalledWith(expect.anything(), "child-1", added);
   });
 
   it.each([false, true])("shows no timeline before the first day arrives, done: %s", (done) => {
