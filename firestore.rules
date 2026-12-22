@@ -92,9 +92,9 @@ service cloud.firestore {
     //         child and use the consumer's own user-doc write privilege
     //         to grant themselves access (audit C1/I3 in PR #193 review).
     //
-    // Read:   any allowlisted user. The token is the secret (~120 bits
-    //         of entropy from Firebase auto-id); enumeration is blocked
-    //         by the absence of a `list` rule.
+    // Get:    any signed-in user who has the token, which is the secret
+    //         (~120 bits of entropy from Firebase auto-id). Never `read`:
+    //         that also grants `list`, and listing hands out the tokens.
     //
     // Update: gated such that the only legal mutation is a single-shot
     //         consume by a non-creator under their own uid. We require:
@@ -111,7 +111,7 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.childId in
             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.childIds;
-      allow read: if isSignedIn();
+      allow get: if isSignedIn();
       allow update: if isSignedIn()
         && resource.data.get("consumedBy", null) == null
         && resource.data.expiresAt > request.time.toMillis()
