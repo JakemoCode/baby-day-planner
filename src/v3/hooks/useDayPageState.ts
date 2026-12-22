@@ -63,7 +63,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
     notOpen,
   );
   // With settings, the rollover always opens a day, so having none means it is on its way.
-  const dayLoading = activeDayLoading || (notOpen && settings !== null);
+  const dayLoading = activeDayLoading || (notOpen && (activeDay !== null || settings !== null));
   // Another phone can open today while this one waits to retry.
   const rolloverError = day ? undefined : error;
   const { events: actuals, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");

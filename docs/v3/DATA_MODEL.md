@@ -251,7 +251,7 @@ Engine returns empty events. The dashboard stays on its loading state.
 
 V3 treats bedtime/overnight as a duration event with a definite end. Rollover
 opens today at the plan's or the default wake time and ends last night at it.
-Editing the wake time on the Timeline ("Woke at") then moves both: today's
+Editing the wake time on the Timeline (the "Woke" card) then moves both: today's
 `wakeTime`, and the end of the bedtime on the day before (`editWakeTime`). The
 two are the same action, expressed from yesterday's frame of reference.
 

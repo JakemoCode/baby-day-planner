@@ -903,7 +903,7 @@
 - **Source**: rule-derived
 
 ### EC-DA6: No open day shows the loading state
-- **Given**: day.wakeTime is undefined (or no day yet)
+- **Given**: no day is open, or the open day is before today
 - **When**: dashboard mounts
 - **Then**: shows the loading state until the rollover opens today, or "Today has not started" while it keeps failing.
 - **Rule(s)**: R14.1, R14.3

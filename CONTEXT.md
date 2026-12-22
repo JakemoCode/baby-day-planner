@@ -156,7 +156,7 @@ shows a mode-specific label when a contextual action is available.
 | Otherwise | (hidden) | — |
 
 The morning wake time is not a mode here. It is edited on the Timeline's
-"Woke at" card, which also ends last night (DATA_MODEL R14.4).
+"Woke" card, which also ends last night (DATA_MODEL R14.4).
 
 **Window** is symmetric ±15min around the projected bottle's
 startTime. Outside the window, manual edit via drawer is the path.
