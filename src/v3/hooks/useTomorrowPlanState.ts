@@ -76,8 +76,9 @@ export function useTomorrowPlanState(
   const status: TomorrowPlanStatus = !plan ? "no-plan" : plan.status;
 
   const confirm = async () => {
-    // Write the full plan with status=confirmed so a pending autosave can't race and revert it.
-    // updateDoc-only confirm would be overwritten by the debounced autosave at status=draft.
+    // A write still waiting on the debounce would put status=draft over the confirmed plan.
+    cancelPendingAutosave();
+    // Write every field, since the cancelled autosave may have held the latest edit.
     const plan: TomorrowPlan = {
       childId,
       date,
