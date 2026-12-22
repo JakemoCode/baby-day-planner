@@ -46,6 +46,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F75](./fast-follow/grill/f75-bedtime-confirm-future-recorded.md)
 - [§F83](./fast-follow/grill/f83-tomorrow-autosave-on-user-edit.md)
 - [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
+- [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
 
 ## backlog/
 
