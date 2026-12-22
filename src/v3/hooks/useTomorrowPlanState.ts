@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { promoteFromPlan } from "../repositories/days";
 import { deleteTomorrowPlan, saveTomorrowPlan } from "../repositories/tomorrowPlans";
@@ -55,15 +55,10 @@ export function useTomorrowPlanState(
   const form = useTomorrowPlanForm(plan, loading, settings.defaultWakeTime);
   const { wakeTime, templateId, extras, ownerOverrides, hasEdits, hydrated } = form;
 
-  // Suppresses autosave from clear() until the delete propagates (plan goes null).
-  // Without this, the blanked form would resurrect the deleted doc as a defaults draft.
-  const [clearing, setClearing] = useState(false);
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    // Delete has propagated — re-arm autosave.
-    if (clearing && plan === null) setClearing(false);
-  }, [clearing, plan]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  // clear() blanks the form at once, so autosave must not write those blanks over the plan being
+  // deleted. Only that exact snapshot is ignored: edits made before the server acks still save.
+  const [deletedPlan, setDeletedPlan] = useState<TomorrowPlan | null>(null);
+  const clearing = plan !== null && plan === deletedPlan;
 
   // null until hydrated, while clearing, or when the form is at defaults with no existing plan.
   const autosaveInput: TomorrowPlanInput | null = useMemo(() => {
@@ -77,13 +72,16 @@ export function useTomorrowPlanState(
     };
   }, [hydrated, clearing, hasEdits, plan, wakeTime, ownerOverrides, extras, templateId]);
 
-  useAutosaveTomorrowPlan(childId, date, autosaveInput, plan);
+  const cancelPendingAutosave = useAutosaveTomorrowPlan(childId, date, autosaveInput, plan);
 
   const status: TomorrowPlanStatus = !plan ? "no-plan" : plan.status;
 
   const confirm = async () => {
-    // Write the full plan with status=confirmed so a pending autosave can't race and revert it.
-    // updateDoc-only confirm would be overwritten by the debounced autosave at status=draft.
+    // A write still waiting on the debounce would put status=draft over the confirmed plan.
+    cancelPendingAutosave();
+    // A clear() that fails later must not put its old values over the plan confirmed here.
+    form.touch();
+    // Write every field, since the cancelled autosave may have held the latest edit.
     const plan: TomorrowPlan = {
       childId,
       date,
@@ -98,18 +96,17 @@ export function useTomorrowPlanState(
   };
 
   const clear = async () => {
-    // Suppress autosave until the delete propagates (see clearing flag above).
-    setClearing(true);
+    cancelPendingAutosave();
+    setDeletedPlan(plan);
+    const undoReset = form.reset();
     try {
       await deleteTomorrowPlan(db, childId, date);
     } catch (err) {
-      // Delete failed: plan never goes null so the effect won't clear the flag.
-      // Restore autosave and re-throw; form.reset() only runs on a real delete.
-      setClearing(false);
+      // The plan still exists, so put its values back unless the user has started a new one.
+      setDeletedPlan(null);
+      undoReset();
       throw err;
     }
-    // Blank form; reset() stays hydrated so a late snapshot can't re-hydrate deleted values.
-    form.reset();
   };
 
   const promoteNow = async () => {

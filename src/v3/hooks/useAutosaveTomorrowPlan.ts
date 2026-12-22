@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { db } from "@/lib/firebase/client";
 import { saveTomorrowPlan } from "../repositories/tomorrowPlans";
 import type { Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
@@ -23,6 +23,7 @@ export type UseAutosaveTomorrowPlanOptions = {
  * Skips the write when `persistedPlan` already matches input (prevents
  * a pending autosave from overwriting a confirm() or noisy hydration no-ops).
  * Pass `null` for input to suppress autosave entirely.
+ * Returns a function that drops a write still waiting on the debounce.
  */
 export function useAutosaveTomorrowPlan(
   childId: string,
@@ -30,8 +31,9 @@ export function useAutosaveTomorrowPlan(
   input: TomorrowPlanInput | null,
   persistedPlan: TomorrowPlan | null,
   options: UseAutosaveTomorrowPlanOptions = {},
-): void {
+): () => void {
   const { debounceMs = 250 } = options;
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     if (!input) return;
@@ -48,45 +50,33 @@ export function useAutosaveTomorrowPlan(
       };
       void saveTomorrowPlan(db, childId, plan);
     }, debounceMs);
+    pending.current = handle;
     return () => clearTimeout(handle);
   }, [childId, date, input, persistedPlan, debounceMs]);
+
+  return useCallback(() => clearTimeout(pending.current), []);
 }
 
-/** Content equality between input and persisted plan, ignoring `status`/`confirmedAt`. */
+/**
+ * Content equality between input and persisted plan, ignoring `status`/`confirmedAt`.
+ * By content because Firestore builds new objects for every snapshot.
+ */
 function inputMatchesPlan(input: TomorrowPlanInput, plan: TomorrowPlan): boolean {
-  if (plan.wakeTime !== input.wakeTime) return false;
-  if (plan.startTemplateId !== input.startTemplateId) return false;
-  if (!shallowEqualOwnerMap(plan.ownerOverrides, input.ownerOverrides)) return false;
-  if (!shallowEqualExtras(plan.extras, input.extras)) return false;
-  return true;
+  return (
+    plan.wakeTime === input.wakeTime &&
+    plan.startTemplateId === input.startTemplateId &&
+    sameContent(plan.ownerOverrides, input.ownerOverrides) &&
+    sameContent(plan.extras, input.extras)
+  );
 }
 
-function shallowEqualOwnerMap(
-  a: Record<string, OwnerRef | null>,
-  b: Record<string, OwnerRef | null>,
-): boolean {
-  const aKeys = Object.keys(a);
-  const bKeys = Object.keys(b);
-  if (aKeys.length !== bKeys.length) return false;
-  for (const k of aKeys) {
-    const av = a[k];
-    const bv = b[k];
-    if (av === null || bv === null) {
-      if (av !== bv) return false;
-      continue;
-    }
-    if (av === undefined || bv === undefined) return false;
-    if (av.slot !== bv.slot) return false;
-    if (av.slot === "other" && bv.slot === "other" && av.otherId !== bv.otherId) return false;
-  }
-  return true;
-}
-
-function shallowEqualExtras(a: Event[], b: Event[]): boolean {
-  if (a.length !== b.length) return false;
-  // Reference equality is sufficient; false-negative (extra write) is harmless.
-  for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
+/** Deep equality for plain Firestore data. A key set to undefined equals an absent one. */
+function sameContent(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  return [...keys].every((key) => sameContent(left[key], right[key]));
 }
