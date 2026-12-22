@@ -66,6 +66,17 @@ describe("loadHistory", () => {
     ]);
   });
 
+  it("rereads yesterday, whose bedtime can still move until the morning wake", async () => {
+    getFirstArchivedDate.mockResolvedValue("2026-06-01");
+    listArchivedDaysInRange.mockResolvedValue([archived("2026-12-19")]);
+    listEvents.mockResolvedValueOnce([]).mockResolvedValueOnce([aRecordedBottle({ amountOz: 5 })]);
+
+    await loadHistory(db, "c1", "7", TODAY);
+    const after = await loadHistory(db, "c1", "7", TODAY);
+
+    expect(after?.summaries[0]?.bottleOz).toBe(5);
+  });
+
   it("reads each day's events once across overlapping ranges", async () => {
     getFirstArchivedDate.mockResolvedValue("2026-06-01");
     listArchivedDaysInRange

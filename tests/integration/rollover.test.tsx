@@ -15,6 +15,7 @@ import { projectDay } from "../../src/v3/engine/projectDay";
 import {
   createDay,
   deterministicDayId,
+  editWakeTime,
   getDay,
   listArchivedDaysInRange,
   promoteFromPlan,
@@ -166,25 +167,34 @@ describe("one path from yesterday to today (emulator-backed)", () => {
     expect(events.map((e) => e.label)).toEqual(["Pediatrician"]);
   });
 
-  it("files a bedtime logged after midnight under last night, so today still has a forecast", async () => {
+  /** `[start, end, state]` of every event on a day. */
+  const spans = async (dayId: string) =>
+    (await listEvents(testDb, CHILD, dayId)).map((e) => [
+      e.startTime,
+      e.endTime,
+      e.lifecycle.state,
+    ]);
+
+  it("treats a second put-down after midnight as part of last night's bedtime", async () => {
     await createDay(testDb, aDay());
-    await createEvent(
-      testDb,
-      CHILD,
-      anOpenBedtime({ dayId: YESTERDAY_ID, startTime: 20 * 60, endTime: 7 * 60 + 1440 }),
-    );
+    await createEvent(testDb, CHILD, anOpenBedtime({ dayId: YESTERDAY_ID, startTime: 20 * 60 }));
     await rollover();
     await createEvent(testDb, CHILD, anOpenBedtime());
 
     await rollover({ confirmedWakeTime: 6 * 60 + 30 });
 
-    const lastNight = await listEvents(testDb, CHILD, YESTERDAY_ID);
-    expect(lastNight.map((e) => [e.startTime, e.endTime, e.lifecycle.state])).toEqual(
-      expect.arrayContaining([
-        [20 * 60, 7 * 60 + 1440, "completed"],
-        [30 + 1440, 6 * 60 + 30 + 1440, "completed"],
-      ]),
-    );
+    expect(await spans(YESTERDAY_ID)).toEqual([[20 * 60, 6 * 60 + 30 + 1440, "completed"]]);
+    expect(await spans(TODAY_ID)).toEqual([]);
+  });
+
+  it("moves an after-midnight bedtime to last night, so today still has a forecast", async () => {
+    await createDay(testDb, aDay());
+    await rollover();
+    await createEvent(testDb, CHILD, anOpenBedtime());
+
+    await rollover({ confirmedWakeTime: 6 * 60 + 30 });
+
+    expect(await spans(YESTERDAY_ID)).toEqual([[30 + 1440, 6 * 60 + 30 + 1440, "completed"]]);
     const forecast = projectDay({
       day: (await getDay(testDb, CHILD, TODAY_ID))!,
       settings: aSettings({ childId: CHILD }),
@@ -193,6 +203,31 @@ describe("one path from yesterday to today (emulator-backed)", () => {
     });
     expect(forecast.filter((e) => e.type === "nap").length).toBeGreaterThan(0);
     expect(forecast.filter((e) => e.type === "bottle").length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["has no doc", undefined],
+    ["is only a planned stub", aDay({ status: "planned" })],
+  ])("puts last night in history when yesterday %s", async (_name, yesterday) => {
+    if (yesterday) await createDay(testDb, yesterday);
+    await rollover();
+    await createEvent(testDb, CHILD, anOpenBedtime());
+
+    await rollover({ confirmedWakeTime: 6 * 60 + 30 });
+
+    const history = await listArchivedDaysInRange(testDb, CHILD, {});
+    expect(history.map((d) => d.date)).toEqual([YESTERDAY]);
+    expect(await spans(history[0]!.id)).toEqual([[30 + 1440, 6 * 60 + 30 + 1440, "completed"]]);
+  });
+
+  it("leaves tonight's bedtime on today when the wake time is edited to after it", async () => {
+    await createDay(testDb, aDay({ id: TODAY_ID, date: TODAY }));
+    await createEvent(testDb, CHILD, anOpenBedtime({ startTime: 19 * 60 }));
+
+    await editWakeTime(testDb, CHILD, TODAY_ID, 20 * 60);
+
+    expect(await spans(TODAY_ID)).toHaveLength(1);
+    expect(await getDay(testDb, CHILD, YESTERDAY_ID)).toBeNull();
   });
 
   it("promotes the plan when the wake confirm is itself the rollover", async () => {
