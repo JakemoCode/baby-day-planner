@@ -227,7 +227,7 @@ describe("TimelineV3", () => {
         wake={{ time: 400, onEdit }}
       />,
     );
-    const button = screen.getByRole("button", { name: "Woke at 6:40 AM" });
+    const button = screen.getByRole("button", { name: "Woke 6:40a, edit" });
     expect(button).toBeVisible();
     // The marker sits in the space above the first event, not on top of it.
     expect(parseFloat(button.style.top)).toBeGreaterThanOrEqual(0);
@@ -427,5 +427,21 @@ describe("TimelineV3", () => {
     expect(onEventTap).toHaveBeenLastCalledWith(nap);
     await userEvent.click(screen.getByTestId("instant-chip"));
     expect(onEventTap).toHaveBeenLastCalledWith(bottle);
+  });
+
+  it("draws an event scheduled for later as planned, though it is stored as recorded", () => {
+    const later = { lifecycle: { state: "recorded", annotatedAt: 540 }, startTime: 900 } as const;
+    render(
+      <TimelineV3
+        events={[
+          ev({ id: "nap2", ...later, endTime: 960 }),
+          ev({ id: "b2", type: "bottle", kind: "instant", label: "Bottle 2", ...later }),
+        ]}
+        owners={owners}
+        nowMinutes={540}
+      />,
+    );
+    expect(screen.getByTestId("timeline-block")).toHaveAttribute("data-planned", "true");
+    expect(screen.getByTestId("instant-row")).toHaveAttribute("data-planned", "true");
   });
 });

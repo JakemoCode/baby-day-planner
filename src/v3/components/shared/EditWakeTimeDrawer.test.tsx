@@ -57,4 +57,10 @@ describe("EditWakeTimeDrawer", () => {
     finish();
     expect(await screen.findByRole("button", { name: "Save" })).toBeEnabled();
   });
+
+  it("saves on Enter", async () => {
+    const { onSave } = renderDrawer();
+    await userEvent.type(input(), "{Enter}");
+    expect(onSave).toHaveBeenCalledWith(6 * 60 + 40);
+  });
 });

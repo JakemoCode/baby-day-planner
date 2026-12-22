@@ -158,4 +158,38 @@ describe("layoutLane", () => {
     const layout = layoutLane([wake(400, 580), quick], yOf, undefined);
     expect(offset(layout, "ww-400")).toBeGreaterThanOrEqual(24);
   });
+
+  it("moves a putdown out from under a pump, and keeps it before the sleep", () => {
+    const nap = ev({ id: "nap", startTime: 620, endTime: 700 });
+    const layout = layoutLane([wake(400, 620), putdown(605, 620), pump(600), nap], yOf, undefined);
+    const top = yOf(605) + offset(layout, "putdown");
+    expect(top + 18 <= yOf(600) || top >= yOf(625)).toBe(true);
+    expect(top + 18).toBeLessThanOrEqual(yOf(620));
+  });
+
+  it("never draws the status across the edge of a sleep", () => {
+    const nap = ev({ id: "nap", startTime: 600, endTime: 645 });
+    for (let now = 560; now < 645; now++) {
+      const { statusTop } = layoutLane([wake(400, 600), nap], yOf, now);
+      for (const edge of [yOf(600), yOf(645)]) {
+        const crosses = statusTop! < edge && edge < statusTop! + 18;
+        expect(crosses, `minute ${now}`).toBe(false);
+      }
+    }
+  });
+
+  it("hides an awake label that a nap would cut through", () => {
+    const short = layoutLane(
+      [wake(400, 408), ev({ startTime: 408, endTime: 480 })],
+      yOf,
+      undefined,
+    );
+    expect(short.labels.get("ww-400")!.rows).toBe(0);
+    const overrun = layoutLane(
+      [ev({ startTime: 400, endTime: 440 }), wake(420, 600)],
+      yOf,
+      undefined,
+    );
+    expect(yOf(420) + offset(overrun, "ww-420")).toBeGreaterThanOrEqual(yOf(440));
+  });
 });
