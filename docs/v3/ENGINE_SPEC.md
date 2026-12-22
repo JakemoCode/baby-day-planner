@@ -743,7 +743,8 @@ An entry a logged pump fills is not forecast. Which entry that is:
 
 Separately, a forecast whose block overlaps a logged pump's block is not
 drawn, whichever entry that pump fills, because a forecast cannot be
-deleted. Blocks that only touch do not overlap.
+deleted. Blocks that only touch do not overlap. A logged pump with no end
+time is taken to last the default pump length.
 
 Entries at the same time count as one. `pumpEntry` is a position, so
 adding, removing or reordering pump times mid-day can make a tapped pump

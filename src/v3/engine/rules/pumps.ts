@@ -1,5 +1,6 @@
 /**
- * R9.1 — Project a pump block for each settings.pumpTimes entry no logged pump fills (R9.4).
+ * R9.1 — Project a pump block for each settings.pumpTimes entry no logged pump fills or
+ * overlaps (R9.4).
  * First entry anchors to day.wakeTime (R9.3). Eventkey = pump_HH:MM (R9.2).
  */
 
@@ -25,14 +26,16 @@ const RuleProjectPumps: Rule = {
   },
 };
 
-type PumpEntry = PumpSession & { index: number };
+type PumpEntry = Required<PumpSession> & { index: number };
 
 /** The day's schedule: the first entry moved to wake (R9.3), entries at one time as one. */
 function pumpEntries(ctx: Context): PumpEntry[] {
   const { wakeTime } = ctx.day;
-  const entries = ctx.settings.pumpTimes.map((s, index) =>
-    index === 0 && wakeTime !== undefined ? { ...s, index, time: wakeTime } : { ...s, index },
-  );
+  const entries = ctx.settings.pumpTimes.map((s, index) => ({
+    index,
+    time: index === 0 && wakeTime !== undefined ? wakeTime : s.time,
+    durationMinutes: s.durationMinutes ?? ctx.settings.defaultPumpDurationMinutes,
+  }));
   return entries.filter((e, i) => entries.findIndex((o) => o.time === e.time) === i);
 }
 
@@ -59,22 +62,23 @@ function missingPumps(events: readonly Event[], ctx: Context): PumpEntry[] {
     .filter((e) => !filled.has(e.index))
     .map((e) => ({ ...e, eventKey: pumpEventKey(e.time) }));
   const committed = pumps.filter((p) => isRecorded(p.lifecycle));
-  const fallbackDuration = ctx.settings.defaultPumpDurationMinutes;
+  const { defaultPumpDurationMinutes } = ctx.settings;
   // The key becomes the doc id on save, so one already stored must not be offered again.
   return missingScheduledEvents(open, pumps).filter(
-    (e) => !overlapsCommittedPump(e, fallbackDuration, committed),
+    (e) => !overlapsCommittedPump(e, committed, defaultPumpDurationMinutes),
   );
 }
 
 /** R9.4 guard: would this forecast be drawn over a pump that happened? It has no delete button. */
 function overlapsCommittedPump(
   entry: PumpEntry,
-  fallbackDuration: number,
   committed: readonly Event[],
+  defaultDuration: number,
 ): boolean {
-  const start = entry.time;
-  const end = start + (entry.durationMinutes ?? fallbackDuration);
-  return committed.some((p) => p.endTime !== undefined && start < p.endTime && p.startTime < end);
+  const end = entry.time + entry.durationMinutes;
+  return committed.some(
+    (p) => entry.time < (p.endTime ?? p.startTime + defaultDuration) && p.startTime < end,
+  );
 }
 
 /** Format a TimeMin as `pump_HH:MM` (zero-padded, 24-hour, cross-day safe). */
@@ -90,7 +94,6 @@ function pad2(n: number): string {
 
 function buildProjectedPump(ctx: Context, entry: PumpEntry): Event {
   const eventKey = pumpEventKey(entry.time);
-  const duration = entry.durationMinutes ?? ctx.settings.defaultPumpDurationMinutes;
   const event = projectedEvent({
     ctx,
     id: `proj_${eventKey}`,
@@ -98,7 +101,7 @@ function buildProjectedPump(ctx: Context, entry: PumpEntry): Event {
     type: "pump",
     kind: "block",
     startTime: entry.time,
-    endTime: entry.time + duration,
+    endTime: entry.time + entry.durationMinutes,
     label: "Pump",
     owner: { slot: ctx.settings.pumpOwnerSlot },
   });
