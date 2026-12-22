@@ -103,5 +103,5 @@ it("keeps yesterday's day and bedtime when the wake confirm starts on a cache wi
 
   const yesterday = await getDay(db, CHILD, YESTERDAY_ID);
   expect([yesterday?.wakeTime, yesterday?.templateId]).toEqual([400, "tpl"]);
-  expect((await spans(YESTERDAY_ID)).map(([start]) => start)).toEqual([20 * 60, 30 + 1440]);
+  expect((await spans(YESTERDAY_ID)).map(([start]) => start)).toEqual([20 * 60]);
 });

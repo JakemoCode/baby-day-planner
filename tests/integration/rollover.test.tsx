@@ -217,11 +217,18 @@ describe("one path from yesterday to today (emulator-backed)", () => {
 
     await rollover({ confirmedWakeTime: 6 * 60 + 30 });
 
-    expect(await spans(lived)).toEqual([
-      [20 * 60, 6 * 60 + 30 + 1440, "completed"],
-      [30 + 1440, 6 * 60 + 30 + 1440, "completed"],
-    ]);
+    expect(await spans(lived)).toEqual([[20 * 60, 6 * 60 + 30 + 1440, "completed"]]);
     expect(await getDay(testDb, CHILD, YESTERDAY_ID)).toBeNull();
+  });
+
+  it("leaves a bedtime open when the baby went back down after the confirmed wake", async () => {
+    await createDay(testDb, aDay());
+    await rollover();
+    await createEvent(testDb, CHILD, anOpenBedtime({ startTime: 5 * 60 + 20 }));
+
+    await rollover({ confirmedWakeTime: 5 * 60 });
+
+    expect(await spans(TODAY_ID)).toEqual([[5 * 60 + 20, 7 * 60 + 1440, "recorded"]]);
   });
 
   it.each([
