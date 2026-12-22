@@ -6,7 +6,7 @@ import { aDay, aSettings } from "../__tests__/factories";
 
 const createEvent = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
 const deliver = vi.hoisted((): Record<string, (events: Event[]) => void> => ({}));
-const stored = vi.hoisted(() => ({ day: null as Day | null }));
+const stored = vi.hoisted(() => ({ day: null as Day | null, settings: true }));
 const rollover = vi.hoisted(() => ({ result: {} as { done: boolean; error?: Error } }));
 
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
@@ -25,7 +25,7 @@ vi.mock("./useV3Settings", () => {
     pumpTimes: [{ time: 360, durationMinutes: 30 }],
     pumpOwnerSlot: "parent2",
   });
-  return { useV3Settings: () => ({ settings, loading: false }) };
+  return { useV3Settings: () => ({ settings: stored.settings ? settings : null, loading: false }) };
 });
 vi.mock("./useV3Templates", () => ({ useV3Templates: () => ({ templates: [] }) }));
 vi.mock("./useReconcileActiveDay", () => ({ useReconcileActiveDay: () => rollover.result }));
@@ -53,6 +53,7 @@ describe("the next morning, before the rollover lands", () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 19, 23, 58), toFake: ["Date"] });
     createEvent.mockClear();
     rollover.result = { done: false };
+    stored.settings = true;
     stored.day = aDay({ id: "day-19", date: "2026-12-19", wakeTime: 420 });
   });
   afterEach(() => vi.useRealTimers());
@@ -109,6 +110,13 @@ describe("the next morning, before the rollover lands", () => {
   it.each([false, true])("shows no timeline before the first day arrives, done: %s", (done) => {
     rollover.result = { done };
     stored.day = null;
+    renderWithAuth(<TimelinePage />);
+    expect(screen.getByRole("status")).toHaveTextContent(/loading timeline/i);
+  });
+
+  it("keeps loading, rather than offering a button that does not exist, without settings", () => {
+    morning();
+    stored.settings = false;
     renderWithAuth(<TimelinePage />);
     expect(screen.getByRole("status")).toHaveTextContent(/loading timeline/i);
   });

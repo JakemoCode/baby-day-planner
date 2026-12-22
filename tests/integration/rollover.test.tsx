@@ -26,6 +26,7 @@ import {
   startNewDay,
   updateDay,
 } from "../../src/v3/repositories/days";
+import { createEventOnCalendarDay } from "../../src/v3/repositories/eventRouting";
 import { createEvent, listEvents } from "../../src/v3/repositories/events";
 import { saveSettings } from "../../src/v3/repositories/settings";
 import { saveTomorrowPlan } from "../../src/v3/repositories/tomorrowPlans";
@@ -529,6 +530,14 @@ it("does not close a today that opened since this phone last looked", async () =
   await getOrCreatePlannedDay(testDb, CHILD, TODAY, 7 * 60);
 
   expect(await getDay(testDb, CHILD, TODAY_ID)).toMatchObject({ status: "active", wakeTime: 360 });
+});
+
+it("keeps an event saved just after midnight when today cannot be created yet", async () => {
+  getIdToken.mockRejectedValueOnce(new Error("auth/network-request-failed"));
+
+  await createEventOnCalendarDay(testDb, CHILD, aNap({}), TODAY, 7 * 60).catch(() => {});
+
+  expect((await listEvents(testDb, CHILD, TODAY_ID)).map((e) => e.label)).toEqual(["Nap 1"]);
 });
 
 it("saves a new event to today when a phone with a fast clock opens a later day", async () => {
