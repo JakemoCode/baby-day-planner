@@ -3,6 +3,7 @@
 import type { Day, Event, TimeMin } from "../../schemas";
 import { isRecorded } from "../../schemas";
 import { dedupBySlotKey } from "../dedupBySlotKey";
+import { pumpedOz, roundOz } from "../ounces";
 
 export type DaySummary = {
   dayId: string;
@@ -18,14 +19,10 @@ export type DaySummary = {
   /** Start of the recorded bedtime block, in the day's frame (may exceed 1440). */
   bedtime: TimeMin | null;
   nightSleepMinutes: number | null;
-  /** Pump sessions that carry a recorded volume. */
+  /** Pump sessions with ounces recorded. */
   pumpCount: number;
   pumpOz: number;
 };
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
 
 export function summarizeDay(day: Day, events: Event[]): DaySummary {
   let bottleCount = 0;
@@ -55,9 +52,9 @@ export function summarizeDay(day: Day, events: Event[]): DaySummary {
       bedtime = e.startTime;
       nightSleepMinutes =
         e.endTime !== undefined && e.endTime > e.startTime ? e.endTime - e.startTime : null;
-    } else if (e.type === "pump" && e.pumpVolumeOz !== undefined) {
+    } else if (pumpedOz(e) > 0) {
       pumpCount += 1;
-      pumpOz += e.pumpVolumeOz.left + e.pumpVolumeOz.right;
+      pumpOz += pumpedOz(e);
     }
   }
 
@@ -66,13 +63,13 @@ export function summarizeDay(day: Day, events: Event[]): DaySummary {
     date: day.date,
     wakeTime: day.wakeTime ?? null,
     bottleCount,
-    bottleOz: round2(bottleOz),
+    bottleOz: roundOz(bottleOz),
     napCount,
     napMinutes,
     naps: naps.sort((a, b) => a.start - b.start),
     bedtime,
     nightSleepMinutes,
     pumpCount,
-    pumpOz: round2(pumpOz),
+    pumpOz: roundOz(pumpOz),
   };
 }

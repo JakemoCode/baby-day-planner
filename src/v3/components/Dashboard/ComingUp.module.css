@@ -1,0 +1,65 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-border);
+}
+
+.time {
+  flex: none;
+  width: 9ch; /* fits "12:30 PM" so the dots line up down the list */
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-honey);
+}
+
+.dot[data-type="bottle"] {
+  background: var(--color-rust);
+}
+
+.dot[data-type="pump"] {
+  background: var(--color-pump);
+}
+
+.dot[data-type="nap"],
+.dot[data-type="bedtime"] {
+  background: var(--color-success);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.putdown {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.delta {
+  flex: none;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}

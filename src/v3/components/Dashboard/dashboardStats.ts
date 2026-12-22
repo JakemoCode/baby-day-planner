@@ -3,21 +3,21 @@
 import type { Event, TimeMin } from "@/v3/schemas";
 import { isRecorded } from "@/v3/schemas";
 import { isRenderSynthetic } from "@/v3/lib/syntheticEvents";
+import { pumpedOz, roundOz } from "@/v3/lib/ounces";
 
-const DASHBOARD_NEXT_TYPES = new Set<Event["type"]>(["bottle", "nap", "bedtime"]);
+const DASHBOARD_NEXT_TYPES = new Set<Event["type"]>(["bottle", "nap", "bedtime", "pump"]);
 
-/**
- * Sum of (left + right) over the day's pumps with a recorded `pumpVolumeOz`.
- * CONTEXT.md "pump volume" — projected pumps have no volume, so the total reads
- * as "thus far today" without a Now filter.
- */
-export function pumpTotalOz(events: Event[]): number {
+/** Pumps the clock has reached that have ounces recorded, and the sum of their left + right. */
+export function pumpTotals(events: Event[], now: TimeMin): { count: number; oz: number } {
+  let count = 0;
   let oz = 0;
   for (const e of events) {
-    if (e.type !== "pump" || e.pumpVolumeOz === undefined) continue;
-    oz += e.pumpVolumeOz.left + e.pumpVolumeOz.right;
+    const total = pumpedOz(e);
+    if (total <= 0 || e.startTime > now) continue;
+    count += 1;
+    oz += total;
   }
-  return Math.round(oz * 100) / 100;
+  return { count, oz: roundOz(oz) };
 }
 
 // Filter out recorded events back-edited to a future time (prevents "0 min ago" on future times).
@@ -31,14 +31,15 @@ export function bottleTotals(events: Event[], now: TimeMin): { count: number; oz
     count += 1;
     oz += e.amountOz ?? 0;
   }
-  return { count, oz };
+  return { count, oz: roundOz(oz) };
 }
 
 export function napTotals(events: Event[], now: TimeMin): { count: number; totalMinutes: number } {
   let count = 0;
   let totalMinutes = 0;
   for (const e of events) {
-    if (e.type !== "nap") continue;
+    // A putdown block carries its nap's type and lifecycle.
+    if (e.type !== "nap" || isRenderSynthetic(e)) continue;
     if (!isRecorded(e.lifecycle)) continue;
     if (e.endTime === undefined) continue;
     // Skip back-edited future naps.
@@ -75,21 +76,23 @@ export function lastCompletedNap(events: Event[], now: TimeMin): Event | undefin
   return best;
 }
 
-/** Next bottle/nap/bedtime at or after now; skips synthetics and in-progress sleep already shown by NowBanner. */
+/** When the baby last woke: the end of the last finished nap, else the day's wake time. */
+export function awakeSince(events: Event[], wakeTime: TimeMin, now: TimeMin): TimeMin | undefined {
+  if (now < wakeTime) return undefined;
+  return Math.max(wakeTime, lastCompletedNap(events, now)?.endTime ?? wakeTime);
+}
+
+/**
+ * Every real event still ahead, earliest first. One starting this minute is not ahead: the
+ * projection has already promoted it to recorded (ADR-0006).
+ */
+export function comingUp(events: Event[], now: TimeMin): Event[] {
+  return events
+    .filter((e) => !isRenderSynthetic(e) && e.type !== "wake_window" && e.startTime > now)
+    .sort((a, b) => a.startTime - b.startTime);
+}
+
+/** The next bottle, nap, bedtime or pump: the event the dashboard leads with. */
 export function nextDashboardEvent(events: Event[], now: TimeMin): Event | undefined {
-  const sorted = [...events].sort((a, b) => a.startTime - b.startTime);
-  for (const e of sorted) {
-    if (isRenderSynthetic(e)) continue;
-    if (!DASHBOARD_NEXT_TYPES.has(e.type)) continue;
-    if (
-      (e.type === "nap" || e.type === "bedtime") &&
-      e.startTime <= now &&
-      e.endTime !== undefined &&
-      now < e.endTime
-    ) {
-      continue;
-    }
-    if (e.startTime >= now) return e;
-  }
-  return undefined;
+  return comingUp(events, now).find((e) => DASHBOARD_NEXT_TYPES.has(e.type));
 }

@@ -33,6 +33,7 @@ describe("NextEventCard a11y", () => {
         nowMinutes={(9 * 60 + 18) as TimeMin}
         owners={owners}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
     expect(await axe(container)).toHaveNoViolations();

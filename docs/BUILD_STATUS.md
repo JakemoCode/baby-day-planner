@@ -54,6 +54,14 @@ bottle/nap/bedtime and renders a putdown sub-line on sleep events;
 wake gate is a slim `Wake up` CTA; `StartDayButton` is dev-only.
 Spec/plan at `docs/_archive/superpowers/{specs,plans}/2026-05-17-f32-retire-eod*.md`.
 
+**Scoreboard dashboard landed (2026-12-22)**: the "one thing at a time"
+layout from the Oat looks. `Scoreboard` pins ounces fed and pumped under
+the header, `StateLine` replaces `NowBanner` and the End nap button,
+`NextEventCard` is the large next event with a Record button, and
+`ComingUp` lists the rest of the day. `NextBottlePanel`,
+`NextSleepPanel` and `PumpVolumeCard` are gone. Mock-ups at
+`docs/design/dashboard-volumes/index.html`.
+
 Wave 9 (PWA manifest + service worker + E2E + design audit) is the
 last build wave on the original Plan C roadmap. Not yet started.
 
@@ -129,8 +137,8 @@ Test count post-merge: ~650 unit + 37 integration.
   rules check `isNoOwner(owner)`. `OwnerSlot` (parent1/parent2)
   is unchanged — `defaultOwnerSlot` / `pumpOwnerSlot` in Settings
   still can't be "none".
-- `nextDashboardEvent` filters vocab to {bottle, nap, bedtime} and
-  skips in-progress sleep + synthetic putdown render-blocks.
+- `nextDashboardEvent` filters vocab to {bottle, nap, bedtime, pump} and
+  skips synthetic putdown render-blocks and anything already started.
 - `StartDayButton` is gated on `process.env.NODE_ENV === "development"`.
 - `body { overflow-x: hidden; max-width: 100vw }` is a §F2b backstop;
   any new fixed/sticky elements should be verified against it.

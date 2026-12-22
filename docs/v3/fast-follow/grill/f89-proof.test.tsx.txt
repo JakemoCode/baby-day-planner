@@ -1,0 +1,60 @@
+// "Record bottle" then Save must record a bottle that was given, not leave the screen unchanged.
+import { describe, expect, it, vi } from "vitest";
+import { renderWithAuth, screen, userEvent } from "@/test-utils";
+import type { Day, Event } from "@/v3/schemas";
+import { aSettings } from "@/v3/__tests__/factories";
+import { currentLocalDate } from "@/v3/ui/time";
+import DashboardPage from "./page";
+
+let stored: Event[] = [];
+const saveEvent = vi.fn(async (e: Event) => {
+  stored = [...stored.filter((s) => s.id !== e.id), e];
+});
+const useV3DayMock = vi.fn();
+const useV3SettingsMock = vi.fn();
+const useNowMinutesMock = vi.fn();
+
+vi.mock("@/v3/hooks/useV3Day", () => ({ useV3Day: () => useV3DayMock() }));
+vi.mock("@/v3/hooks/useV3Settings", () => ({ useV3Settings: () => useV3SettingsMock() }));
+vi.mock("@/v3/hooks/useV3Events", () => ({
+  useV3Events: () => ({ events: stored, loading: false, saveEvent, deleteOptimistic: vi.fn() }),
+}));
+vi.mock("@/v3/hooks/useV3Templates", () => ({ useV3Templates: () => ({ templates: [] }) }));
+vi.mock("@/hooks/useNowMinutes", () => ({ useNowMinutes: () => useNowMinutesMock() }));
+vi.mock("@/v3/repositories/days", () => ({ startNewDay: vi.fn(), promoteFromPlan: vi.fn() }));
+vi.mock("@/v3/hooks/useReconcileActiveDay", () => ({ useReconcileActiveDay: () => ({}) }));
+vi.mock("@/v3/hooks/useV3TomorrowPlan", () => ({ useV3TomorrowPlan: () => ({ plan: null }) }));
+vi.mock("@/v3/repositories/events", () => ({
+  reconcileDuplicateEventDocs: vi.fn().mockResolvedValue({ deleted: [] }),
+}));
+vi.mock("@/lib/firebase/client", () => ({ db: {} }));
+
+const day: Day = {
+  id: "day-1",
+  childId: "test-child-id",
+  date: currentLocalDate(),
+  status: "active",
+  wakeTime: 7 * 60,
+  suppressedRecurringIds: [],
+  suppressedDaycareDay: false,
+  suppressedNapKeys: [],
+};
+const settings = aSettings({ childId: "test-child-id", wakeWindowsMinutes: [], pumpTimes: [] });
+
+describe("DashboardPage Record bottle ahead of time", () => {
+  it("counts the bottle once the parent records and saves it", async () => {
+    useV3DayMock.mockReturnValue({ day, loading: false });
+    useV3SettingsMock.mockReturnValue({ settings, loading: false });
+    useNowMinutesMock.mockReturnValue(8 * 60);
+
+    const first = renderWithAuth(<DashboardPage />);
+    expect(screen.getByText("Fed today").parentElement).toHaveTextContent("1 bottle");
+    await userEvent.click(screen.getByRole("button", { name: "Record bottle" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saveEvent).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    renderWithAuth(<DashboardPage />);
+    expect(screen.getByText("Fed today").parentElement).toHaveTextContent("2 bottles");
+  });
+});

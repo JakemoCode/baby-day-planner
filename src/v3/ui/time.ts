@@ -94,15 +94,9 @@ export function formatHoursMinutes(min: number): string {
   return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
-/**
- * Format a countdown to an upcoming event: "now" once the delta hits
- * zero, otherwise "in 1h 20m". `isNow` lets callers style the
- * at-or-past-now state distinctly. Shared by the dashboard's Next-*
- * panels.
- */
-export function formatStartDelta(deltaMinutes: number): { text: string; isNow: boolean } {
-  if (deltaMinutes <= 0) return { text: "now", isNow: true };
-  return { text: `in ${formatHoursMinutes(deltaMinutes)}`, isNow: false };
+/** A countdown to an upcoming event: "in 1h 20m", or "now" once the delta hits zero. */
+export function formatStartDelta(deltaMinutes: number): string {
+  return deltaMinutes <= 0 ? "now" : `in ${formatHoursMinutes(deltaMinutes)}`;
 }
 
 /** Current local time as TimeMin (minutes since local midnight). Used by action buttons that log "now" events. */

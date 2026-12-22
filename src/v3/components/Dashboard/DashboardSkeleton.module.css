@@ -1,7 +1,7 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding: var(--space-4);
 }
 
@@ -21,27 +21,29 @@
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
-.banner {
-  height: 64px;
+.strip {
+  height: var(--space-10);
+  border-radius: 0;
+}
+
+.state {
+  height: var(--space-5);
+  width: 40%;
 }
 
 .next {
-  height: 96px;
+  height: var(--space-10);
+  width: 70%;
 }
 
-.panel {
-  height: 112px;
+.button {
+  height: var(--space-8);
+  border-radius: var(--radius-lg);
 }
 
-.actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
-.actionButton {
-  height: 48px;
+.list {
+  height: calc(var(--space-8) * 3);
+  border-radius: var(--radius-lg);
 }
 
 @keyframes shimmer {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { renderWithAuth, screen, within } from "@/test-utils";
+import { renderWithAuth, screen, userEvent, within } from "@/test-utils";
 import type { Day, Event, OwnersConfig, Settings } from "@/v3/schemas";
 import { NO_OWNER } from "@/v3/schemas";
 import { aSettings } from "@/v3/__tests__/factories";
@@ -172,7 +172,7 @@ describe("DashboardPage (V3)", () => {
     reconcileMock.mockReturnValue({ done: false });
     setupHooks({ day: makeDay({ date: "2026-05-10" }) });
     renderWithAuth(<DashboardPage />);
-    expect(screen.queryByText(/next bottle/i)).toBeNull();
+    expect(screen.queryByText("Fed today")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe("DashboardPage (V3)", () => {
     renderWithAuth(<DashboardPage />);
     // wakeTime=0 is a valid wake; dashboard should render normally.
     expect(screen.queryByRole("button", { name: /Start first day/i })).toBeNull();
-    expect(screen.getByRole("region", { name: /bottle stats/i })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Today's totals" })).toBeVisible();
   });
 
   it("renders dashboard normally past bedtimeThreshold with no upcoming event (F32: no EOD card)", () => {
@@ -214,7 +214,7 @@ describe("DashboardPage (V3)", () => {
     });
     renderWithAuth(<DashboardPage />);
     expect(screen.queryByRole("button", { name: /Start first day/i })).toBeNull();
-    expect(screen.getByRole("region", { name: /bottle stats/i })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Today's totals" })).toBeVisible();
   });
 
   it("shows dashboard normally when there is still an upcoming event after bedtime", () => {
@@ -234,54 +234,134 @@ describe("DashboardPage (V3)", () => {
     setupHooks({ nowMinutes: 20 * 60, projected: [upcoming] });
     renderWithAuth(<DashboardPage />);
     expect(screen.queryByRole("button", { name: /Start first day/i })).toBeNull();
-    expect(screen.getByRole("region", { name: /bottle stats/i })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Today's totals" })).toBeVisible();
   });
 
-  it("§F67: Next bottle panel shows the next bottle even when it's >15min out", () => {
-    // The next projected bottle is 2h ahead — well outside the ±15min
-    // Log-Bottle-Time window (LOG_BOTTLE_WINDOW_MIN). The panel must
-    // still announce it; it was previously fed `nearestBottleInWindow`,
-    // which returned undefined here and left the "Next bottle" heading
-    // with no time. It should be fed `nextBottle` instead.
-    const futureBottle: Event = {
-      id: "b-future",
-      dayId: "day-1",
-      eventKey: "bottle_3",
-      type: "bottle",
-      kind: "instant",
-      label: "Bottle 3",
-      startTime: 11 * 60, // 11:00 AM, 2h after now
-      hasPutdown: false,
-      owner: NO_OWNER,
-      lifecycle: { state: "projected" },
-    };
-    setupHooks({ nowMinutes: 9 * 60, projected: [futureBottle] });
+  const forecast = (overrides: Partial<Event>): Event => ({
+    id: "evt",
+    dayId: "day-1",
+    eventKey: "bottle_3",
+    type: "bottle",
+    kind: "instant",
+    label: "Bottle 3",
+    startTime: 11 * 60,
+    hasPutdown: false,
+    owner: NO_OWNER,
+    lifecycle: { state: "projected" },
+    ...overrides,
+  });
+  const fedBottle = (startTime: number, amountOz: number): Event =>
+    forecast({
+      id: `fed-${startTime}`,
+      eventKey: `bottle_${startTime}`,
+      startTime,
+      amountOz,
+      lifecycle: { state: "completed", committedAt: startTime },
+    });
+  const pump = (overrides: Partial<Event>): Event =>
+    forecast({ type: "pump", kind: "block", label: "Pump", eventKey: "pump_1", ...overrides });
+
+  it("leads with the next bottle however far off it is", () => {
+    setupHooks({ nowMinutes: 9 * 60, projected: [forecast({})] });
     renderWithAuth(<DashboardPage />);
-    const panel = within(screen.getByRole("region", { name: /bottle stats/i }));
-    expect(panel.getByText("11:00 AM")).toBeVisible();
+    const hero = screen.getByRole("article", { name: "Next event" });
+    expect(within(hero).getByRole("heading", { name: "Bottle 3 at" })).toBeVisible();
+    expect(hero).toHaveTextContent("11:00 AM");
+    expect(hero).toHaveTextContent("in 2h");
   });
 
-  it("shows no NowBanner during a wake window — the 'ends' time duplicates Next sleep", () => {
-    // The thin banner is sleep-only: it announces in-progress nap/bedtime
-    // (elapsed time, shown nowhere else). During a wake window its end time
-    // just duplicates the next-nap time in the Next sleep panel, so no banner.
-    const wakeWindow: Event = {
-      id: "ww-1",
-      dayId: "day-1",
-      eventKey: "wake_window_1",
-      type: "wake_window",
+  it("puts ounces fed and ounces pumped at the top, with their counts", () => {
+    setupHooks({
+      nowMinutes: 13 * 60 + 10,
+      projected: [
+        fedBottle(7 * 60, 6),
+        fedBottle(10 * 60 + 5, 5.5),
+        pump({
+          id: "p1",
+          startTime: 6 * 60,
+          endTime: 6 * 60 + 20,
+          pumpVolumeOz: { left: 3.5, right: 3 },
+          lifecycle: { state: "completed", committedAt: 6 * 60 + 20 },
+        }),
+        pump({ id: "p2", eventKey: "pump_2", startTime: 15 * 60, endTime: 15 * 60 + 20 }),
+      ],
+    });
+    renderWithAuth(<DashboardPage />);
+    const totals = within(screen.getByRole("region", { name: "Today's totals" }));
+    const fed = totals.getByText("Fed today").parentElement;
+    expect(fed).toHaveTextContent("11.5 oz");
+    expect(fed).toHaveTextContent("2 bottles");
+    const pumped = totals.getByText("Pumped today").parentElement;
+    expect(pumped).toHaveTextContent("6.5 oz");
+    expect(pumped).toHaveTextContent("1 pump");
+  });
+
+  it("leaves the pumped total out on a day with no pumps", () => {
+    setupHooks({ projected: [fedBottle(7 * 60, 6)] });
+    renderWithAuth(<DashboardPage />);
+    expect(screen.getByText("Fed today")).toBeVisible();
+    expect(screen.queryByText("Pumped today")).toBeNull();
+  });
+
+  it("lists the rest of the day under the next event without repeating it", () => {
+    setupHooks({
+      nowMinutes: 13 * 60 + 10,
+      projected: [
+        forecast({ startTime: 13 * 60 + 30 }),
+        pump({ id: "p2", startTime: 15 * 60, endTime: 15 * 60 + 20 }),
+        forecast({ id: "b4", eventKey: "bottle_4", label: "Bottle 4", startTime: 16 * 60 + 30 }),
+      ],
+    });
+    renderWithAuth(<DashboardPage />);
+    expect(screen.getByRole("heading", { name: "Bottle 3 at" })).toBeVisible();
+    const rows = within(screen.getByRole("list", { name: "Coming up" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "3:00 PMPumpin 1h 50m",
+      "4:30 PMBottle 4in 3h 20m",
+    ]);
+  });
+
+  it("Record bottle opens that bottle in the drawer", async () => {
+    setupHooks({ nowMinutes: 9 * 60, projected: [forecast({})] });
+    renderWithAuth(<DashboardPage />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Record bottle" }));
+    const drawer = screen.getByRole("dialog");
+    expect(drawer).toBeVisible();
+    expect(within(drawer).getByLabelText(/time/i)).toHaveValue("11:00");
+  });
+
+  it("offers the add button", () => {
+    setupHooks();
+    renderWithAuth(<DashboardPage />);
+    expect(screen.getByRole("button", { name: "Add an event" })).toBeVisible();
+  });
+
+  it("says how long the baby has been awake", () => {
+    setupHooks({ nowMinutes: 8 * 60 });
+    renderWithAuth(<DashboardPage />);
+    expect(screen.getByText("Awake").parentElement).toHaveTextContent("Awake 1h");
+  });
+
+  it("sums the day's naps and names the last bottle under the list", () => {
+    const nap: Event = forecast({
+      id: "n1",
+      eventKey: "nap_1",
+      type: "nap",
       kind: "block",
-      label: "Wake Window 1",
-      startTime: 7 * 60,
-      endTime: 9 * 60,
-      hasPutdown: false,
-      owner: NO_OWNER,
-      lifecycle: { state: "projected" },
-    };
-    setupHooks({ nowMinutes: 8 * 60, projected: [wakeWindow] });
+      label: "Nap 1",
+      startTime: 9 * 60,
+      endTime: 9 * 60 + 45,
+      lifecycle: { state: "recorded", annotatedAt: 9 * 60 },
+    });
+    // No stored nap: a forecast nap the clock has passed is in the projection only, and counts.
+    setupHooks({
+      nowMinutes: 13 * 60 + 10,
+      actuals: [],
+      projected: [nap, fedBottle(10 * 60 + 5, 5.5)],
+    });
     renderWithAuth(<DashboardPage />);
-    expect(screen.queryByText(/in wake window/i)).toBeNull();
-    expect(screen.queryByText(/in progress/i)).toBeNull();
+    expect(screen.getByText("1 nap, 45m · last bottle 5.5 oz, 3h 5m ago")).toBeVisible();
   });
 
   it("handleEndNap saves completed nap with endTime committed (TIME_EDIT action)", async () => {

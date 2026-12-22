@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { Event, OwnersConfig, TimeMin } from "@/v3/schemas";
 import { NO_OWNER } from "@/v3/schemas";
 import { NextEventCard } from "./NextEventCard";
@@ -33,6 +34,7 @@ describe("NextEventCard", () => {
         nowMinutes={0}
         owners={owners}
         putdownLeadMinutes={15}
+        onRecord={() => {}}
       />,
     );
     expect(screen.getByText("Putdown 11:50 PM")).toBeVisible();
@@ -45,23 +47,12 @@ describe("NextEventCard", () => {
         nowMinutes={9 * 60 + 18}
         owners={owners}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
-    expect(screen.getByText("Nap 2")).toBeVisible();
-    expect(screen.getByText("9:30 AM")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Nap 2 at" })).toBeVisible();
+    expect(screen.getByText("9:30")).toHaveTextContent("9:30 AM");
     expect(screen.getByText(/in 12m/i)).toBeVisible();
-  });
-
-  it("shows 'now' when delta is 0", () => {
-    render(
-      <NextEventCard
-        event={ev()}
-        nowMinutes={9 * 60 + 30}
-        owners={owners}
-        putdownLeadMinutes={20}
-      />,
-    );
-    expect(screen.getByText(/now/i)).toBeVisible();
   });
 
   it("formats delta over 60 minutes as '1h 5m'", () => {
@@ -71,6 +62,7 @@ describe("NextEventCard", () => {
         nowMinutes={9 * 60 + 30}
         owners={owners}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
     expect(screen.getByText(/in 1h 5m/i)).toBeVisible();
@@ -83,6 +75,7 @@ describe("NextEventCard", () => {
         nowMinutes={500}
         owners={owners}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
     expect(screen.getByText("Jake")).toBeVisible();
@@ -95,6 +88,7 @@ describe("NextEventCard", () => {
         nowMinutes={500}
         owners={owners}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
     expect(screen.getByText("Daycare")).toBeVisible();
@@ -102,9 +96,51 @@ describe("NextEventCard", () => {
 
   it("renders a calm empty state when event is undefined", () => {
     render(
-      <NextEventCard event={undefined} nowMinutes={500} owners={owners} putdownLeadMinutes={20} />,
+      <NextEventCard
+        event={undefined}
+        nowMinutes={500}
+        owners={owners}
+        putdownLeadMinutes={20}
+        onRecord={() => {}}
+      />,
     );
     expect(screen.getByText(/no more events — have a good night/i)).toBeVisible();
+  });
+});
+
+describe("NextEventCard record button", () => {
+  it.each([
+    ["bottle", "Record bottle"],
+    ["pump", "Record pump"],
+    ["nap", "Record nap"],
+    ["bedtime", "Record bedtime"],
+  ] as const)("a %s next reads '%s' and hands the event back", async (type, name) => {
+    const onRecord = vi.fn();
+    const event = ev({ type, id: `next-${type}` });
+    render(
+      <NextEventCard
+        event={event}
+        nowMinutes={500}
+        owners={owners}
+        putdownLeadMinutes={20}
+        onRecord={onRecord}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name }));
+    expect(onRecord).toHaveBeenCalledExactlyOnceWith(event);
+  });
+
+  it("has no button when nothing is left today", () => {
+    render(
+      <NextEventCard
+        event={undefined}
+        nowMinutes={500}
+        owners={owners}
+        putdownLeadMinutes={20}
+        onRecord={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 
@@ -130,6 +166,7 @@ describe("NextEventCard — putdown sub-line", () => {
         nowMinutes={(13 * 60) as TimeMin}
         owners={ownersFixture()}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
     expect(screen.getByText(/putdown 1:50 PM/i)).toBeVisible();
@@ -148,6 +185,7 @@ describe("NextEventCard — putdown sub-line", () => {
         nowMinutes={(18 * 60) as TimeMin}
         owners={ownersFixture()}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
     expect(screen.getByText(/putdown 1:50 PM/i)).toBeVisible();
@@ -167,6 +205,7 @@ describe("NextEventCard — putdown sub-line", () => {
         nowMinutes={(13 * 60) as TimeMin}
         owners={ownersFixture()}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
     expect(screen.queryByText(/putdown/i)).toBeNull();
@@ -181,6 +220,7 @@ describe("NextEventCard — end-of-day empty state", () => {
         nowMinutes={(22 * 60) as TimeMin}
         owners={ownersFixture()}
         putdownLeadMinutes={20}
+        onRecord={() => {}}
       />,
     );
     expect(screen.getByText(/no more events — have a good night/i)).toBeVisible();

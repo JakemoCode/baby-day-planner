@@ -5,8 +5,15 @@ import type { Event } from "@/v3/schemas";
 import { reduceLifecycle } from "@/v3/lifecycle";
 import { isInProgress } from "@/v3/lib/effectiveEnd";
 import { isRenderSynthetic } from "@/v3/lib/syntheticEvents";
-import { nextBottle, nextSleep, projectedBedtime } from "@/v3/selectors";
-import { nextDashboardEvent, pumpTotalOz } from "@/v3/components/Dashboard/dashboardStats";
+import {
+  awakeSince,
+  bottleTotals,
+  comingUp,
+  lastBottle,
+  napTotals,
+  nextDashboardEvent,
+  pumpTotals,
+} from "@/v3/components/Dashboard/dashboardStats";
 import { useNowMinutes } from "@/hooks/useNowMinutes";
 import { useV3TomorrowPlan } from "@/v3/hooks/useV3TomorrowPlan";
 import { useDayPageState } from "@/v3/hooks/useDayPageState";
@@ -18,16 +25,15 @@ import { db } from "@/lib/firebase/client";
 import { DashboardSkeleton } from "@/v3/components/Dashboard/DashboardSkeleton";
 import { RolloverFailed } from "@/v3/components/shared/RolloverFailed";
 import { DrawerShell } from "@/v3/components/shared/DrawerShell";
-import { NowBanner } from "@/v3/components/Dashboard/NowBanner";
-import { ContextualActionButton } from "@/v3/components/Dashboard/ContextualActionButton";
-import { NextBottlePanel } from "@/v3/components/Dashboard/NextBottlePanel";
+import { AddEventFAB } from "@/v3/components/shared/AddEventFAB";
+import { ComingUp } from "@/v3/components/Dashboard/ComingUp";
 import { NextEventCard } from "@/v3/components/Dashboard/NextEventCard";
-import { NextSleepPanel } from "@/v3/components/Dashboard/NextSleepPanel";
-import { PumpVolumeCard } from "@/v3/components/Dashboard/PumpVolumeCard";
+import { Scoreboard } from "@/v3/components/Dashboard/Scoreboard";
+import { StateLine } from "@/v3/components/Dashboard/StateLine";
 import { StartDayButton } from "@/v3/components/Dashboard/StartDayButton";
 import styles from "./page.module.css";
 import { useCurrentChild } from "@/v3/context/ChildProvider";
-import { currentLocalDate as todayDate } from "@/v3/ui/time";
+import { currentLocalDate as todayDate, formatHoursMinutes } from "@/v3/ui/time";
 
 export default function DashboardPage() {
   const CHILD_ID = useCurrentChild().id;
@@ -42,6 +48,8 @@ export default function DashboardPage() {
     saveEvent,
     projected,
     drawer,
+    openCreate,
+    openEdit,
     close,
     onSave,
     onDelete,
@@ -65,21 +73,35 @@ export default function DashboardPage() {
   }
 
   const next = nextDashboardEvent(projected, nowMinutes);
-
-  // §F67: the panel announces the next upcoming bottle (any distance out).
-  const upcomingBottle = nextBottle(projected, nowMinutes);
-  const ns = nextSleep(projected, nowMinutes);
+  const later = comingUp(projected, nowMinutes).filter((e) => e.id !== next?.id);
+  // Totals read the projection, where a forecast the clock has passed counts as having happened
+  // (ADR-0006, DOMAIN §2). Forecast pumps carry no volume, so they add nothing until logged (R9.1).
+  const fed = bottleTotals(projected, nowMinutes);
+  const pumped = projected.some((e) => e.type === "pump")
+    ? pumpTotals(projected, nowMinutes)
+    : undefined;
+  const naps = napTotals(projected, nowMinutes);
+  const last = lastBottle(projected, nowMinutes);
   // Use `projected` (not `actuals`) to surface engine-auto-promoted in-progress naps.
   // Filter out render-synthetic putdown chips — they inherit the parent's lifecycle
   // and would falsely trigger "End nap" before the real nap starts.
   const inProgressNap = projected.find(
     (e) => e.type === "nap" && !isRenderSynthetic(e) && isInProgress(e, settings, nowMinutes),
   );
-  // Lifecycle-based, not time-windowed: a recorded bedtime on today is tonight's.
-  const inProgressBedtime = actuals.find(
-    (e) => e.type === "bedtime" && e.lifecycle.state === "recorded",
+  // A recorded bedtime has started only once the clock reaches it: `recorded` also covers one
+  // saved for later. Read from `projected` so a forecast bedtime the clock has passed counts.
+  const bedtimeStarted = projected.find(
+    (e) =>
+      e.type === "bedtime" &&
+      !isRenderSynthetic(e) &&
+      e.lifecycle.state === "recorded" &&
+      e.startTime <= nowMinutes,
   );
-  const bedtime = projectedBedtime(projected);
+  // A forecast bedtime gives way to a nap that is still running; a logged one does not.
+  const inProgressBedtime =
+    bedtimeStarted && inProgressNap && isEngineEmittedId(bedtimeStarted.id)
+      ? undefined
+      : bedtimeStarted;
 
   // Only rewrite to the deterministic id when the source is an engine projection —
   // never overwrite an actual's original doc id (would orphan legacy docs).
@@ -112,47 +134,47 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className={styles.page}>
-      <NowBanner
-        {...(inProgressNap ? { inProgressNap } : {})}
-        {...(inProgressBedtime ? { inProgressBedtime } : {})}
-        owners={settings.owners}
-        nowMinutes={nowMinutes}
-      />
-      <NextEventCard
-        event={next}
-        nowMinutes={nowMinutes}
-        owners={settings.owners}
-        putdownLeadMinutes={settings.putdownLeadMinutes}
-      />
-      <NextBottlePanel
-        nextBottle={upcomingBottle}
-        events={projected}
-        nowMinutes={nowMinutes}
-        owners={settings.owners}
-      />
-      <NextSleepPanel
-        nextSleep={ns}
-        bedtime={bedtime}
-        actuals={actuals}
-        nowMinutes={nowMinutes}
-        putdownLeadMinutes={settings.putdownLeadMinutes}
-        owners={settings.owners}
-      />
-      {/* `projected` (not `actuals`) so scheduled pumps from pumpTimes (R9.1) show the
-          card before any volume is recorded; recorded pumps carry the volume that sums. */}
-      {projected.some((e) => e.type === "pump") && (
-        <PumpVolumeCard totalOz={pumpTotalOz(projected)} />
-      )}
+    <>
+      <Scoreboard fed={fed} pumped={pumped} />
+      <div className={styles.page}>
+        <StateLine
+          inProgressNap={inProgressNap}
+          inProgressBedtime={inProgressBedtime}
+          awakeSince={awakeSince(projected, day.wakeTime, nowMinutes)}
+          nowMinutes={nowMinutes}
+          onEndNap={handleEndNap}
+        />
+        <NextEventCard
+          event={next}
+          nowMinutes={nowMinutes}
+          owners={settings.owners}
+          putdownLeadMinutes={settings.putdownLeadMinutes}
+          onRecord={openEdit}
+        />
+        <ComingUp
+          events={later}
+          nowMinutes={nowMinutes}
+          putdownLeadMinutes={settings.putdownLeadMinutes}
+        />
+        <p className={styles.soFar}>
+          {naps.count} {naps.count === 1 ? "nap" : "naps"}, {formatHoursMinutes(naps.totalMinutes)}
+          {last &&
+            ` · last bottle ${last.amountOz ?? 0} oz, ${formatHoursMinutes(Math.max(0, nowMinutes - last.startTime))} ago`}
+        </p>
 
-      <div className={styles.actions}>
-        <ContextualActionButton inProgressNap={inProgressNap} onEndNap={handleEndNap} />
         {process.env.NODE_ENV === "development" && (
-          <div className={styles.actionsRow}>
-            <StartDayButton hasTomorrowPlan={hasTomorrowPlan} onStart={handleStartDay} />
-          </div>
+          <StartDayButton hasTomorrowPlan={hasTomorrowPlan} onStart={handleStartDay} />
         )}
       </div>
+
+      <AddEventFAB
+        dayId={day.id}
+        actuals={actuals}
+        settings={settings}
+        nowMinutes={nowMinutes}
+        projected={projected}
+        onCreate={openCreate}
+      />
 
       <DrawerShell
         drawer={drawer}
@@ -164,6 +186,6 @@ export default function DashboardPage() {
         onDelete={onDelete}
         onCancel={close}
       />
-    </div>
+    </>
   );
 }

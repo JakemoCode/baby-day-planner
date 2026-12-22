@@ -46,20 +46,18 @@ Sign-in flow + `(authed)` layout already shipped in Plan B.
 **Purpose:** Primary view answering "what happens next, and how did the latest bottle/nap change today?"
 
 **Components / data:**
-- **NextEventCard** — primary card showing next non-wake-window event with current owner if assigned
-  - Hook: `useDay`, `useEvents`, `useSettings`. Engine selector: `nextEvent(events, nowMinutes)`
-  - Display: label + time (e.g., `Start putting down for Nap 2 · 9:30 AM · in 12 min`)
-- **NextBottlePanel** _(was `NextBottlePreview`; renamed + reshaped in §F32 2026-05-17)_ — secondary card. Selector: `nextBottle`; adds per-day bottle totals.
-- **NextSleepPanel** _(was `NextNapPreview`; renamed + reshaped in §F32 2026-05-17)_ — secondary card. Selector: `nextNap`; adds per-day nap totals.
-- **NowBanner** _(was `CurrentWakeWindowStatus`; renamed + extended in §F32 2026-05-17)_ — wake-window + in-progress sleep banner. Priority: bedtime > nap > wake-window.
-- **Action buttons (context-aware):**
-  - **ContextualActionButton** — single multi-mode button: "End Nap" during an in-progress nap, "Log bottle now" within ±15min of a projected bottle; hidden otherwise. Replaced the per-action "Start Nap/Bottle Now" buttons (ADR-0001, ADR-0003); everything else auto-promotes at Now-cross (ADR-0006).
+- **Scoreboard** _(2026-12-22)_: strip pinned under the header. Ounces fed with the bottle count and ounces pumped with the pump count, both read from the projection, so a forecast bottle the clock has passed counts. The pumped half shows only on a day with a pump.
+- **StateLine** _(2026-12-22; replaced `NowBanner`)_: "Awake", "Napping" or "Asleep for the night" with how long. Priority: bedtime > nap > awake, except that a bedtime that is only a forecast gives way to a nap still running. Holds the "End nap" button during a nap.
+- **NextEventCard**: the next bottle, nap, bedtime or pump with its time, countdown, owner and putdown time. One "Record ..." button opens that event in the drawer. Selector: `nextDashboardEvent`.
+- **ComingUp** _(2026-12-22)_: every later event today, one row each (time, name, how far off; a nap or bedtime row adds its putdown time). Selector: `comingUp`.
+- A line under the list gives the day's naps and the last bottle.
+- **Action buttons:**
   - **StartDayButton** — context-aware label: "Start New Day" if no Tomorrow Plan, "Start Day from Plan" if one exists. Kebab override: "Start blank instead". Settings toggle: "Always promote Tomorrow Plan if one exists".
   - **FAB (+)** — opens EventEditDrawer in "create extra" mode
 - **EndOfDayCard** — _(retired in §F32 2026-05-17; see `docs/v3/FAST_FOLLOW_COMPLETED.md` §F32)_ Previously replaced primary card after dream feed completes. Dashboard now always shows stats; wake gate replaced with a slim "Wake up" CTA.
 
 **Empty states:**
-- No Bottle 1 logged: NextBottlePanel shows totals at 0 ("Today: 0 bottles, 0oz") with no "based on last" line
+- No Bottle 1 logged: the Scoreboard shows "0 oz" and "0 bottles", and the line under the list leaves out the last bottle
 - Wake time not set: header instructs "Set wake time to start the day"
 
 ### Timeline (`/timeline`)
@@ -155,14 +153,14 @@ Periods end yesterday (today is not archived). Values come from recorded events 
 ## Key flows
 
 ### Log a bottle (ADR-0001 / ADR-0003 / ADR-0006)
-1. Within ±15min of a projected bottle, the ContextualActionButton shows "Log bottle now" → writes a recorded bottle at `startTime = now`, `amount = defaultBottleAmountOz`, overwriting that projected slot.
+1. When a bottle is the next event, the dashboard's "Record bottle" button opens it in the drawer, the same as tapping it on the Timeline.
 2. Otherwise (no manual tap), Now-cross auto-promote records the projected bottle at its projected time + default amount when the wall clock crosses it.
 3. Engine cascades: `projectBottleChain` re-anchors from the recorded bottle, updating later projections.
 4. Bottle time/amount editable from Timeline / drawer at any time; the edit cascades again.
 
 ### End Nap (ADR-0001 / ADR-0003 / ADR-0006)
 1. Naps are never manually *started* — when Now crosses a projected nap's start, the engine auto-promotes it to `recorded` (in-progress).
-2. During an in-progress nap, the ContextualActionButton shows "End Nap" → sets the nap's `endTime = now` (TIME_EDIT → `completed`).
+2. During an in-progress nap, the dashboard's StateLine shows "End nap" → sets the nap's `endTime = now` (TIME_EDIT → `completed`).
 3. Engine cascades: `applyNapActuals` re-anchors wake windows; short-nap rule fires if applicable.
 
 ### Start New Day / Start Day from Plan

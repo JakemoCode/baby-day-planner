@@ -1,23 +1,28 @@
 /**
- * Seam integration test — real projectDay across all four dashboard surfaces.
+ * Seam integration test: real projectDay across all four dashboard surfaces.
  * Two CTA-driven bugs (PRs #166, #168) shipped through the unit suite because
  * join bugs are invisible to per-layer tests. Both tests use REAL projectDay +
  * REAL settings; no engine mocking.
  */
 
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { Event, OwnersConfig, TimeMin } from "@/v3/schemas";
 import { NO_OWNER } from "@/v3/schemas";
 import { aDay, aSettings } from "@/v3/__tests__/factories";
 import { projectDay } from "@/v3/engine/projectDay";
 import { isInProgress } from "@/v3/lib/effectiveEnd";
-import { projectedBedtime, nextBottle, nextSleep } from "@/v3/selectors";
-import { nextDashboardEvent, bottleTotals, napTotals } from "./dashboardStats";
-import { NowBanner } from "./NowBanner";
+import {
+  awakeSince,
+  bottleTotals,
+  comingUp,
+  napTotals,
+  nextDashboardEvent,
+} from "./dashboardStats";
+import { ComingUp } from "./ComingUp";
 import { NextEventCard } from "./NextEventCard";
-import { NextBottlePanel } from "./NextBottlePanel";
-import { NextSleepPanel } from "./NextSleepPanel";
+import { Scoreboard } from "./Scoreboard";
+import { StateLine } from "./StateLine";
 
 // ---------------------------------------------------------------------------
 // Shared fixtures
@@ -100,8 +105,8 @@ function inProgressNapActual(start: TimeMin, endPlaceholder: TimeMin): Event {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("Dashboard seam — real projectDay + new panels", () => {
-  it("mid-day with an in-progress nap: NowBanner shows in-progress, NextEventCard skips the nap, panels show real totals", () => {
+describe("Dashboard seam: real projectDay through the scoreboard, state line, next event and list", () => {
+  it("mid-day with an in-progress nap: the state line says napping, the next event skips the nap, the scoreboard shows real totals", () => {
     const now = (11 * 60) as TimeMin;
 
     // Two completed bottles: 4oz at 7:00, 5oz at 10:15.
@@ -118,38 +123,34 @@ describe("Dashboard seam — real projectDay + new panels", () => {
     // -- Selectors over projected output --
     const next = nextDashboardEvent(projected, now);
     const inProgressNap = actuals.find((e) => e.type === "nap" && isInProgress(e, settings, now));
-    const bedtime = projectedBedtime(projected);
-    const nb = nextBottle(projected, now);
-    const ns = nextSleep(projected, now);
+    const later = comingUp(projected, now).filter((e) => e.id !== next?.id);
 
-    // -- Render all four surfaces together --
     render(
       <>
-        <NowBanner
-          {...(inProgressNap !== undefined ? { inProgressNap } : {})}
-          owners={owners}
+        <Scoreboard fed={bottleTotals(projected, now)} />
+        <StateLine
+          inProgressNap={inProgressNap}
+          awakeSince={awakeSince(projected, day.wakeTime as TimeMin, now)}
           nowMinutes={now}
+          onEndNap={() => {}}
         />
         <NextEventCard
           event={next}
           nowMinutes={now}
           owners={owners}
           putdownLeadMinutes={settings.putdownLeadMinutes}
+          onRecord={() => {}}
         />
-        <NextBottlePanel nextBottle={nb} events={projected} nowMinutes={now} owners={owners} />
-        <NextSleepPanel
-          nextSleep={ns}
-          bedtime={bedtime}
-          actuals={actuals}
+        <ComingUp
+          events={later}
           nowMinutes={now}
           putdownLeadMinutes={settings.putdownLeadMinutes}
-          owners={owners}
         />
       </>,
     );
 
-    // NowBanner: an in-progress nap shows the sleep banner.
-    expect(screen.getByText(/nap in progress/i)).toBeVisible();
+    // The nap started 10:45 and Now is 11:00.
+    expect(screen.getByText("Napping").parentElement).toHaveTextContent("Napping 15m");
 
     // NextEventCard: must NOT be the in-progress nap itself.
     expect(next).toBeDefined();
@@ -170,9 +171,18 @@ describe("Dashboard seam — real projectDay + new panels", () => {
     const nTotals = napTotals(actuals, now);
     expect(nTotals).toEqual({ count: 2, totalMinutes: 75 });
 
-    // Rendered text matches.
-    expect(screen.getByText(/today: 3 bottles · 14oz/i)).toBeVisible();
-    expect(screen.getByText(/today: 2 naps · 1h 15m/i)).toBeVisible();
+    const fed = screen.getByText("Fed today").parentElement;
+    expect(fed).toHaveTextContent("14 oz");
+    expect(fed).toHaveTextContent("3 bottles");
+
+    // The list holds the rest of the day: never the event the screen leads with, the nap
+    // under way, or a wake window.
+    const rows = within(screen.getByRole("list", { name: "Coming up" })).getAllByRole("listitem");
+    expect(rows.length).toBe(later.length);
+    expect(later.map((e) => e.id)).not.toContain(next?.id);
+    expect(later.map((e) => e.id)).not.toContain(inProgressNap?.id);
+    expect(later.map((e) => e.type)).not.toContain("wake_window");
+    expect(later.every((e) => e.startTime >= now)).toBe(true);
   });
 
   it("a forecast bottle that crossed Now counts toward the daily total (read from projection, not actuals)", () => {
@@ -184,15 +194,16 @@ describe("Dashboard seam — real projectDay + new panels", () => {
     const actuals: Event[] = [bottleActual((7 * 60) as TimeMin, 5)];
 
     const projected = projectDay({ day, settings, actuals, nowMinutes: now });
-    const nb = nextBottle(projected, now);
 
     // The bug: totals over raw actuals miss the promoted forecast.
     expect(bottleTotals(actuals, now)).toEqual({ count: 1, oz: 5 });
     // The fix: totals over the projection count it (7:00 + promoted 10:00).
     expect(bottleTotals(projected, now)).toEqual({ count: 2, oz: 10 });
 
-    render(<NextBottlePanel nextBottle={nb} events={projected} nowMinutes={now} owners={owners} />);
-    expect(screen.getByText(/today: 2 bottles · 10oz/i)).toBeVisible();
+    render(<Scoreboard fed={bottleTotals(projected, now)} />);
+    const fed = screen.getByText("Fed today").parentElement;
+    expect(fed).toHaveTextContent("10 oz");
+    expect(fed).toHaveTextContent("2 bottles");
   });
 
   it("past bedtime threshold with bedtime completed: NextEventCard shows the end-of-day empty copy", () => {
@@ -226,6 +237,7 @@ describe("Dashboard seam — real projectDay + new panels", () => {
         nowMinutes={now}
         owners={owners}
         putdownLeadMinutes={settings.putdownLeadMinutes}
+        onRecord={() => {}}
       />,
     );
 

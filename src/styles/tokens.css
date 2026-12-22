@@ -97,6 +97,7 @@
   --text-xl: 1.5rem;
   --text-2xl: 2rem;
   --text-3xl: 2.5rem;
+  --text-4xl: 4rem; /* the dashboard's next-event time */
   --line-tight: 1.2;
   --line-normal: 1.4;
   --line-loose: 1.6;
