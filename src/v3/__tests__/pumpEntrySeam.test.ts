@@ -65,6 +65,29 @@ class PumpDay {
     await this.save("create", template, start, now);
   }
 
+  private logged(start: number): Event {
+    return this.stored.find((p) => p.startTime === start)!;
+  }
+
+  async correct(from: number, to: number, now: number): Promise<void> {
+    await this.save("edit", this.logged(from), to, now);
+  }
+
+  async remove(start: number, now: number): Promise<void> {
+    const deleteOptimistic = vi.fn(async (id: string) => {
+      this.stored = this.stored.filter((s) => s.id !== id);
+    });
+    const { result } = renderHook(() =>
+      useDrawer({
+        saveEvent: vi.fn(),
+        deleteOptimistic,
+        forecast: { projection: this.pumps(now), intervalMinutes: 180 },
+      }),
+    );
+    act(() => result.current.openEdit(this.logged(start)));
+    await act(() => result.current.onDelete(this.logged(start)));
+  }
+
   private async save(mode: "create" | "edit", source: Event, start: number, now: number) {
     const saveEvent = vi.fn(async (e: Event) => {
       const doc = structuredClone(v3EventConverter.toFirestore(e));
@@ -151,6 +174,69 @@ describe("seam: which entry a + pump fills is decided once, at save", () => {
     await day.plus(at(11, 30));
     expect(day.starts()).toEqual([at(7), at(10, 40), at(11, 30), at(16), at(20, 30)]);
     expect(day.stored.map((p) => p.pumpEntry)).toEqual([1, null]);
+  });
+});
+
+describe("seam: what a + pump fills follows the day as it is corrected", () => {
+  const every = (...times: number[]) => times.map((time) => ({ time }));
+
+  it("a 5:25 pump is the morning pump once wake is corrected from 7:00 to 5:20", async () => {
+    const day = new PumpDay(at(7));
+    await day.plus(at(5, 25));
+    day.wake = at(5, 20);
+    expect(day.starts()).toEqual([at(5, 25), at(11), at(16), at(20, 30)]);
+  });
+
+  it("an 11:00 pump first saved as 16:00 gives the 16:00 forecast back", async () => {
+    const day = new PumpDay(at(7));
+    await day.plus(at(16));
+    await day.correct(at(16), at(11), at(16, 5));
+    expect(day.starts()).toEqual([at(7), at(11), at(16), at(20, 30)]);
+  });
+
+  it("an extra corrected from 13:00 to 11:00 fills the 11:00 entry", async () => {
+    const day = new PumpDay(at(7));
+    await day.plus(at(13));
+    await day.correct(at(13), at(11), at(13, 5));
+    expect(day.starts()).toEqual([at(7), at(11), at(16), at(20, 30)]);
+  });
+
+  it("deleting one of two copies of the morning pump leaves the other one filling it", async () => {
+    const day = new PumpDay(at(7));
+    await day.plus(at(6, 55), at(7));
+    await day.plus(at(7), at(7, 1));
+    await day.remove(at(6, 55), at(7, 5));
+    expect(day.starts()).toEqual([at(7), at(11), at(16), at(20, 30)]);
+  });
+
+  it.each([
+    ["2 h spacing", at(8), every(at(8), at(10), at(12), at(14)), at(8, 35)],
+    ["wake 7:43, next entry 10:30", at(7, 43), every(at(6), at(10, 30), at(16)), at(9, 5)],
+  ])("a pump nearer a filled entry leaves the next one: %s", async (_, wake, times, extra) => {
+    const day = new PumpDay(wake, times);
+    await day.tap(wake, wake);
+    await day.plus(extra);
+    expect(day.starts()).toEqual([wake, extra, ...times.slice(1).map((s) => s.time)]);
+  });
+
+  it.each([
+    ["two 12:00 rows", at(7), every(at(6), at(12), at(12)), at(12)],
+    ["wake on the second entry", at(8), every(at(6), at(8), at(11)), at(8)],
+  ])(
+    "logging the one pump forecast for a shared time leaves none: %s",
+    async (_, wake, times, t) => {
+      const day = new PumpDay(wake, times);
+      const before = day.starts();
+      await day.plus(t);
+      expect(day.starts()).toEqual(before);
+    },
+  );
+
+  it("a pump stored before the field existed leaves the morning forecast alone", async () => {
+    const day = new PumpDay(at(7), every(at(11), at(11), at(16)));
+    await day.tap(at(11), at(11));
+    day.stored = day.stored.map(({ pumpEntry: _, ...old }) => old);
+    expect(day.starts()).toEqual([at(7), at(11), at(16)]);
   });
 });
 
