@@ -33,11 +33,13 @@ import { currentLocalDate } from "../../src/v3/ui/time";
 import { TEST_CHILD } from "../../src/test-utils";
 
 let testDb: Firestore;
+const getIdToken = vi.hoisted(() => vi.fn(async () => "token"));
 
 vi.mock("@/lib/firebase/client", () => ({
   get db() {
     return testDb;
   },
+  auth: { currentUser: { getIdToken } },
 }));
 
 /** Runs once, just before the next transaction. */
@@ -515,6 +517,15 @@ it("looks again when the day went stale while a rollover was running", async () 
     async () => expect((await getDay(testDb, CHILD, TODAY_ID))?.status).toBe("active"),
     { timeout: 4_000 },
   );
+});
+
+it("rejects a wake edit when the token refresh fails, and changes nothing", async () => {
+  await createDay(testDb, aDay({ id: TODAY_ID, date: TODAY }));
+  getIdToken.mockRejectedValueOnce(new Error("auth/network-request-failed"));
+
+  await expect(editWakeTime(testDb, CHILD, TODAY_ID, 6 * 60)).rejects.toThrow(/auth/);
+
+  expect((await getDay(testDb, CHILD, TODAY_ID))?.wakeTime).toBe(7 * 60);
 });
 
 it("keeps a pump logged before the baby woke when the wake time is then edited", async () => {

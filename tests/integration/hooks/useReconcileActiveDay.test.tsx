@@ -18,11 +18,13 @@ import {
 } from "../../../src/v3/hooks/useReconcileActiveDay";
 
 let testDb: Firestore;
+const getIdToken = vi.hoisted(() => vi.fn(async () => "token"));
 
 vi.mock("@/lib/firebase/client", () => ({
   get db() {
     return testDb;
   },
+  auth: { currentUser: { getIdToken } },
 }));
 
 let env: RulesTestEnvironment;
@@ -284,6 +286,23 @@ describe("useReconcileActiveDay (emulator-backed)", () => {
       });
 
       await expectRolledOver(result);
+    });
+
+    // The SDK's transaction never settles when the token refresh fails.
+    it("shows a failed token refresh, and rolls over once it works", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await createDay(testDb, yesterdaysActiveDay);
+      getIdToken.mockRejectedValue(new Error("auth/network-request-failed"));
+      const { result } = renderHook(() => useReconcileActiveDay("child-1", TODAY, DEFAULT_WAKE));
+      await waitFor(() => expect(result.current.error?.message).toMatch(/auth/));
+
+      getIdToken.mockResolvedValue("token");
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+
+      await waitFor(() => expect(result.current.error).toBeUndefined());
+      expect((await getDay(testDb, "child-1", todaysActiveDay.id))?.status).toBe("active");
     });
 
     it("stops retrying after unmount", async () => {
