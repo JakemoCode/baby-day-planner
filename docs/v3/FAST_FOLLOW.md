@@ -45,6 +45,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F64](./fast-follow/grill/f64-nap-bedtime-too-aggressive.md)
 - [§F75](./fast-follow/grill/f75-bedtime-confirm-future-recorded.md)
 - [§F83](./fast-follow/grill/f83-tomorrow-autosave-on-user-edit.md)
+- [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
 
 ## backlog/
 
@@ -78,6 +79,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 ---
 - [§F82](./fast-follow/backlog/f82-onboarding-listener-before-child-exists.md)
 - [§F84](./fast-follow/backlog/f84-settings-draft-number-input-twice.md)
+- [§F85](./fast-follow/backlog/f85-settings-saves-decimal-minutes.md)
 
 ## §F64 — Nap→bedtime substitution fires too aggressively when projected end crosses threshold
 
