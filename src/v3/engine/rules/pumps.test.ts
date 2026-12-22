@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { aContext, aDay, aSettings } from "../../__tests__/factories";
-import type { Event } from "../../schemas";
+import type { Event, PumpSession } from "../../schemas";
 import { NO_OWNER } from "../../schemas";
 import type { Rule } from "../evaluator";
 import { projectDay } from "../projectDay";
@@ -278,6 +278,29 @@ describe("R9.4: a pump with no stored entry is matched by time", () => {
   it("a stored entry wins over the time", () => {
     const third: Event = { ...aRecordedPump(600, "pump_uuid"), pumpEntry: 2 };
     expect(starts([third])).toEqual([420, 600, 660]);
+  });
+});
+
+describe("R9.4: which open entries are still forecast", () => {
+  const starts = (pumpTimes: PumpSession[], pump: Event) =>
+    projectDay({
+      day: aDay({ wakeTime: 420 }),
+      settings: aSettings({ pumpTimes, defaultPumpDurationMinutes: 25 }),
+      actuals: [pump],
+      nowMinutes: 0,
+    })
+      .filter((e) => e.type === "pump")
+      .map((p) => p.startTime);
+
+  it("a short forecast that ends as a logged pump starts is kept", () => {
+    const morning: Event = { ...aRecordedPump(585, "pump_07:00"), pumpEntry: 0 };
+    const times = [{ time: 360 }, { time: 570, durationMinutes: 15 }];
+    expect(starts(times, morning)).toEqual([570, 585]);
+  });
+
+  it("one whose key is already stored is not, since saving it would overwrite that pump", () => {
+    const moved: Event = { ...aRecordedPump(780, "pump_16:00"), pumpEntry: 1 };
+    expect(starts([{ time: 360 }, { time: 660 }, { time: 960 }], moved)).toEqual([420, 780]);
   });
 });
 

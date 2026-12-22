@@ -740,6 +740,10 @@ An entry a logged pump fills is not forecast. Which entry that is:
 3. A pump whose nearest entry is farther, or already filled, is an extra
    and removes no forecast.
 
+Separately, a forecast whose block overlaps a logged pump's block is not
+drawn, whichever entry that pump fills, because a forecast cannot be
+deleted. Blocks that only touch do not overlap.
+
 Entries at the same time count as one. `pumpEntry` is a position, so
 adding, removing or reordering pump times mid-day can make a tapped pump
 point at a different entry until the next day.

@@ -4,13 +4,14 @@
  */
 
 import type { Context, Event, PumpSession, TimeMin } from "../../schemas";
+import { isRecorded } from "../../schemas";
 import type { Rule } from "../evaluator";
 import { hasType, projectedEvent } from "../helpers";
 import { missingScheduledEvents } from "./missingScheduledEvents";
 
 const isPump = hasType("pump");
 
-/** Fitted to this household: all but 4 of 794 pumps logged within 90 min, nearest extra at 120. */
+/** Fitted to this household's data; see the replay in the PR that added it. */
 const MAX_MINUTES_FROM_ENTRY = 90;
 
 const RuleProjectPumps: Rule = {
@@ -36,8 +37,8 @@ function pumpEntries(ctx: Context): PumpEntry[] {
 }
 
 /**
- * R9.4: a tapped forecast stored its entry, which is a fact. Any other pump is matched afresh
- * on every projection, because what it fills changes when wake or another pump is corrected.
+ * R9.4 matching: which entry does a pump fill? A tapped forecast stored its entry, a fact. Any
+ * other pump is matched afresh each time, because correcting wake or a pump changes the answer.
  */
 function filledEntries(entries: readonly PumpEntry[], pumps: readonly Event[]): Set<number> {
   const filled = new Set(pumps.flatMap((p) => p.pumpEntry ?? []));
@@ -57,8 +58,23 @@ function missingPumps(events: readonly Event[], ctx: Context): PumpEntry[] {
   const open = entries
     .filter((e) => !filled.has(e.index))
     .map((e) => ({ ...e, eventKey: pumpEventKey(e.time) }));
+  const committed = pumps.filter((p) => isRecorded(p.lifecycle));
+  const fallbackDuration = ctx.settings.defaultPumpDurationMinutes;
   // The key becomes the doc id on save, so one already stored must not be offered again.
-  return missingScheduledEvents(open, pumps);
+  return missingScheduledEvents(open, pumps).filter(
+    (e) => !overlapsCommittedPump(e, fallbackDuration, committed),
+  );
+}
+
+/** R9.4 guard: would this forecast be drawn over a pump that happened? It has no delete button. */
+function overlapsCommittedPump(
+  entry: PumpEntry,
+  fallbackDuration: number,
+  committed: readonly Event[],
+): boolean {
+  const start = entry.time;
+  const end = start + (entry.durationMinutes ?? fallbackDuration);
+  return committed.some((p) => p.endTime !== undefined && start < p.endTime && p.startTime < end);
 }
 
 /** Format a TimeMin as `pump_HH:MM` (zero-padded, 24-hour, cross-day safe). */
