@@ -31,6 +31,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F29](./fast-follow/now/f29-color-audit-terracotta-sage.md)
 - [§F49](./fast-follow/now/f49-sync-button-refresh-animation.md)
 - [§F67](./fast-follow/now/f67-next-bottle-panel-blank.md)
+- [§F81](./fast-follow/now/f81-forecast-bottle-save-overwrites-feed.md)
 
 ## grill/
 
@@ -43,6 +44,9 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F62](./fast-follow/grill/f62-cancascade-idempotency-hole.md) — _likely moot under the ephemeral-projections model now shipped in #303 ([BOTTLE_SPEC.md](./BOTTLE_SPEC.md)); verify, then archive_
 - [§F64](./fast-follow/grill/f64-nap-bedtime-too-aggressive.md)
 - [§F75](./fast-follow/grill/f75-bedtime-confirm-future-recorded.md)
+- [§F83](./fast-follow/grill/f83-tomorrow-autosave-on-user-edit.md)
+- [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
+- [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
 
 ## backlog/
 
@@ -73,6 +77,9 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F80](./fast-follow/backlog/f80-wake-change-recalculates-past.md)
 
 ---
+- [§F82](./fast-follow/backlog/f82-onboarding-listener-before-child-exists.md)
+- [§F84](./fast-follow/backlog/f84-settings-draft-number-input-twice.md)
+- [§F85](./fast-follow/backlog/f85-settings-saves-decimal-minutes.md)
 
 ## §F64 — Nap→bedtime substitution fires too aggressively when projected end crosses threshold
 
