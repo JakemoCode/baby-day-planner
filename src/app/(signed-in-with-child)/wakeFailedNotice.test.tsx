@@ -144,22 +144,23 @@ beforeEach(() => {
   reconcileMock.mockReturnValue({ done: true });
 });
 
+const openBedtime: Event = {
+  id: "bedtime",
+  dayId: "day-1",
+  eventKey: "bedtime",
+  type: "bedtime",
+  kind: "block",
+  label: "Bedtime",
+  startTime: 30,
+  endTime: 7 * 60 + 24 * 60,
+  hasPutdown: false,
+  owner: NO_OWNER,
+  lifecycle: { state: "recorded", annotatedAt: 30 },
+};
+
 describe("wake-failed notice", () => {
-  it("goes away once the bedtime it is about is closed by the other phone", async () => {
+  it("still offers the lost wake time once a rollover has closed the bedtime", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const openBedtime: Event = {
-      id: "bedtime",
-      dayId: "day-1",
-      eventKey: "bedtime",
-      type: "bedtime",
-      kind: "block",
-      label: "Bedtime",
-      startTime: 30,
-      endTime: 7 * 60 + 24 * 60,
-      hasPutdown: false,
-      owner: NO_OWNER,
-      lifecycle: { state: "recorded", annotatedAt: 30 },
-    };
     setupHooks({ actuals: [openBedtime], nowMinutes: 6 * 60 + 42 });
     rolloverToTodayMock.mockRejectedValueOnce(new Error("offline"));
     const { rerender } = renderWithAuth(<DashboardPage />);
@@ -167,11 +168,33 @@ describe("wake-failed notice", () => {
     await userEvent.click(screen.getByRole("button", { name: /^start day$/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/wake time did not save/i);
 
-    // The co-parent confirms the same wake-up; the watcher delivers a day with it applied.
+    // The background retry opens today at its own wake time and closes the bedtime.
     setupHooks({ day: makeDay({ wakeTime: 6 * 60 + 30 }), actuals: [], nowMinutes: 12 * 60 });
     rerender(<DashboardPage />);
 
     expect(screen.queryByRole("button", { name: /end overnight sleep/i })).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(/6:42 AM wake time did not save/i);
+    rolloverToTodayMock.mockResolvedValueOnce(undefined);
+    await userEvent.click(screen.getByRole("button", { name: /try again/i }));
+
+    expect(rolloverToTodayMock).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.any(String),
+      expect.objectContaining({ confirmedWakeTime: 6 * 60 + 42 }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("can be dismissed when the other phone already saved the wake-up", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    setupHooks({ actuals: [openBedtime], nowMinutes: 6 * 60 + 42 });
+    rolloverToTodayMock.mockRejectedValueOnce(new Error("offline"));
+    renderWithAuth(<DashboardPage />);
+    await userEvent.click(screen.getByRole("button", { name: /end overnight sleep/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^start day$/i }));
+
+    await userEvent.click(await screen.findByRole("button", { name: /dismiss/i }));
+
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });

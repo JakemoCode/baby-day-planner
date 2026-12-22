@@ -208,6 +208,22 @@ describe("one path from yesterday to today (emulator-backed)", () => {
     expect(forecast.filter((e) => e.type === "bottle").length).toBeGreaterThan(0);
   });
 
+  it("ends and files last night on the day History shows, when it has an old timestamped id", async () => {
+    const lived = "day-1779364800000";
+    await createDay(testDb, aDay({ id: lived }));
+    await createEvent(testDb, CHILD, anOpenBedtime({ dayId: lived, startTime: 20 * 60 }));
+    await rollover();
+    await createEvent(testDb, CHILD, anOpenBedtime());
+
+    await rollover({ confirmedWakeTime: 6 * 60 + 30 });
+
+    expect(await spans(lived)).toEqual([
+      [20 * 60, 6 * 60 + 30 + 1440, "completed"],
+      [30 + 1440, 6 * 60 + 30 + 1440, "completed"],
+    ]);
+    expect(await getDay(testDb, CHILD, YESTERDAY_ID)).toBeNull();
+  });
+
   it.each([
     ["has no doc", undefined],
     ["is only a planned stub", aDay({ status: "planned" })],
