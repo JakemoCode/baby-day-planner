@@ -6,6 +6,7 @@ import { useDayPageState } from "@/v3/hooks/useDayPageState";
 import { db } from "@/lib/firebase/client";
 import { editWakeTime } from "@/v3/repositories/days";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { RolloverFailed } from "@/v3/components/shared/RolloverFailed";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { AddEventFAB } from "@/v3/components/shared/AddEventFAB";
 import { DrawerShell } from "@/v3/components/shared/DrawerShell";
@@ -20,6 +21,7 @@ export default function TimelinePage() {
   const {
     day,
     dayLoading,
+    rolloverError,
     settings,
     settingsLoading,
     actuals,
@@ -31,6 +33,8 @@ export default function TimelinePage() {
     onSave,
     onDelete,
   } = useDayPageState(db, CHILD_ID);
+
+  if (rolloverError) return <RolloverFailed />;
 
   if (dayLoading || settingsLoading) {
     return (

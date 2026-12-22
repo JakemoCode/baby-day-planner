@@ -4,7 +4,7 @@
  * Costs one query for the day docs plus one per day for its events. Days before
  * yesterday have no edit path, so their summaries are memoized for the session;
  * widening the range only reads the days not seen yet. Yesterday is reread, because
- * the morning wake confirm still moves its bedtime.
+ * editing today's wake time still moves its bedtime.
  */
 
 import type { Firestore } from "firebase/firestore";

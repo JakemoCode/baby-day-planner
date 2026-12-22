@@ -30,7 +30,6 @@
 
 **Slot events (nap, bedtime) use deterministic ids: `id === eventKey`.**
 Nap N has `id === eventKey === "nap_N"`. Bedtime has `id === eventKey === "bedtime"`.
-The exception is a night that began after midnight, filed on the day before (R14.4).
 Events are scoped under a per-day Firestore path
 (`children/{childId}/days/{dayId}/events/{id}`), so ids need not be
 globally unique — day scoping provides the namespace.
@@ -226,10 +225,15 @@ past naps don't stretch future wake-windows.
 
 ### R14.1 Exactly one Day has `status: "active"` at any time
 
-Midnight rollover and the wake confirm both go through `rolloverToToday`. It
-archives the previous active day in the same Firestore transaction that creates
-today's, with the plan's extras when a plan is promoted. If today is already open
-it only applies the confirmed wake time.
+`rolloverToToday` runs on opening the app and at midnight. In one Firestore
+transaction it archives every day before today, ends their open bedtimes, and
+creates today, with the plan's extras when a plan is promoted. A today that is
+already open is left as it is.
+
+Until today is open, the dashboard and timeline show a loading state, or the
+error while the rollover keeps retrying. They never show the stale day, so
+nothing can be saved to it. Logging therefore needs a connection until the
+morning's rollover lands.
 
 ### R14.2 Day lifecycle states: `planned | active | archived`
 
@@ -243,18 +247,15 @@ Engine returns empty events. Dashboard shows the "Start New Day" prompt.
 
 ### R14.4 The new day begins when bedtime ends
 
-V3 treats bedtime/overnight as a duration event with a definite end:
-the user taps **End Bedtime** (alias: "Wake Up" / "Start Day") on the
-prior day's bedtime block. That tap closes yesterday's bedtime
-(`endTime = now()`) and creates today's Day record with
-`wakeTime = now()`. The two are the same action, expressed from
-yesterday's frame of reference.
+V3 treats bedtime/overnight as a duration event with a definite end. Rollover
+opens today at the plan's or the default wake time and ends last night at it.
+Editing the wake time on the Timeline ("Woke at") then moves both: today's
+`wakeTime`, and the end of the bedtime on the day before (`editWakeTime`). The
+two are the same action, expressed from yesterday's frame of reference.
 
-Rollover usually opens today first, and ends last night at the plan's or the
-default wake time. The confirm then moves that end to the confirmed time. A night
-is one block on the day before (DOMAIN.md §3), so a bedtime logged on today after
-midnight merges into the evening one there. With no evening one, it becomes the
-night: eventKey `bedtime_<today>`, after-midnight starts stored as `startTime + 1440`.
+A bedtime stored on a day is always that day's night. Neither path touches a
+bedtime on today. A bedtime first logged after midnight is therefore taken as
+tonight's: a known, accepted gap, because it almost never happens.
 
 - **Why**: between bedtime start and bedtime end, the engine assumes
   the baby is asleep. Modeling overnight as a single duration removes
@@ -266,14 +267,10 @@ night: eventKey `bedtime_<today>`, after-midnight starts stored as `startTime + 
 ### R14.4.1 No standalone "Start New Day" button
 
 The dashboard does NOT carry a dedicated Start-New-Day surface. Day
-creation is a side-effect of ending bedtime (R14.4). This frees the
+creation is the rollover's job (R14.1). This frees the
 dashboard space previously occupied by Start-New-Day for live status
 or other contextual actions; specific reuse is open and decided after
 the V3 engine rebuild ships.
-
-The only fallback path: if no active day exists AND no prior bedtime
-is open (cold start, fresh install, archived yesterday with no
-bedtime), the dashboard offers a one-tap "Start Day" affordance.
 
 ### R14.5 Each Day owns its own events collection
 
@@ -283,8 +280,7 @@ day doesn't move events; queries by dayId still work.
 ### R14.6 Bedtime extends visually past midnight; events past 24:00 belong to "today"
 
 A bedtime event at `19:00` with endTime `"30:00"` displays as part of
-today's timeline. The next day starts when "Start New Day" is tapped
-(typically next morning).
+today's timeline. The next day opens at the rollover (R14.1).
 
 ### R14.7 Per-day suppressions live on the Day doc and reset each day
 

@@ -233,6 +233,19 @@ describe("rolling over to today (emulator-backed)", () => {
     expect((await getDay(testDb, CHILD, TODAY_ID))?.status).toBe("archived");
   });
 
+  it("opens no second today when a phone on the old version just opened one", async () => {
+    await createDay(testDb, aDay());
+    const seen = await getDocs(collection(testDb, daysCollectionPath(CHILD)));
+    await createDay(testDb, aDay({ status: "archived" }));
+    await createDay(testDb, aDay({ id: "day-1779364800000", date: TODAY }));
+    cachedDays = seen;
+
+    await expect(rollover()).rejects.toThrow(/retry/);
+    await rollover();
+
+    expect(await getDay(testDb, CHILD, TODAY_ID)).toBeNull();
+  });
+
   it("leaves the open day alone when this phone's date is a day behind", async () => {
     await createDay(testDb, aDay({ status: "archived", wakeTime: 6 * 60 }));
     await createDay(testDb, aDay({ id: TODAY_ID, date: TODAY }));

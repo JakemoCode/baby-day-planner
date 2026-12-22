@@ -69,9 +69,8 @@ Two consequences the implementation must honor:
 
 1. **Projections are ephemeral during the active day.** Pure recompute from the
    recorded facts every render; **never persisted**. No write-on-view ⇒ no zombie,
-   no flicker, *by construction*. The "zero-edit forecast sticks in history"
-   feature is preserved by **snapshotting the forecast into recorded docs once, at
-   day-close/archival** — the only moment history must freeze.
+   no flicker, *by construction*. A forecast nobody tapped is
+   not kept in history (the day-close snapshot that did so was removed, §7).
 2. **Absorption realizes only the imminent next slot.** A recorded/added feed
    re-flows the forecast **forward** from itself (consumption-adjusted interval) and
    never deletes an earlier or extra feed. An added bottle **inserts**; it is a fact.
@@ -147,9 +146,6 @@ Retroactive bottles also exposed three identity bugs, fixed with R5.14:
 - `eventKey` dedupe (`renderProjection`, `reconcileDuplicateEventDocs`) skips
   bottles. Each client computes `bottle_{max+1}` from its own view, so two real
   feeds can share a key; bottle identity is the doc id (ADR-0007).
-- The day-close freeze creates bottle docs only when absent. A moved
-  `recorded_bottle_t<T>` doc keeps its id, and the freeze used to overwrite it with
-  the forecast for `T`.
 
 ---
 
@@ -185,14 +181,11 @@ What #303 delivered, against the planned steps:
   recorded bottles kept `recorded_bottle_t<startTime>` rather than moving to uuid —
   the no-persist-on-view change alone closed the zombie/dup, so the migration wasn't
   needed.
-- ~~Day-close snapshot: which device writes it / what triggers archival.~~ Written by
-  the single client that confirms morning wake (`handleConfirmWake` → `rolloverToToday`
-  with `freezeForecast: forecastSnapshotDocs(...)`); the archival transaction freezes
-  the closing day's forecast bottles into its history. Single-writer, no concurrency.
-  Only when that confirm is itself the rollover: a midnight rollover freezes nothing.
+- ~~Day-close snapshot: which device writes it / what triggers archival.~~ Removed with
+  the dashboard wake confirm, the only caller. A closed day keeps the bottles that
+  were logged; forecast ones nobody tapped are not stored.
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
-  recompute every render; the cascade is idempotent. Projections never persist
-  except the one day-close freeze.
+  recompute every render; the cascade is idempotent. Projections never persist.
 - ~~PR A model decision (below).~~ Resolved: a FAB-add is an intentional **extra**
   that inserts and never deletes/relocates a forecast; recorded bottles re-cascade
   the forward forecast but never absorb an earlier slot.

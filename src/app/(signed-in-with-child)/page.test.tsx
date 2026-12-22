@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { renderWithAuth, screen, userEvent, within } from "@/test-utils";
+import { renderWithAuth, screen, within } from "@/test-utils";
 import type { Day, Event, OwnersConfig, Settings } from "@/v3/schemas";
 import { NO_OWNER } from "@/v3/schemas";
 import { aSettings } from "@/v3/__tests__/factories";

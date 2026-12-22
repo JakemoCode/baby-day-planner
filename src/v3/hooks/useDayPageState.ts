@@ -2,10 +2,9 @@
 
 /**
  * Composite hook for active-day data wiring shared by dashboard and timeline.
- * Per-page concerns (auto-promote, wake-confirm) stay in each page.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { Firestore } from "firebase/firestore";
 import type { Day, Event, OwnershipTemplate, Settings } from "../schemas";
 import { useV3Day } from "./useV3Day";
@@ -24,9 +23,10 @@ import { createEventOnCalendarDay } from "../repositories/eventRouting";
 import { currentLocalDate, currentLocalMinutes } from "../ui/time";
 
 export type UseDayPageStateResult = {
+  /** Null until today is open: yesterday is never handed to a page (R14.1). */
   day: Day | null;
   dayLoading: boolean;
-  /** Set while the rollover to today keeps failing; `day` is then stale or missing. */
+  /** Set while the rollover to today keeps failing. */
   rolloverError: Error | undefined;
   settings: Settings | null;
   settingsLoading: boolean;
@@ -44,7 +44,7 @@ export type UseDayPageStateResult = {
 };
 
 export function useDayPageState(db: Firestore, childId: string): UseDayPageStateResult {
-  const { day, loading: dayLoading } = useV3Day(childId);
+  const { day: activeDay, loading: activeDayLoading } = useV3Day(childId);
   const { settings, loading: settingsLoading } = useV3Settings(childId);
 
   // Roll the active day over to today on both dashboard AND timeline (this hook is
@@ -54,15 +54,17 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   const today = useCurrentLocalDate();
   // Null until the settings doc arrives; the hook waits rather than rolling over at a placeholder.
   const { error } = useReconcileActiveDay(childId, today, settings?.defaultWakeTime ?? null);
-  // The wake confirm, or another phone, can open today while the hook waits to retry.
-  const rolloverError = day?.date === today ? undefined : error;
+  // Ahead of this phone's date is a phone in a later time zone, and it is open.
+  const day = activeDay && activeDay.date >= today ? activeDay : null;
+  const dayLoading = activeDayLoading || (activeDay !== null && day === null);
+  // Another phone can open today while this one waits to retry.
+  const rolloverError = day ? undefined : error;
   const { events: actuals, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");
   const { templates } = useV3Templates(childId);
   const drawerSuppressions = useDayDrawerSuppressions(db, childId, day?.id);
 
-  // DOMAIN §2 midnight rule: a brand-new event created while the app is still
-  // showing yesterday's active day (post-midnight, pre-rollover) must land on
-  // today's calendar day, not the stale active day. Edits keep their own day.
+  // DOMAIN §2 midnight rule: a new event saved in the minute after midnight, before
+  // `today` advances, must land on the new calendar day. Edits keep their own day.
   const saveNewEvent = useCallback(
     async (event: Event) => {
       const nowDate = currentLocalDate();
@@ -87,7 +89,9 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
     ...(template ? { template } : {}),
   });
 
-  const { drawer, openCreate, openEdit, close, onSave, onDelete } = useDrawer({
+  // A drawer left open past midnight holds an event of the day it was opened on.
+  const [drawerDayId, setDrawerDayId] = useState<string | undefined>(undefined);
+  const anyDrawer = useDrawer({
     saveEvent,
     deleteOptimistic,
     ...(day?.id
@@ -116,6 +120,16 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
       : {}),
   });
 
+  const drawer: DrawerState = day && drawerDayId === day.id ? anyDrawer.drawer : { open: false };
+  const openCreate = (template: Event) => {
+    setDrawerDayId(day?.id);
+    anyDrawer.openCreate(template);
+  };
+  const openEdit = (event: Event) => {
+    setDrawerDayId(day?.id);
+    anyDrawer.openEdit(event);
+  };
+
   return {
     day,
     dayLoading,
@@ -130,8 +144,8 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
     drawer,
     openCreate,
     openEdit,
-    close,
-    onSave,
-    onDelete,
+    close: anyDrawer.close,
+    onSave: anyDrawer.onSave,
+    onDelete: anyDrawer.onDelete,
   };
 }

@@ -72,13 +72,18 @@ describe("the next morning, before the rollover lands", () => {
   });
 
   it.each([
-    ["is running", { done: false }, /loading timeline/i],
-    ["keeps failing", { done: true, error: new Error("offline") }, /today has not started/i],
-  ])("shows no timeline while the rollover %s", (_name, result, message) => {
+    ["is running", { done: false }, "status", /loading timeline/i],
+    [
+      "keeps failing",
+      { done: true, error: new Error("offline") },
+      "alert",
+      /today has not started/i,
+    ],
+  ])("shows no timeline while the rollover %s", (_name, result, role, message) => {
     morning();
     rollover.result = result;
     renderWithAuth(<TimelinePage />);
-    expect(screen.getByRole("status")).toHaveTextContent(message);
+    expect(screen.getByRole(role)).toHaveTextContent(message);
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
 });

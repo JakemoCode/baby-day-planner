@@ -53,7 +53,7 @@ Sign-in flow + `(authed)` layout already shipped in Plan B.
 - **NextSleepPanel** _(was `NextNapPreview`; renamed + reshaped in §F32 2026-05-17)_ — secondary card. Selector: `nextNap`; adds per-day nap totals.
 - **NowBanner** _(was `CurrentWakeWindowStatus`; renamed + extended in §F32 2026-05-17)_ — wake-window + in-progress sleep banner. Priority: bedtime > nap > wake-window.
 - **Action buttons (context-aware):**
-  - **ContextualActionButton** — single multi-mode button: "End Nap" during an in-progress nap, "Log bottle now" within ±15min of a projected bottle, "End overnight sleep" for the morning wake; hidden otherwise. Replaced the per-action "Start Nap/Bottle Now" buttons (ADR-0001, ADR-0003); everything else auto-promotes at Now-cross (ADR-0006).
+  - **ContextualActionButton** — single multi-mode button: "End Nap" during an in-progress nap, "Log bottle now" within ±15min of a projected bottle; hidden otherwise. Replaced the per-action "Start Nap/Bottle Now" buttons (ADR-0001, ADR-0003); everything else auto-promotes at Now-cross (ADR-0006).
   - **StartDayButton** — context-aware label: "Start New Day" if no Tomorrow Plan, "Start Day from Plan" if one exists. Kebab override: "Start blank instead". Settings toggle: "Always promote Tomorrow Plan if one exists".
   - **FAB (+)** — opens EventEditDrawer in "create extra" mode
 - **EndOfDayCard** — _(retired in §F32 2026-05-17; see `docs/v3/FAST_FOLLOW_COMPLETED.md` §F32)_ Previously replaced primary card after dream feed completes. Dashboard now always shows stats; wake gate replaced with a slim "Wake up" CTA.
