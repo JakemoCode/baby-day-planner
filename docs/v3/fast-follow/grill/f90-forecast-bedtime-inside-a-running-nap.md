@@ -1,42 +1,29 @@
-# §F90: A forecast bedtime can land inside a nap that is still running
+# §F90: The forecast bedtime can land inside a logged nap that is still running
 
-**Source**: second grade of the Scoreboard dashboard PR, 2026-12-22 (a
-P2 there, justified and routed here).
+**Source**: second and third grades of the Scoreboard dashboard PR,
+2026-12-22.
 
 **Status**: `pending`
 
-**What**: the forecast bedtime can follow a nap that is not the latest
-one. The grader's test proves the outcome below. The cause is read, not
-traced: the sleep cascade in `engine/rules/naps.ts` appears to walk nap
-slots in slot order (`nap_1`, `nap_2`, ...), and a nap added with the +
-button takes the next slot number whatever its time.
+**What**: the sleep cascade in `engine/rules/naps.ts` emits the forecast
+bedtime and stops as soon as the next forecast nap would end past the
+bedtime threshold (`naps.ts:97`). It stops before it reads a logged nap
+in a later slot, so the bedtime can start while that nap is running.
 
-Example, default settings, wake 7:00: at 7:15 PM add a nap (it becomes
-`nap_4`, 7:15 to 8:15 PM). While it runs, add a forgotten 4:30 PM nap
-(it becomes `nap_5`). The forecast bedtime is now 8:00 PM, worked out
-from the 4:30 nap, inside Nap 4.
+Example on the app's default settings, wake 7:00: at 5:20 PM the +
+button logs a nap, 5:20 to 6:05 PM (it becomes `nap_5`). At 5:25 PM
+Nap 3's time is corrected in the drawer from 1:35 to 2:05 PM. The
+forecast `nap_4` would now end at 5:35, past the 5:30 threshold, so the
+forecast bedtime is 6:00 PM, inside the logged nap.
 
-At 8:05 PM the dashboard's state line reads "Asleep for the night" and
-the End nap button is gone, because a bedtime the clock has passed
-counts and the night ranks above a nap. The Timeline drawer can still
-end the nap. A sweep over two added naps found this only when the
-running nap started at 7:15 PM or later; one added nap never produced
-it.
+**What the dashboard does about it**: its state line lets a nap that is
+still running win over a bedtime that is only a forecast, so it reads
+"Napping" with End nap until the nap ends
+(`page.napPastForecastBedtime.test.tsx`). A logged bedtime still wins
+over a nap.
 
-**Why it was not patched on the dashboard**: the patch on offer was "a
-logged nap in progress beats a bedtime that is only a forecast". That is
-a display rule covering for a forecast the engine should not produce,
-and it would be the second change to the same line in one PR.
-
-**Options**:
-
-1. Engine: the forecast bedtime follows the latest nap by clock time, so
-   it cannot start before a logged nap ends. Read `docs/v3/ENGINE_SPEC.md`
-   and `DOMAIN.md` §3 first.
-2. Dashboard: rank a logged nap in progress above a forecast bedtime.
-3. Leave it: it needs a nap that starts after 7:15 PM plus a second nap
-   added out of order while the first runs.
-
-**Proof**: `f90-proof.test.tsx.txt` beside this note is the grader's
-failing test. It runs from `src/app/(signed-in-with-child)/` with the
-`.txt` dropped.
+**What is left**: the Timeline draws the forecast bedtime overlapping
+the logged nap, and anything else that reads the forecast bedtime sees
+6:00 PM. Whether the forecast bedtime should move to after the logged
+nap is an engine question: read `docs/v3/ENGINE_SPEC.md` R3 and
+`DOMAIN.md` §3 first.

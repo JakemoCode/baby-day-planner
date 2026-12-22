@@ -47,7 +47,7 @@ Sign-in flow + `(authed)` layout already shipped in Plan B.
 
 **Components / data:**
 - **Scoreboard** _(2026-12-22)_: strip pinned under the header. Ounces fed with the bottle count and ounces pumped with the pump count, both read from the projection, so a forecast bottle the clock has passed counts. The pumped half shows only on a day with a pump.
-- **StateLine** _(2026-12-22; replaced `NowBanner`)_: "Awake", "Napping" or "Asleep for the night" with how long. Priority: bedtime > nap > awake. Holds the "End nap" button during a nap.
+- **StateLine** _(2026-12-22; replaced `NowBanner`)_: "Awake", "Napping" or "Asleep for the night" with how long. Priority: bedtime > nap > awake, except that a bedtime that is only a forecast gives way to a nap still running. Holds the "End nap" button during a nap.
 - **NextEventCard**: the next bottle, nap, bedtime or pump with its time, countdown, owner and putdown time. One "Record ..." button opens that event in the drawer. Selector: `nextDashboardEvent`.
 - **ComingUp** _(2026-12-22)_: every later event today, one row each (time, name, how far off; a nap or bedtime row adds its putdown time). Selector: `comingUp`.
 - A line under the list gives the day's naps and the last bottle.

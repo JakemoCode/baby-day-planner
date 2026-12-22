@@ -90,13 +90,18 @@ export default function DashboardPage() {
   );
   // A recorded bedtime has started only once the clock reaches it: `recorded` also covers one
   // saved for later. Read from `projected` so a forecast bedtime the clock has passed counts.
-  const inProgressBedtime = projected.find(
+  const bedtimeStarted = projected.find(
     (e) =>
       e.type === "bedtime" &&
       !isRenderSynthetic(e) &&
       e.lifecycle.state === "recorded" &&
       e.startTime <= nowMinutes,
   );
+  // A forecast bedtime gives way to a nap that is still running; a logged one does not.
+  const inProgressBedtime =
+    bedtimeStarted && inProgressNap && isEngineEmittedId(bedtimeStarted.id)
+      ? undefined
+      : bedtimeStarted;
 
   // Only rewrite to the deterministic id when the source is an engine projection —
   // never overwrite an actual's original doc id (would orphan legacy docs).

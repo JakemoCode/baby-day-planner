@@ -102,6 +102,19 @@ describe("state line with a bedtime stored for later", () => {
     expect(screen.queryByRole("button", { name: "End nap" })).not.toBeNull();
   });
 
+  it("a logged bedtime that has started wins over a nap still running", () => {
+    const nap = stored({
+      id: "recorded_nap_4",
+      eventKey: "nap_4",
+      type: "nap",
+      startTime: 18 * 60 + 45,
+      endTime: 19 * 60 + 45,
+    });
+    renderAt(19 * 60 + 40, [nap, bedtime]);
+    expect(stateLine()).toBe("Asleep for the night");
+    expect(screen.queryByRole("button", { name: "End nap" })).toBeNull();
+  });
+
   it("Record bedtime then Save, before bedtime, leaves the baby awake", async () => {
     const now = 18 * 60 + 50;
     const first = renderAt(now);
