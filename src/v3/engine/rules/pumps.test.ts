@@ -197,33 +197,6 @@ describe("R9.4 — reality wins: a projected pump never lands on a manually-ente
     expect(pumpStarts).toEqual([7 * 60, 7 * 60 + 25, 11 * 60]);
   });
 
-  it("a short-duration candidate whose block ends before a committed block survives", () => {
-    // Second entry at 9:30 with an explicit 10-min duration ends at 9:40, before the
-    // committed 9:45–10:10 block — no overlap (the default 25-min duration WOULD overlap),
-    // so it must not be suppressed.
-    const manual = aRecordedPump(9 * 60 + 45, "pump_uuid_late", 25);
-
-    const ctx = aContext({
-      day: aDay({ wakeTime: 7 * 60 }),
-      settings: aSettings({
-        pumpTimes: [{ time: 7 * 60 }, { time: 9 * 60 + 30, durationMinutes: 10 }],
-        pumpOwnerSlot: "parent2",
-      }),
-      actuals: [manual],
-    });
-
-    const out = projectDay(
-      { day: ctx.day, settings: ctx.settings, actuals: ctx.actuals, nowMinutes: ctx.nowMinutes },
-      { rules: ALL },
-    );
-
-    const pumpStarts = out
-      .filter((e) => e.type === "pump")
-      .map((p) => p.startTime)
-      .sort((a, b) => a - b);
-    expect(pumpStarts).toEqual([7 * 60, 9 * 60 + 30, 9 * 60 + 45]);
-  });
-
   it("a manual pump that does not overlap any projection leaves the scheduled pumps intact", () => {
     // Manual overnight pump at 3:00 must NOT suppress the 6:00→wake morning pump.
     const manual = aRecordedPump(3 * 60, "pump_overnight_uuid");
@@ -253,6 +226,52 @@ describe("R9.4 — reality wins: a projected pump never lands on a manually-ente
       .sort((a, b) => a - b);
     // overnight 3:00 (manual) + 7:00 (wake-anchored) + 10:00 scheduled.
     expect(pumpStarts).toEqual([3 * 60, 7 * 60, 10 * 60]);
+  });
+});
+
+describe("R9.4: pumps stored before entries were stamped", () => {
+  const SCHEDULE = [{ time: 6 * 60 }, { time: 11 * 60 }, { time: 16 * 60 }];
+  const starts = (wakeTime: number, actuals: Event[]) =>
+    projectDay(
+      {
+        day: aDay({ wakeTime }),
+        settings: aSettings({ pumpTimes: SCHEDULE, pumpOwnerSlot: "parent2" }),
+        actuals,
+        nowMinutes: 12 * 60,
+      },
+      { rules: ALL },
+    )
+      .filter((e) => e.type === "pump")
+      .map((p) => p.startTime);
+
+  it("a key that matches no entry is the first pump, however far wake has moved", () => {
+    expect(starts(10 * 60, [aRecordedPump(415, "pump_06:55")])).toEqual([415, 660, 960]);
+  });
+
+  it("a key that matches an entry fills it at any logged time", () => {
+    expect(starts(420, [aRecordedPump(9 * 60, "pump_11:00")])).toEqual([420, 540, 960]);
+  });
+
+  it.each([
+    [90, [420, 570, 960]],
+    [91, [420, 569, 660, 960]],
+  ])("an unkeyed pump %i min from an entry", (gap, expected) => {
+    expect(starts(420, [aRecordedPump(660 - gap, "pump_uuid")])).toEqual(expected);
+  });
+
+  it("unkeyed pumps take entries in start-time order, after the keyed ones", () => {
+    const late = aRecordedPump(650, "pump_uuid_b");
+    const early = aRecordedPump(600, "pump_uuid_a");
+    expect(starts(420, [late, early])).toEqual([420, 600, 650, 960]);
+    const keyed = aRecordedPump(660, "pump_11:00");
+    expect(starts(420, [late, keyed])).toEqual([420, 650, 660, 960]);
+  });
+
+  it("a stored stamp wins over the key and the time", () => {
+    const extra: Event = { ...aRecordedPump(660, "pump_uuid"), pumpEntry: null };
+    expect(starts(420, [extra])).toEqual([420, 660, 660, 960]);
+    const third: Event = { ...aRecordedPump(600, "pump_uuid"), pumpEntry: 2 };
+    expect(starts(420, [third])).toEqual([420, 600, 660]);
   });
 });
 
