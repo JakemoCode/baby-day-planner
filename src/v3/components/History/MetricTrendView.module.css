@@ -121,6 +121,8 @@
 }
 
 .tableSection {
+  /* Holds the visually hidden table header; without it the page scrolls past the tab bar. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
