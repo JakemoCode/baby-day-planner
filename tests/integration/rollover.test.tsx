@@ -221,6 +221,24 @@ describe("one path from yesterday to today (emulator-backed)", () => {
     expect(await getDay(testDb, CHILD, YESTERDAY_ID)).toBeNull();
   });
 
+  it("leaves tonight's bedtime alone when it was planned after the first try", async () => {
+    await createDay(testDb, aDay());
+    await rollover();
+    await createEvent(
+      testDb,
+      CHILD,
+      anOpenBedtime({
+        startTime: 19 * 60,
+        lifecycle: { state: "recorded", annotatedAt: 10 * 60 },
+      }),
+    );
+
+    await rollover({ confirmedWakeTime: 6 * 60 + 30, nowMinutes: 6 * 60 + 42 });
+
+    expect(await spans(TODAY_ID)).toEqual([[19 * 60, 7 * 60 + 1440, "recorded"]]);
+    expect(await spans(YESTERDAY_ID)).toEqual([]);
+  });
+
   it("leaves a bedtime open when the baby went back down after the confirmed wake", async () => {
     await createDay(testDb, aDay());
     await rollover();

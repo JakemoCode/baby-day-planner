@@ -180,7 +180,8 @@ describe("wake-failed notice", () => {
     expect(rolloverToTodayMock).toHaveBeenLastCalledWith(
       expect.anything(),
       expect.any(String),
-      expect.objectContaining({ confirmedWakeTime: 6 * 60 + 42 }),
+      // The clock at the first tap (6:42 AM), not at the retry (noon).
+      expect.objectContaining({ confirmedWakeTime: 6 * 60 + 42, nowMinutes: 6 * 60 + 42 }),
     );
     expect(screen.queryByRole("alert")).toBeNull();
   });
