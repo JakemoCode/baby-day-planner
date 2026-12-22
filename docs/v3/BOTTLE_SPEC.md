@@ -88,7 +88,7 @@ Two consequences the implementation must honor:
 PR #301's `recorded_bottle_t<startTime>` id exists **solely** to make two devices
 auto-promoting the same forecast converge to one doc. If §3.1 lands (projections
 never auto-persist; recorded bottles are created only by **explicit single-user
-actions** — log-feed, FAB-add — plus a **single-writer** day-close snapshot), then:
+actions** — log-feed, FAB-add — plus the day-close snapshot, which only creates missing docs), then:
 
 - Recorded bottles can use a **uuid** (`<type>_<uuid>`), exactly like pumps/extras.
   One tap = one id; no concurrency; no zombie.

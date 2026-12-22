@@ -35,7 +35,7 @@ PRs #165 → #168)** — major reshape of how naps + bedtime persist:
   cursor uses raw endTime.
 - "Start Nap Now" / "Start Bedtime Now" mint full events with
   endTime placeholders (`now + napLen` and `nextDayAt(defaultWakeTime)`
-  respectively); "End Nap" / "End Bedtime" do `TIME_EDIT → completed`.
+  respectively); "End Nap" and the wake edit do `TIME_EDIT → completed`.
 - Render pipeline (`src/v3/ui/renderProjection.ts`) has three passes:
   dream-feed-label → effectiveEnd-bake → putdown-expand. R6.8 gate
   suppresses putdown chips inside in-progress sleep blocks.

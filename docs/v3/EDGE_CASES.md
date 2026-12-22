@@ -902,12 +902,12 @@
 - **Rule(s)**: R18.6
 - **Source**: rule-derived
 
-### EC-DA6: Day without wakeTime shows wake gate
+### EC-DA6: No open day shows the loading state
 - **Given**: day.wakeTime is undefined (or no day yet)
 - **When**: dashboard mounts
-- **Then**: shows a slim "Wake up" CTA (§F32, 2026-05-18); tapping seeds default settings if absent then calls `startNewDay` anchored at `settings.defaultWakeTime` (not wall-clock).
-- **Rule(s)**: R14.3, R14.4
-- **Source**: §F32 spec §E + page.tsx wake-gate
+- **Then**: shows the loading state until the rollover opens today, or "Today has not started" while it keeps failing.
+- **Rule(s)**: R14.1, R14.3
+- **Source**: page.tsx loading gate + RolloverFailed.tsx
 
 ### EC-DA7: useEvents skips subscription when no dayId
 - **Given**: dashboard before "Start New Day" tapped (dayId="")

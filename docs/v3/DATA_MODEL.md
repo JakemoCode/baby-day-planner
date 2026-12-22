@@ -245,7 +245,7 @@ morning's rollover lands.
 
 ### R14.3 A day without `wakeTime` can't project
 
-Engine returns empty events. Dashboard shows the "Start New Day" prompt.
+Engine returns empty events. The dashboard stays on its loading state.
 
 ### R14.4 The new day begins when bedtime ends
 
@@ -257,7 +257,8 @@ two are the same action, expressed from yesterday's frame of reference.
 
 A bedtime stored on a day is always that day's night. Neither path touches a
 bedtime on today. A bedtime first logged after midnight is therefore taken as
-tonight's: a known, accepted gap, because it almost never happens.
+tonight's, and today shows no naps or bottles until it is deleted or its time
+is changed: a known, accepted gap, because it almost never happens.
 
 - **Why**: between bedtime start and bedtime end, the engine assumes
   the baby is asleep. Modeling overnight as a single duration removes

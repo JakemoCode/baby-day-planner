@@ -64,8 +64,7 @@ export async function getDayByDate(
 /**
  * Get the day doc for a calendar date, lazy-creating a `planned` doc if absent.
  * Uses `planned` (not `active`) so existing active-day subscriptions are unaffected.
- * A later `startNewDay`/`promoteFromPlan` for the same date overwrites this stub
- * in place (same deterministic id) — planned→active, event subcollection intact.
+ * `rolloverToToday` later opens the same doc in place, with its events intact.
  */
 export async function getOrCreatePlannedDay(
   db: Firestore,
@@ -86,8 +85,13 @@ export async function getOrCreatePlannedDay(
     suppressedDreamFeed: false,
     suppressedNapKeys: [],
   };
-  await setDoc(dayRef(db, childId, newDay.id), newDay);
-  return newDay;
+  // Another phone can open the day after the lookup, and a plain write would close it.
+  return runWithToken(db, async (tx) => {
+    const ref = dayRef(db, childId, newDay.id);
+    const opened = (await tx.get(ref)).data();
+    if (!opened) tx.set(ref, newDay);
+    return opened ?? newDay;
+  });
 }
 
 export async function archiveDay(db: Firestore, childId: string, dayId: string): Promise<void> {
