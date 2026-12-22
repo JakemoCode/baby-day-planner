@@ -42,5 +42,6 @@
 - [§F56](./fast-follow/completed/f56-recurring-event-drawer-heading-shows-the.md)
 - [§F65](./fast-follow/completed/f65-delete-recurring-event-from-todays-timeline.md)
 - [§F74](./fast-follow/completed/f74-retire-bottlesperday-field.md)
+- [§F76](./fast-follow/completed/f76-pump-overlap-large-wake-move.md)
 - [§F77](./fast-follow/completed/f77-drawer-isself-bottle-key-collision.md)
 

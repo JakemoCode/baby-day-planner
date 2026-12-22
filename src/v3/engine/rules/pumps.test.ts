@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { aContext, aDay, aSettings } from "../../__tests__/factories";
-import type { Event } from "../../schemas";
+import type { Event, PumpSession } from "../../schemas";
 import { NO_OWNER } from "../../schemas";
 import type { Rule } from "../evaluator";
 import { projectDay } from "../projectDay";
@@ -137,7 +137,7 @@ describe("R9.1 — eventKey deduplication across collisions", () => {
   });
 });
 
-describe("R9.4 — reality wins: a projected pump never lands on a manually-entered pump block", () => {
+describe("R9.4 — reality wins: a manually-entered pump near an entry replaces its forecast", () => {
   it("a manually-added pump block (uuid key) suppresses the wake-anchored projection that overlaps it", () => {
     // Kelly adds a pump session at wake (uuid eventKey, so the time-based dedup
     // never matches it), then the wake-anchored first pump re-projects on top.
@@ -197,33 +197,6 @@ describe("R9.4 — reality wins: a projected pump never lands on a manually-ente
     expect(pumpStarts).toEqual([7 * 60, 7 * 60 + 25, 11 * 60]);
   });
 
-  it("a short-duration candidate whose block ends before a committed block survives", () => {
-    // Second entry at 9:30 with an explicit 10-min duration ends at 9:40, before the
-    // committed 9:45–10:10 block — no overlap (the default 25-min duration WOULD overlap),
-    // so it must not be suppressed.
-    const manual = aRecordedPump(9 * 60 + 45, "pump_uuid_late", 25);
-
-    const ctx = aContext({
-      day: aDay({ wakeTime: 7 * 60 }),
-      settings: aSettings({
-        pumpTimes: [{ time: 7 * 60 }, { time: 9 * 60 + 30, durationMinutes: 10 }],
-        pumpOwnerSlot: "parent2",
-      }),
-      actuals: [manual],
-    });
-
-    const out = projectDay(
-      { day: ctx.day, settings: ctx.settings, actuals: ctx.actuals, nowMinutes: ctx.nowMinutes },
-      { rules: ALL },
-    );
-
-    const pumpStarts = out
-      .filter((e) => e.type === "pump")
-      .map((p) => p.startTime)
-      .sort((a, b) => a - b);
-    expect(pumpStarts).toEqual([7 * 60, 9 * 60 + 30, 9 * 60 + 45]);
-  });
-
   it("a manual pump that does not overlap any projection leaves the scheduled pumps intact", () => {
     // Manual overnight pump at 3:00 must NOT suppress the 6:00→wake morning pump.
     const manual = aRecordedPump(3 * 60, "pump_overnight_uuid");
@@ -253,6 +226,95 @@ describe("R9.4 — reality wins: a projected pump never lands on a manually-ente
       .sort((a, b) => a - b);
     // overnight 3:00 (manual) + 7:00 (wake-anchored) + 10:00 scheduled.
     expect(pumpStarts).toEqual([3 * 60, 7 * 60, 10 * 60]);
+  });
+});
+
+describe("R9.1: pump length", () => {
+  it("is the entry's own duration, else the default", () => {
+    const settings = aSettings({
+      pumpTimes: [{ time: 6 * 60, durationMinutes: 40 }, { time: 11 * 60 }],
+      defaultPumpDurationMinutes: 25,
+    });
+    const pumps = projectDay({
+      day: aDay({ wakeTime: 420 }),
+      settings,
+      actuals: [],
+      nowMinutes: 0,
+    });
+    expect(pumps.filter((e) => e.type === "pump").map((p) => p.endTime! - p.startTime)).toEqual([
+      40, 25,
+    ]);
+  });
+});
+
+describe("R9.4: a pump with no stored entry is matched by time", () => {
+  const starts = (actuals: Event[], times = [6, 11, 16]) =>
+    projectDay(
+      {
+        day: aDay({ wakeTime: 420 }),
+        settings: aSettings({ pumpTimes: times.map((h) => ({ time: h * 60 })) }),
+        actuals,
+        nowMinutes: 12 * 60,
+      },
+      { rules: ALL },
+    )
+      .filter((e) => e.type === "pump")
+      .map((p) => p.startTime);
+
+  it.each([
+    [90, [420, 570, 960]],
+    [91, [420, 569, 660, 960]],
+  ])("%i min from an entry", (gap, expected) => {
+    expect(starts([aRecordedPump(660 - gap, "pump_uuid")])).toEqual(expected);
+  });
+
+  it.each([[[6, 9, 11]], [[6, 11, 9]]])(
+    "halfway between two entries it fills the earlier one, listed as %j",
+    (times) => {
+      expect(starts([aRecordedPump(600, "pump_uuid")], times)).toEqual([420, 600, 660]);
+    },
+  );
+
+  it("a stored entry wins over the time", () => {
+    const third: Event = { ...aRecordedPump(600, "pump_uuid"), pumpEntry: 2 };
+    expect(starts([third])).toEqual([420, 600, 660]);
+  });
+});
+
+describe("R9.4: which open entries are still forecast", () => {
+  const starts = (pumpTimes: PumpSession[], pump: Event) =>
+    projectDay({
+      day: aDay({ wakeTime: 420 }),
+      settings: aSettings({ pumpTimes, defaultPumpDurationMinutes: 25 }),
+      actuals: [pump],
+      nowMinutes: 0,
+    })
+      .filter((e) => e.type === "pump")
+      .map((p) => p.startTime);
+
+  it("a short forecast that ends as a logged pump starts is kept", () => {
+    const morning: Event = { ...aRecordedPump(585, "pump_07:00"), pumpEntry: 0 };
+    const times = [{ time: 360 }, { time: 570, durationMinutes: 15 }];
+    expect(starts(times, morning)).toEqual([570, 585]);
+  });
+
+  it.each([
+    ["starts inside the forecast", 430, [430]],
+    ["would run into it at the default length", 396, [396]],
+    ["would end as it starts", 395, [395, 420]],
+  ])("a logged pump saved without an end time that %s", (_, start, expected) => {
+    const { endTime: _end, ...open } = aRecordedPump(start, "pump_08:30");
+    expect(starts([{ time: 360 }, { time: 510 }], { ...open, pumpEntry: 1 })).toEqual(expected);
+  });
+
+  it("a logged pump longer than the default hides a forecast its own end reaches", () => {
+    const long: Event = { ...aRecordedPump(380, "pump_08:30", 50), pumpEntry: 1 };
+    expect(starts([{ time: 360 }, { time: 510 }], long)).toEqual([380]);
+  });
+
+  it("one whose key is already stored is not, since saving it would overwrite that pump", () => {
+    const moved: Event = { ...aRecordedPump(780, "pump_16:00"), pumpEntry: 1 };
+    expect(starts([{ time: 360 }, { time: 660 }, { time: 960 }], moved)).toEqual([420, 780]);
   });
 });
 

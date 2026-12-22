@@ -1,16 +1,19 @@
 /**
- * R9.1 — Project a pump block for each settings.pumpTimes entry.
+ * R9.1 — Project a pump block for each settings.pumpTimes entry no logged pump fills or
+ * overlaps (R9.4).
  * First entry anchors to day.wakeTime (R9.3). Eventkey = pump_HH:MM (R9.2).
- * Existing event with same key suppresses projection (R9.4).
  */
 
-import type { Context, Event, TimeMin } from "../../schemas";
+import type { Context, Event, PumpSession, TimeMin } from "../../schemas";
 import { isRecorded } from "../../schemas";
 import type { Rule } from "../evaluator";
 import { hasType, projectedEvent } from "../helpers";
 import { missingScheduledEvents } from "./missingScheduledEvents";
 
 const isPump = hasType("pump");
+
+/** Fitted to this household's data; see the replay in the PR that added it. */
+const MAX_MINUTES_FROM_ENTRY = 90;
 
 const RuleProjectPumps: Rule = {
   id: "R9.1",
@@ -19,63 +22,63 @@ const RuleProjectPumps: Rule = {
   produces: (events, ctx) => {
     const missing = missingPumps(events, ctx);
     if (missing.length === 0) return events;
-    return [
-      ...events,
-      ...missing.map((t) => buildProjectedPump(ctx, t.startTime, t.eventKey, t.durationMinutes)),
-    ];
+    return [...events, ...missing.map((entry) => buildProjectedPump(ctx, entry))];
   },
 };
 
-type PumpTarget = { startTime: TimeMin; eventKey: string; durationMinutes?: number };
+type PumpEntry = Required<PumpSession> & { index: number };
+
+/** The day's schedule: the first entry moved to wake (R9.3), entries at one time as one. */
+function pumpEntries(ctx: Context): PumpEntry[] {
+  const { wakeTime } = ctx.day;
+  const entries = ctx.settings.pumpTimes.map((s, index) => ({
+    index,
+    time: index === 0 && wakeTime !== undefined ? wakeTime : s.time,
+    durationMinutes: s.durationMinutes ?? ctx.settings.defaultPumpDurationMinutes,
+  }));
+  return entries.filter((e, i) => entries.findIndex((o) => o.time === e.time) === i);
+}
 
 /**
- * Builds candidate pump targets (R9.3 wake-anchor on first entry, R9.4 dedup by eventKey)
- * then filters out any whose key already exists in the event pool.
+ * R9.4 matching: which entry does a pump fill? A tapped forecast stored its entry, a fact. Any
+ * other pump is matched afresh each time, because correcting wake or a pump changes the answer.
  */
-function missingPumps(events: readonly Event[], ctx: Context): PumpTarget[] {
-  const sessions = ctx.settings.pumpTimes;
-  if (sessions.length === 0) return [];
-  const anchored = sessions.map((s, i) => {
-    if (i === 0 && ctx.day.wakeTime !== undefined) {
-      return { ...s, time: ctx.day.wakeTime };
-    }
-    return s;
-  });
-  // Dedup by eventKey (first occurrence wins) in case of time collision.
-  const seen = new Set<string>();
-  const candidates: PumpTarget[] = [];
-  for (const s of anchored) {
-    const eventKey = pumpEventKey(s.time);
-    if (seen.has(eventKey)) continue;
-    seen.add(eventKey);
-    candidates.push({
-      startTime: s.time,
-      eventKey,
-      ...(s.durationMinutes !== undefined ? { durationMinutes: s.durationMinutes } : {}),
-    });
+function filledEntries(entries: readonly PumpEntry[], pumps: readonly Event[]): Set<number> {
+  const filled = new Set(pumps.flatMap((p) => p.pumpEntry ?? []));
+  for (const { startTime, pumpEntry } of pumps) {
+    if (pumpEntry !== undefined) continue;
+    const gap = (e: PumpEntry) => Math.abs(e.time - startTime);
+    const [nearest] = [...entries].sort((a, b) => gap(a) - gap(b) || a.time - b.time);
+    if (nearest && gap(nearest) <= MAX_MINUTES_FROM_ENTRY) filled.add(nearest.index);
   }
-  const existingPumps = events.filter(isPump);
-  // R9.4: reality wins. The wake-anchored first pump's eventKey encodes the moving
-  // wake time, so eventKey dedup alone misses a manually-entered pump it now lands
-  // on (a uuid-keyed FAB-add, or one frozen at a prior wake). The projected block
-  // has no delete affordance, so we suppress it at the source: drop any candidate
-  // whose block overlaps a committed pump block.
-  const committed = existingPumps.filter((p) => isRecorded(p.lifecycle));
-  const fallbackDuration = ctx.settings.defaultPumpDurationMinutes;
-  return missingScheduledEvents(candidates, existingPumps).filter(
-    (c) => !overlapsCommittedPump(c, fallbackDuration, committed),
+  return filled;
+}
+
+function missingPumps(events: readonly Event[], ctx: Context): PumpEntry[] {
+  const pumps = events.filter(isPump);
+  const entries = pumpEntries(ctx);
+  const filled = filledEntries(entries, pumps);
+  const open = entries
+    .filter((e) => !filled.has(e.index))
+    .map((e) => ({ ...e, eventKey: pumpEventKey(e.time) }));
+  const committed = pumps.filter((p) => isRecorded(p.lifecycle));
+  const { defaultPumpDurationMinutes } = ctx.settings;
+  // The key becomes the doc id on save, so one already stored must not be offered again.
+  return missingScheduledEvents(open, pumps).filter(
+    (e) => !overlapsCommittedPump(e, committed, defaultPumpDurationMinutes),
   );
 }
 
-/** True if the candidate pump's projected block intersects any committed pump block. */
+/** R9.4 guard: would this forecast be drawn over a pump that happened? It has no delete button. */
 function overlapsCommittedPump(
-  candidate: PumpTarget,
-  fallbackDuration: number,
+  entry: PumpEntry,
   committed: readonly Event[],
+  defaultDuration: number,
 ): boolean {
-  const start = candidate.startTime;
-  const end = start + (candidate.durationMinutes ?? fallbackDuration);
-  return committed.some((p) => p.endTime !== undefined && start < p.endTime && p.startTime < end);
+  const end = entry.time + entry.durationMinutes;
+  return committed.some(
+    (p) => entry.time < (p.endTime ?? p.startTime + defaultDuration) && p.startTime < end,
+  );
 }
 
 /** Format a TimeMin as `pump_HH:MM` (zero-padded, 24-hour, cross-day safe). */
@@ -89,24 +92,20 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
-function buildProjectedPump(
-  ctx: Context,
-  startTime: TimeMin,
-  eventKey: string,
-  durationOverride?: number,
-): Event {
-  const duration = durationOverride ?? ctx.settings.defaultPumpDurationMinutes;
-  return projectedEvent({
+function buildProjectedPump(ctx: Context, entry: PumpEntry): Event {
+  const eventKey = pumpEventKey(entry.time);
+  const event = projectedEvent({
     ctx,
     id: `proj_${eventKey}`,
     eventKey,
     type: "pump",
     kind: "block",
-    startTime,
-    endTime: startTime + duration,
+    startTime: entry.time,
+    endTime: entry.time + entry.durationMinutes,
     label: "Pump",
     owner: { slot: ctx.settings.pumpOwnerSlot },
   });
+  return { ...event, pumpEntry: entry.index };
 }
 
 export const RULES: Rule[] = [RuleProjectPumps];

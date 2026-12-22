@@ -708,12 +708,17 @@ replaces nap_N with bedtime where `bedtime.startTime = nap_N.startTime`.
 
 ### R9.1 Pumps are emitted from `settings.pumpTimes`
 
-Each entry is `"HH:MM"`; engine emits a projected pump at each time
-unless an actual pump already exists for that eventKey.
+Each entry has a `time` and an optional duration; the engine emits one
+projected pump per entry unless a logged pump fills that entry or
+overlaps its block (R9.4).
 
 ### R9.2 Pump eventKey is `pump_${HH:MM}`
 
-The time is encoded in the key so dedupe works (R9.4).
+The key names the forecast's time and becomes the doc id on save
+(`recorded_pump_HH:MM`). It does not say which entry a logged pump fills;
+`pumpEntry` does (R9.4). Two entries at the same time share a key, so
+they forecast one pump, and a key already stored that day is not
+forecast again.
 
 ### R9.3 First pump of the day anchors to `day.wakeTime`
 
@@ -723,23 +728,27 @@ Override: if `day.wakeTime` is set AND there's at least one entry in
 - **Why**: nursing parents pump first thing in the morning; settings
   shouldn't have to track day-by-day variation in wake time.
 
-### R9.4 Reality wins: an actual pump suppresses a projected one
+### R9.4 Reality wins: a logged pump fills one entry
 
-Two suppression paths, both "reality wins":
+An entry a logged pump fills is not forecast. Which entry that is:
 
-1. **Same eventKey** — if an actual pump exists with eventKey
-   `pump_07:00`, no projected pump is emitted at that key.
-2. **Block overlap** — a projected pump whose block overlaps any
-   committed (recorded/completed) pump block is dropped. This catches
-   the manually-added pump (uuid eventKey, so path 1 misses it) and the
-   wake-anchored first pump (R9.3) whose key encodes the *moving* wake
-   time: once a morning pump is entered, re-anchoring after a wake-time
-   edit must not project a second block on top of it. The projected
-   block has no delete affordance, so it is suppressed at the source.
+1. **Tapped forecast.** Logging a forecast stores its entry as
+   `pumpEntry`, the index in `settings.pumpTimes`. It fills that entry
+   for the day, wherever the pump or `day.wakeTime` later moves.
+2. **Any other pump** (+ button, or stored before the field existed) is
+   matched on every projection to the entry nearest its start, if that
+   is within 90 minutes. On a tie it takes the earlier entry.
+3. A pump whose nearest entry is farther, or already filled, is an extra
+   and removes no forecast.
 
-   Limitation: blocks fully separate if wake is moved more than one
-   pump-block width past the manual pump; that residual is tracked in
-   FAST_FOLLOW.
+Separately, a forecast whose block overlaps a logged pump's block is not
+drawn, whichever entry that pump fills, because a forecast cannot be
+deleted. Blocks that only touch do not overlap. A logged pump with no end
+time is taken to last the default pump length.
+
+Entries at the same time count as one. `pumpEntry` is a position, so
+adding, removing or reordering pump times mid-day can make a tapped pump
+point at a different entry until the next day.
 
 ### R9.5 Pumps are `kind: "instant"` chips
 

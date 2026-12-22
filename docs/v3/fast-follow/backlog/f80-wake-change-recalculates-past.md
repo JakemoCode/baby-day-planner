@@ -22,5 +22,3 @@ nap and bottle.
 To settle first:
 - Saved guesses would count in History as if someone had logged them.
 - An unlogged event earlier than the new wake time cannot stay where it is.
-- A kept morning pump sits beside the re-anchored first pump (R9.3), the
-  same duplicate as §F76.

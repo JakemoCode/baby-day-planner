@@ -145,6 +145,11 @@ export type Event = {
   realizedForecast?: boolean;
   /** pump only. Per-side recorded output in ounces; session total = left + right. */
   pumpVolumeOz?: { left: number; right: number };
+  /**
+   * pump only. Index of the `settings.pumpTimes` entry this pump was forecast for, kept when
+   * the forecast is logged. Absent on a + pump, which the engine matches by time (R9.4).
+   */
+  pumpEntry?: number;
 
   /**
    * Render-only flag. true ⇒ renderer prepends a virtual putdown block.
