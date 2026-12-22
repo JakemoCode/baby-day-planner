@@ -464,7 +464,7 @@ describe("v3 days repository", () => {
   // -------------------------------------------------------------------------
 
   const recordedBedtime = (overrides: Partial<Event> = {}): Event => ({
-    id: "bedtime",
+    id: "recorded_bedtime",
     dayId: "day-yesterday",
     eventKey: "bedtime",
     type: "bedtime",
@@ -537,8 +537,6 @@ describe("v3 days repository", () => {
   });
 
   describe("editWakeTime", () => {
-    const aBedtime = (overrides: Partial<Event>) =>
-      recordedBedtime({ id: "recorded_bedtime", ...overrides });
     const eve = { id: "day-child-1-2026-05-08", date: "2026-05-08", status: "archived" } as const;
     const bedtimes = async (database: Firestore, dayId: string) =>
       (await listEvents(database, "child-1", dayId)).map((e) => [
@@ -557,7 +555,7 @@ describe("v3 days repository", () => {
       await createEvent(
         database,
         "child-1",
-        aBedtime({ dayId: eve.id, startTime: 20 * 60, lifecycle }),
+        recordedBedtime({ dayId: eve.id, startTime: 20 * 60, lifecycle }),
       );
 
       await editWakeTime(database, "child-1", "day-today", 6 * 60);
@@ -572,7 +570,7 @@ describe("v3 days repository", () => {
       await createDay(database, day(eve));
       await createDay(database, day({ ...eve, id: lived }));
       await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
-      await createEvent(database, "child-1", aBedtime({ dayId: lived, startTime: 1200 }));
+      await createEvent(database, "child-1", recordedBedtime({ dayId: lived, startTime: 1200 }));
 
       await editWakeTime(database, "child-1", "day-today", 6 * 60);
 
@@ -582,7 +580,7 @@ describe("v3 days repository", () => {
     it("leaves tonight's bedtime alone", async () => {
       const database = db();
       await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
-      const tonight = aBedtime({ dayId: "day-today", startTime: 19 * 60 });
+      const tonight = recordedBedtime({ dayId: "day-today", startTime: 19 * 60 });
       await createEvent(database, "child-1", tonight);
 
       await editWakeTime(database, "child-1", "day-today", 6 * 60);

@@ -1,10 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Firestore } from "firebase/firestore";
-import type { Day } from "../schemas";
+import { NO_OWNER, type Day, type Event } from "../schemas";
 import { aDay, aSettings } from "../__tests__/factories";
 
 const createEvent = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
+const deliver = vi.hoisted((): Record<string, (events: Event[]) => void> => ({}));
 const stored = vi.hoisted(() => ({ day: null as Day | null }));
 const rollover = vi.hoisted(() => ({ result: {} as { done: boolean; error?: Error } }));
 
@@ -13,7 +14,10 @@ vi.mock("../repositories/events", () => ({
   createEvent,
   updateEvent: vi.fn(async () => {}),
   deleteEvent: vi.fn(async () => {}),
-  watchEvents: () => () => {},
+  watchEvents: (_db: unknown, _child: string, dayId: string, cb: (events: Event[]) => void) => {
+    deliver[dayId] = cb;
+    return () => {};
+  },
 }));
 vi.mock("./useV3Day", () => ({ useV3Day: () => ({ day: stored.day, loading: false }) }));
 vi.mock("./useV3Settings", () => {
@@ -63,6 +67,37 @@ describe("the next morning, before the rollover lands", () => {
     rerender();
     expect(result.current.day?.id).toBe("day-20");
     expect(result.current.drawer.open).toBe(false);
+  });
+
+  it("offers nothing of yesterday's while today's events are still arriving", () => {
+    const { result, rerender } = renderHook(() => useDayPageState({} as Firestore, "child-1"));
+    const nap: Event = {
+      id: "recorded_nap_1",
+      dayId: "day-19",
+      eventKey: "nap_1",
+      type: "nap",
+      kind: "block",
+      label: "Nap 1",
+      startTime: 540,
+      endTime: 600,
+      hasPutdown: false,
+      owner: NO_OWNER,
+      lifecycle: { state: "completed", committedAt: 600 },
+    };
+    act(() => deliver["day-19"]!([nap]));
+    expect(result.current.actuals).toEqual([nap]);
+
+    morning();
+    stored.day = aDay({ id: "day-20", date: "2026-12-20", wakeTime: 420 });
+    rerender();
+    expect(result.current.actuals).toEqual([]);
+    expect(result.current.projected.map((e) => e.dayId)).not.toContain("day-19");
+  });
+
+  it("shows no timeline while the first day is being opened", () => {
+    stored.day = null;
+    renderWithAuth(<TimelinePage />);
+    expect(screen.getByRole("status")).toHaveTextContent(/loading timeline/i);
   });
 
   it("keeps showing a day that is ahead of this phone's date", () => {

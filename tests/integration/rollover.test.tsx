@@ -20,6 +20,7 @@ import {
   listArchivedDaysInRange,
   promoteFromPlan,
   rolloverToToday,
+  startNewDay,
 } from "../../src/v3/repositories/days";
 import { createEvent, listEvents } from "../../src/v3/repositories/events";
 import { saveSettings } from "../../src/v3/repositories/settings";
@@ -37,6 +38,9 @@ vi.mock("@/lib/firebase/client", () => ({
   },
 }));
 
+/** Runs once, just before the next transaction. */
+let beforeTransaction: (() => Promise<unknown>) | undefined;
+
 /** Set to answer the next `getDocs` from an old snapshot, as the SDK's cache does while offline. */
 let cachedDays: QuerySnapshot | undefined;
 
@@ -44,6 +48,12 @@ vi.mock("firebase/firestore", async (importActual) => {
   const sdk = await importActual<typeof FirestoreSdk>();
   return {
     ...sdk,
+    runTransaction: async (...args: Parameters<typeof sdk.runTransaction>) => {
+      const race = beforeTransaction;
+      beforeTransaction = undefined;
+      await race?.();
+      return sdk.runTransaction(...args);
+    },
     getDocs: (...args: Parameters<typeof sdk.getDocs>) => {
       const cached = cachedDays;
       cachedDays = undefined;
@@ -246,6 +256,57 @@ describe("rolling over to today (emulator-backed)", () => {
     expect(await getDay(testDb, CHILD, TODAY_ID)).toBeNull();
   });
 
+  it("does not blank a today that another phone closes meanwhile", async () => {
+    await createDay(testDb, aDay({ status: "planned" }));
+    await createDay(testDb, aDay({ id: TODAY_ID, date: TODAY, wakeTime: 6 * 60 + 42 }));
+    beforeTransaction = () =>
+      startNewDay(testDb, CHILD, { newDate: addDays(TODAY, 1), newWakeTime: 7 * 60 });
+
+    await expect(rollover()).rejects.toThrow(/retry/);
+
+    expect(await getDay(testDb, CHILD, TODAY_ID)).toMatchObject({
+      status: "archived",
+      wakeTime: 6 * 60 + 42,
+    });
+  });
+
+  it("reopens a closed today with what was on it", async () => {
+    await createDay(testDb, aDay());
+    await createDay(
+      testDb,
+      aDay({ id: TODAY_ID, date: TODAY, status: "archived", wakeTime: 6 * 60 + 42 }),
+    );
+
+    await rollover();
+
+    expect(await getDay(testDb, CHILD, TODAY_ID)).toMatchObject({
+      status: "active",
+      wakeTime: 6 * 60 + 42,
+    });
+  });
+
+  it("ends a bedtime the other phone logs while this one rolls over", async () => {
+    await createDay(testDb, aDay());
+    beforeTransaction = () => createEvent(testDb, CHILD, aBedtime());
+
+    await rollover();
+
+    expect(await spans(YESTERDAY_ID)).toEqual([[20 * 60, 7 * 60 + 1440, "completed"]]);
+  });
+
+  it("archives a stale day left open beside a day ahead of this phone", async () => {
+    const tomorrow = addDays(TODAY, 1);
+    const tomorrowId = deterministicDayId(CHILD, tomorrow);
+    await createDay(testDb, aDay());
+    await createDay(testDb, aDay({ id: tomorrowId, date: tomorrow }));
+
+    await rollover();
+
+    expect((await getDay(testDb, CHILD, YESTERDAY_ID))?.status).toBe("archived");
+    expect((await getDay(testDb, CHILD, tomorrowId))?.status).toBe("active");
+    expect(await getDay(testDb, CHILD, TODAY_ID)).toBeNull();
+  });
+
   it("leaves the open day alone when this phone's date is a day behind", async () => {
     await createDay(testDb, aDay({ status: "archived", wakeTime: 6 * 60 }));
     await createDay(testDb, aDay({ id: TODAY_ID, date: TODAY }));
@@ -292,6 +353,24 @@ describe("rolling over to today (emulator-backed)", () => {
     expect((await getDay(testDb, CHILD, YESTERDAY_ID))?.status).toBe("active");
     expect(await getDay(testDb, CHILD, TODAY_ID)).toBeNull();
   });
+});
+
+it("opens today again when a phone with an old date takes it back", async () => {
+  await saveSettings(testDb, CHILD, aSettings({ childId: CHILD }));
+  const { result } = renderHook(() => useDayPageState(testDb, CHILD));
+  await waitFor(() => expect(result.current.day?.id).toBe(TODAY_ID));
+
+  await act(() =>
+    rolloverToToday(testDb, CHILD, { today: addDays(TODAY, -2), defaultWakeTime: 7 * 60 }),
+  );
+
+  await waitFor(
+    async () => {
+      expect((await getDay(testDb, CHILD, TODAY_ID))?.status).toBe("active");
+      expect(result.current.day?.id).toBe(TODAY_ID);
+    },
+    { timeout: 4_000 },
+  );
 });
 
 it("keeps a pump logged before the baby woke when the wake time is then edited", async () => {
