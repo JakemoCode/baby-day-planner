@@ -41,20 +41,6 @@ describe("useEscapeKey", () => {
     expect(below).toHaveBeenCalledExactlyOnceWith("latest");
   });
 
-  it("puts a nested layer above its parent when both open in one commit", async () => {
-    const parent = vi.fn();
-    const nested = vi.fn();
-    function Parent() {
-      useEscapeKey(true, parent);
-      return <Layer onEscape={nested} />;
-    }
-    render(<Parent />);
-
-    await userEvent.keyboard("{Escape}");
-    expect(nested).toHaveBeenCalledTimes(1);
-    expect(parent).not.toHaveBeenCalled();
-  });
-
   it("ignores the auto-repeat of a held Escape", async () => {
     const onEscape = vi.fn();
     render(<Layer onEscape={onEscape} />);

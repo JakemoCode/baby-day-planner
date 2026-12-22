@@ -1,36 +1,27 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 
-type Layer = { renderOrder: number; opening: boolean; fire: () => void };
-
-const stack: Layer[] = [];
-let renders = 0;
+const stack: Array<() => void> = [];
 
 function handleKeyDown(e: KeyboardEvent) {
   // A held key repeats, and each repeat would close the next layer down.
-  if (e.key === "Escape" && !e.repeat) stack.at(-1)?.fire();
+  if (e.key === "Escape" && !e.repeat) stack.at(-1)?.();
 }
 
-/** Escape reaches only the most recently opened layer. */
+/** Escape reaches only the most recently opened layer. A layer nested in another must open
+ * after it: in one commit the child's effect runs first and the parent would land on top. */
 export function useEscapeKey(open: boolean, onEscape: () => void) {
   const fire = useEffectEvent(onEscape);
-  const [renderOrder] = useState(() => renders++);
 
   useEffect(() => {
     if (!open) return;
-    const layer: Layer = { renderOrder, opening: true, fire: () => fire() };
-    // One commit runs a child's effect before its parent's, though the parent rendered first.
-    let at = stack.length;
-    while (at > 0 && stack[at - 1]!.opening && stack[at - 1]!.renderOrder > renderOrder) at--;
+    const entry = () => fire();
     if (stack.length === 0) window.addEventListener("keydown", handleKeyDown);
-    stack.splice(at, 0, layer);
-    queueMicrotask(() => {
-      layer.opening = false;
-    });
+    stack.push(entry);
     return () => {
-      stack.splice(stack.indexOf(layer), 1);
+      stack.splice(stack.indexOf(entry), 1);
       if (stack.length === 0) window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open, renderOrder]);
+  }, [open]);
 }
