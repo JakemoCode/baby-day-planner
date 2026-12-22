@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEscapeKey } from "./useEscapeKey";
 
@@ -39,5 +39,27 @@ describe("useEscapeKey", () => {
     rerender(<Layer onEscape={() => below("latest")} />);
     await userEvent.keyboard("{Escape}");
     expect(below).toHaveBeenCalledExactlyOnceWith("latest");
+  });
+
+  it("puts a nested layer above its parent when both open in one commit", async () => {
+    const parent = vi.fn();
+    const nested = vi.fn();
+    function Parent() {
+      useEscapeKey(true, parent);
+      return <Layer onEscape={nested} />;
+    }
+    render(<Parent />);
+
+    await userEvent.keyboard("{Escape}");
+    expect(nested).toHaveBeenCalledTimes(1);
+    expect(parent).not.toHaveBeenCalled();
+  });
+
+  it("ignores the auto-repeat of a held Escape", async () => {
+    const onEscape = vi.fn();
+    render(<Layer onEscape={onEscape} />);
+
+    fireEvent.keyDown(window, { key: "Escape", repeat: true });
+    expect(onEscape).not.toHaveBeenCalled();
   });
 });
