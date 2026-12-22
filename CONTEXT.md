@@ -127,9 +127,8 @@ moves it to the engine.)
   auto-records at projected startTime (in-progress).
   Now ≥ endTime → end auto-records at projected endTime (completed).
 - **In-progress carve-out**: while start ≤ Now < end of a nap, the
-  dashboard's single contextual button shows "End Nap" and closes
-  the nap by setting endTime = Now. See [[dashboard contextual button]]
-  for the full mode logic.
+  dashboard's state line shows "End nap", which closes the nap by
+  setting endTime = Now. See [[dashboard contextual button]].
 - **Honesty mechanic**: if an event didn't actually happen, user
   deletes it via the drawer. If it ran longer than projected, user
   edits the relevant time forward (which, per the edit-into-future
@@ -143,38 +142,17 @@ Established 2026-05-25 (§F66 grill).
 
 ## dashboard contextual button
 
-A single multi-modal button slot on the dashboard. Hidden by default;
-shows a mode-specific label when a contextual action is available.
+Retired 2026-12-22 with the Scoreboard dashboard. Its one remaining
+mode, **End Nap**, is now the button on the dashboard's state line: it
+shows while a nap is in progress (start ≤ Now < end) and sets
+nap.endTime = Now.
 
-**Mode priority (highest first):**
+The dashboard's "Record ..." button on the next event is not a mode of
+it. It opens that event in the drawer, as a Timeline tap does, and
+writes nothing itself.
 
-| Condition | Mode label | Action on tap |
-|---|---|---|
-| In-progress nap (start ≤ Now < end) | **End Nap** | Set nap.endTime = Now |
-| Bottle within ±15min, already user-logged (lifecycle "completed") | **✓ Bottle logged** | Re-tap → confirm dialog "change recorded time?" |
-| Bottle within ±15min, no in-progress nap | **Log bottle now** | Write recorded bottle: startTime = Now, amount = default (overwrites the projection at that slot) |
-| Otherwise | (hidden) | — |
-
-The morning wake time is not a mode here. It is edited on the Timeline's
-"Woke" card, which also ends last night (DATA_MODEL R14.4).
-
-**Window** is symmetric ±15min around the projected bottle's
-startTime. Outside the window, manual edit via drawer is the path.
-
-**Overlap precedence:**
-- *Bottle window straddles in-progress nap*: End Nap wins until the
-  nap auto-promotes to completed (Now-cross of nap.endTime). Then if
-  still in the bottle window, button switches to Log Bottle.
-- *Bottle projected at putdown.startTime* (immediately before a nap
-  start, via [[putdown bottle-anchor rule]]): nap hasn't started yet
-  during the bottle window, so Log Bottle is the active mode. After
-  Now passes bottle.startTime + 15min, button switches to End Nap
-  (which by then coincides with putdown ending and the actual nap
-  starting).
-
-Replaces every "Start X Now" dashboard button removed under
-[[Now-cross promotion]]. Drawer remains the manual path for any
-bottle outside the ±15min window.
+The morning wake time is edited on the Timeline's "Woke" card, which
+also ends last night (DATA_MODEL R14.4).
 
 The drawer's time fields additionally offer a [[drawer "now" shortcut]]
 — a button that fills a time input with Now. This is distinct from the
@@ -404,9 +382,11 @@ is bottle-only). A session's volume is `left + right`.
   so there are no engine side effects.
 - **Total pump volume today** = Σ `(left + right)` over pump events in
   the current calendar day (12:00a–11:59p, the same midnight boundary
-  bottles use) that have a recorded `pumpVolumeOz`. Unrecorded/projected
-  pumps contribute nothing — so it reads as "thus far" without a
-  Now-based time filter.
+  bottles use) that have started (startTime ≤ Now) and have ounces
+  recorded. The pump count beside it counts the same pumps. A pump
+  saved with 0 and 0, or with a time still ahead, adds nothing: the
+  drawer writes 0 and 0 on every save, so a stored volume alone does
+  not mean the pump happened.
 - A recorded pump keeps a **Delete** button — pumps are user-scheduled
   events, not in the [[§F71]] rhythm-slot reset set.
 - Future parallel (not built): a breastfeeding model tracking minutes

@@ -61,7 +61,7 @@ describe("seam: pump volume entry flows to the dashboard total", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(saved).toBeDefined();
-    render(<Scoreboard fed={{ count: 0, oz: 0 }} pumped={pumpTotals([saved as Event])} />);
+    render(<Scoreboard fed={{ count: 0, oz: 0 }} pumped={pumpTotals([saved as Event], NOW)} />);
     const pumped = screen.getByText("Pumped today").parentElement;
     expect(pumped).toHaveTextContent("5.75 oz");
     expect(pumped).toHaveTextContent("1 pump");

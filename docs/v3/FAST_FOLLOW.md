@@ -47,6 +47,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F83](./fast-follow/grill/f83-tomorrow-autosave-on-user-edit.md)
 - [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
 - [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
+- [§F89](./fast-follow/grill/f89-record-button-on-a-far-off-event.md)
 
 ## backlog/
 
@@ -80,6 +81,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F82](./fast-follow/backlog/f82-onboarding-listener-before-child-exists.md)
 - [§F84](./fast-follow/backlog/f84-settings-draft-number-input-twice.md)
 - [§F85](./fast-follow/backlog/f85-settings-saves-decimal-minutes.md)
+- [§F88](./fast-follow/backlog/f88-abandoned-save-closes-next-drawer.md)
 
 ## §F64 — Nap→bedtime substitution fires too aggressively when projected end crosses threshold
 

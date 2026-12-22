@@ -137,8 +137,8 @@ Test count post-merge: ~650 unit + 37 integration.
   rules check `isNoOwner(owner)`. `OwnerSlot` (parent1/parent2)
   is unchanged — `defaultOwnerSlot` / `pumpOwnerSlot` in Settings
   still can't be "none".
-- `nextDashboardEvent` filters vocab to {bottle, nap, bedtime} and
-  skips in-progress sleep + synthetic putdown render-blocks.
+- `nextDashboardEvent` filters vocab to {bottle, nap, bedtime, pump} and
+  skips synthetic putdown render-blocks and anything already started.
 - `StartDayButton` is gated on `process.env.NODE_ENV === "development"`.
 - `body { overflow-x: hidden; max-width: 100vw }` is a §F2b backstop;
   any new fixed/sticky elements should be verified against it.

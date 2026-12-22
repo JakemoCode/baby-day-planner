@@ -37,7 +37,7 @@ export function NextEventCard({
     );
   }
 
-  const delta = formatStartDelta(event.startTime - nowMinutes).text;
+  const delta = formatStartDelta(event.startTime - nowMinutes);
   const showPutdown = event.type === "nap" || event.type === "bedtime";
   const putdownTime = putdownStartFor(event, putdownLeadMinutes);
   const [clock, period] = formatTimeForDisplay(event.startTime).split(" ");

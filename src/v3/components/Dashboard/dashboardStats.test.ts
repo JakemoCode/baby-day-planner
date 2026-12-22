@@ -83,6 +83,16 @@ describe("bottleTotals", () => {
   });
 
   // Back-edited future startTime must not inflate count or oz total.
+  it("rounds float-accumulation noise to 2 decimals", () => {
+    const events: Event[] = [
+      bottle({ startTime: (7 * 60) as TimeMin, amountOz: 5 }),
+      bottle({ startTime: (10 * 60) as TimeMin, amountOz: 4.1 }),
+      bottle({ startTime: (13 * 60) as TimeMin, amountOz: 4.1 }),
+      bottle({ startTime: (16 * 60) as TimeMin, amountOz: 4.1 }),
+    ];
+    expect(bottleTotals(events, END_OF_DAY).oz).toBe(17.3);
+  });
+
   it("excludes bottles whose startTime is in the future relative to now", () => {
     const now = (14 * 60) as TimeMin;
     const events: Event[] = [
@@ -94,12 +104,12 @@ describe("bottleTotals", () => {
 });
 
 describe("pumpTotals", () => {
-  it("counts the pumps with a recorded volume and sums left + right", () => {
+  it("counts the pumps with ounces recorded and sums left + right", () => {
     const events: Event[] = [
       pump({ startTime: (8 * 60) as TimeMin, pumpVolumeOz: { left: 2.5, right: 3.25 } }),
       pump({ startTime: (12 * 60) as TimeMin, pumpVolumeOz: { left: 1.75, right: 2 } }),
     ];
-    expect(pumpTotals(events)).toEqual({ count: 2, oz: 9.5 });
+    expect(pumpTotals(events, END_OF_DAY)).toEqual({ count: 2, oz: 9.5 });
   });
 
   it("ignores pumps with no recorded volume and non-pump events", () => {
@@ -108,18 +118,34 @@ describe("pumpTotals", () => {
       pump({ startTime: (12 * 60) as TimeMin }),
       bottle({ startTime: (9 * 60) as TimeMin, amountOz: 5 }),
     ];
-    expect(pumpTotals(events)).toEqual({ count: 1, oz: 6 });
+    expect(pumpTotals(events, END_OF_DAY)).toEqual({ count: 1, oz: 6 });
+  });
+
+  it("does not count a pump saved with no ounces: the drawer writes 0 and 0 on a time-only save", () => {
+    const events: Event[] = [
+      pump({ startTime: (8 * 60) as TimeMin, pumpVolumeOz: { left: 3.5, right: 3 } }),
+      pump({ startTime: (11 * 60) as TimeMin, pumpVolumeOz: { left: 0, right: 0 } }),
+    ];
+    expect(pumpTotals(events, END_OF_DAY)).toEqual({ count: 1, oz: 6.5 });
+  });
+
+  it("leaves out a pump whose time is still ahead, as bottle totals do", () => {
+    const events: Event[] = [
+      pump({ startTime: (8 * 60) as TimeMin, pumpVolumeOz: { left: 3.5, right: 3 } }),
+      pump({ startTime: (16 * 60) as TimeMin, pumpVolumeOz: { left: 2, right: 2 } }),
+    ];
+    expect(pumpTotals(events, (13 * 60) as TimeMin)).toEqual({ count: 1, oz: 6.5 });
   });
 
   it("rounds float-accumulation noise to 2 decimals", () => {
     const events: Event[] = [
       pump({ startTime: (8 * 60) as TimeMin, pumpVolumeOz: { left: 0.1, right: 0.2 } }),
     ];
-    expect(pumpTotals(events).oz).toBe(0.3);
+    expect(pumpTotals(events, END_OF_DAY).oz).toBe(0.3);
   });
 
   it("is 0 pumps and 0 oz with no pumps", () => {
-    expect(pumpTotals([])).toEqual({ count: 0, oz: 0 });
+    expect(pumpTotals([], END_OF_DAY)).toEqual({ count: 0, oz: 0 });
   });
 });
 
@@ -150,6 +176,19 @@ describe("napTotals", () => {
   });
 
   // Future-startTime nap (e.g. fat-fingered next-day entry) is fully excluded.
+  it("does not count a putdown block, which carries its nap's type and lifecycle", () => {
+    const events: Event[] = [
+      nap({
+        id: "putdown:n",
+        eventKey: "__putdown__",
+        label: "Putdown",
+        startTime: (9 * 60) as TimeMin,
+        endTime: (9 * 60 + 15) as TimeMin,
+      }),
+    ];
+    expect(napTotals(events, (9 * 60 + 10) as TimeMin)).toEqual({ count: 0, totalMinutes: 0 });
+  });
+
   it("excludes naps whose startTime is in the future relative to now", () => {
     const now = (14 * 60) as TimeMin;
     const events: Event[] = [

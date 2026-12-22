@@ -13,7 +13,7 @@ export type StateLineProps = {
   onEndNap: (nap: Event, endTime: TimeMin) => Promise<void> | void;
 };
 
-/** What the baby is doing now and for how long. The night wins over a nap; the two never overlap. */
+/** What the baby is doing now and for how long. The night wins over a nap. */
 export function StateLine({
   inProgressNap,
   inProgressBedtime,
@@ -30,9 +30,13 @@ export function StateLine({
 
   return (
     <div className={styles.row}>
-      <p className={styles.state} aria-live="polite">
+      <p className={styles.state}>
         <span className={styles.dot} aria-hidden="true" />
-        {state} {formatHoursMinutes(Math.max(0, nowMinutes - since))}
+        <span>
+          {/* Live on the state alone: the minutes change all day and would be read out each time. */}
+          <span aria-live="polite">{state}</span>{" "}
+          {formatHoursMinutes(Math.max(0, nowMinutes - since))}
+        </span>
       </p>
       {nap && (
         <button

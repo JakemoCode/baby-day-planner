@@ -340,7 +340,7 @@ describe("DashboardPage (V3)", () => {
   it("says how long the baby has been awake", () => {
     setupHooks({ nowMinutes: 8 * 60 });
     renderWithAuth(<DashboardPage />);
-    expect(screen.getByText("Awake 1h")).toBeVisible();
+    expect(screen.getByText("Awake").parentElement).toHaveTextContent("Awake 1h");
   });
 
   it("sums the day's naps and names the last bottle under the list", () => {

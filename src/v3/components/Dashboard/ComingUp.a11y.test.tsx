@@ -14,6 +14,7 @@ describe("ComingUp a11y", () => {
           aProjectedBottle({ startTime: (16 * 60 + 30) as TimeMin }),
         ]}
         nowMinutes={(13 * 60 + 10) as TimeMin}
+        putdownLeadMinutes={20}
       />,
     );
     expect(await axe(container)).toHaveNoViolations();

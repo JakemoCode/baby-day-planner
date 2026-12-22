@@ -49,6 +49,13 @@
 .name {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.putdown {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
 }
 
 .delta {

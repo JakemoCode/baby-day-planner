@@ -141,12 +141,16 @@ describe("Dashboard seam: real projectDay through the scoreboard, state line, ne
           putdownLeadMinutes={settings.putdownLeadMinutes}
           onRecord={() => {}}
         />
-        <ComingUp events={later} nowMinutes={now} />
+        <ComingUp
+          events={later}
+          nowMinutes={now}
+          putdownLeadMinutes={settings.putdownLeadMinutes}
+        />
       </>,
     );
 
     // The nap started 10:45 and Now is 11:00.
-    expect(screen.getByText("Napping 15m")).toBeVisible();
+    expect(screen.getByText("Napping").parentElement).toHaveTextContent("Napping 15m");
 
     // NextEventCard: must NOT be the in-progress nap itself.
     expect(next).toBeDefined();

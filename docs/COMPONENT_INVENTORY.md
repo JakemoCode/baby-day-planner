@@ -44,7 +44,7 @@ Framework-agnostic chrome; survived the PR-C1 V2 wipe.
 | `Scoreboard` | Strip pinned under the header: ounces fed with the bottle count, ounces pumped with the pump count |
 | `StateLine` | Awake, napping or asleep for the night, with how long; holds the End nap button |
 | `NextEventCard` | The next bottle, nap, bedtime or pump, large, with the one button that opens it in the drawer |
-| `ComingUp` | The rest of the day's events after the next one, one row each |
+| `ComingUp` | The rest of the day's events after the next one, one row each; a nap or bedtime row shows its putdown time |
 | `OwnerPill` | Compact owner display |
 | `PreviewCard` | Card scaffold reused across panels |
 | `ActionButton` | Base CTA button used by the day actions |

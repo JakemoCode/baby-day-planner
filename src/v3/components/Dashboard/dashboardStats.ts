@@ -7,17 +7,19 @@ import { isRenderSynthetic } from "@/v3/lib/syntheticEvents";
 const DASHBOARD_NEXT_TYPES = new Set<Event["type"]>(["bottle", "nap", "bedtime", "pump"]);
 
 /**
- * Pumps with a recorded `pumpVolumeOz`, and the sum of their left + right.
- * CONTEXT.md "pump volume": forecast pumps have no volume, so the total reads
- * as "thus far today" without a Now filter.
+ * Pumps the clock has reached that have ounces recorded, and the sum of their left + right.
+ * The drawer writes 0 and 0 on every pump save, so a stored volume alone does not mean a
+ * pump happened.
  */
-export function pumpTotals(events: Event[]): { count: number; oz: number } {
+export function pumpTotals(events: Event[], now: TimeMin): { count: number; oz: number } {
   let count = 0;
   let oz = 0;
   for (const e of events) {
-    if (e.type !== "pump" || e.pumpVolumeOz === undefined) continue;
+    if (e.type !== "pump" || e.pumpVolumeOz === undefined || e.startTime > now) continue;
+    const total = e.pumpVolumeOz.left + e.pumpVolumeOz.right;
+    if (total <= 0) continue;
     count += 1;
-    oz += e.pumpVolumeOz.left + e.pumpVolumeOz.right;
+    oz += total;
   }
   return { count, oz: Math.round(oz * 100) / 100 };
 }
@@ -33,14 +35,15 @@ export function bottleTotals(events: Event[], now: TimeMin): { count: number; oz
     count += 1;
     oz += e.amountOz ?? 0;
   }
-  return { count, oz };
+  return { count, oz: Math.round(oz * 100) / 100 };
 }
 
 export function napTotals(events: Event[], now: TimeMin): { count: number; totalMinutes: number } {
   let count = 0;
   let totalMinutes = 0;
   for (const e of events) {
-    if (e.type !== "nap") continue;
+    // A putdown block carries its nap's type and lifecycle.
+    if (e.type !== "nap" || isRenderSynthetic(e)) continue;
     if (!isRecorded(e.lifecycle)) continue;
     if (e.endTime === undefined) continue;
     // Skip back-edited future naps.
@@ -85,7 +88,7 @@ export function awakeSince(events: Event[], wakeTime: TimeMin, now: TimeMin): Ti
 
 /**
  * Every real event still ahead, earliest first. One starting this minute is not ahead: the
- * projection has already promoted it to recorded (ADR-0006), so the totals count it.
+ * projection has already promoted it to recorded (ADR-0006).
  */
 export function comingUp(events: Event[], now: TimeMin): Event[] {
   return events

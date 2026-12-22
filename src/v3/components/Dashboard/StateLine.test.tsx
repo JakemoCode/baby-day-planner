@@ -12,7 +12,7 @@ describe("StateLine", () => {
     render(
       <StateLine awakeSince={(12 * 60 + 50) as TimeMin} nowMinutes={NOW} onEndNap={vi.fn()} />,
     );
-    expect(screen.getByText("Awake 20m")).toBeVisible();
+    expect(screen.getByText("Awake").parentElement).toHaveTextContent("Awake 20m");
     expect(screen.queryByRole("button")).toBeNull();
   });
 
@@ -27,7 +27,7 @@ describe("StateLine", () => {
         onEndNap={onEndNap}
       />,
     );
-    expect(screen.getByText("Napping 40m")).toBeVisible();
+    expect(screen.getByText("Napping").parentElement).toHaveTextContent("Napping 40m");
     await userEvent.click(screen.getByRole("button", { name: "End nap" }));
     expect(onEndNap).toHaveBeenCalledExactlyOnceWith(nap, expect.any(Number));
   });
@@ -42,8 +42,19 @@ describe("StateLine", () => {
         onEndNap={vi.fn()}
       />,
     );
-    expect(screen.getByText("Asleep for the night 50m")).toBeVisible();
+    expect(screen.getByText("Asleep for the night").parentElement).toHaveTextContent(
+      "Asleep for the night 50m",
+    );
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("announces a change of state, not each passing minute", () => {
+    render(
+      <StateLine awakeSince={(12 * 60 + 50) as TimeMin} nowMinutes={NOW} onEndNap={vi.fn()} />,
+    );
+    const live = screen.getByText("Awake");
+    expect(live).toHaveAttribute("aria-live", "polite");
+    expect(live).toHaveTextContent(/^Awake$/);
   });
 
   it("renders nothing before the day's wake time", () => {

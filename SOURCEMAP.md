@@ -69,7 +69,6 @@ Next.js routes  ──>  React components  ──>  hooks (useV3*)  ──>  rep
 | `lib/` | V3-local helpers. `lib/history/` turns archived days into History trends: `daySummary` (recorded events → one day's numbers), `metrics` (the six fields), `series` (period presets, daily vs weekly points), `chartAxis`, `napTiming` (date by time-of-day nap grid), `loadHistory` (per-day event reads, cached per session). | `lib/history/loadHistory.ts` |
 | `lifecycle.ts` | Event lifecycle states (projected → recorded, etc.). Match existing lifecycle when converting event types. Specced in `docs/v3/DATA_MODEL.md`. | — |
 | `schemas.ts` | Zod schemas / shared types for V3 entities. Schema authority: `docs/v3/DATA_MODEL.md`. | — |
-| `selectors.ts` | Derived reads over projection/state. | — |
 | `__tests__/` | Cross-cutting tests + `fixtures/`. | — |
 
 ### Engine rule files (`engine/rules/`)

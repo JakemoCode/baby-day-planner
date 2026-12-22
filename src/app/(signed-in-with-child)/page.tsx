@@ -77,7 +77,9 @@ export default function DashboardPage() {
   // Totals read the projection, where a forecast the clock has passed counts as having happened
   // (ADR-0006, DOMAIN §2). Forecast pumps carry no volume, so they add nothing until logged (R9.1).
   const fed = bottleTotals(projected, nowMinutes);
-  const pumped = projected.some((e) => e.type === "pump") ? pumpTotals(projected) : undefined;
+  const pumped = projected.some((e) => e.type === "pump")
+    ? pumpTotals(projected, nowMinutes)
+    : undefined;
   const naps = napTotals(projected, nowMinutes);
   const last = lastBottle(projected, nowMinutes);
   // Use `projected` (not `actuals`) to surface engine-auto-promoted in-progress naps.
@@ -86,9 +88,14 @@ export default function DashboardPage() {
   const inProgressNap = projected.find(
     (e) => e.type === "nap" && !isRenderSynthetic(e) && isInProgress(e, settings, nowMinutes),
   );
-  // Lifecycle-based, not time-windowed: a recorded bedtime on today is tonight's.
-  const inProgressBedtime = actuals.find(
-    (e) => e.type === "bedtime" && e.lifecycle.state === "recorded",
+  // A recorded bedtime has started only once the clock reaches it: `recorded` also covers one
+  // saved for later. Read from `projected` so a forecast bedtime the clock has passed counts.
+  const inProgressBedtime = projected.find(
+    (e) =>
+      e.type === "bedtime" &&
+      !isRenderSynthetic(e) &&
+      e.lifecycle.state === "recorded" &&
+      e.startTime <= nowMinutes,
   );
 
   // Only rewrite to the deterministic id when the source is an engine projection —
@@ -139,7 +146,11 @@ export default function DashboardPage() {
           putdownLeadMinutes={settings.putdownLeadMinutes}
           onRecord={openEdit}
         />
-        <ComingUp events={later} nowMinutes={nowMinutes} />
+        <ComingUp
+          events={later}
+          nowMinutes={nowMinutes}
+          putdownLeadMinutes={settings.putdownLeadMinutes}
+        />
         <p className={styles.soFar}>
           {naps.count} {naps.count === 1 ? "nap" : "naps"}, {formatHoursMinutes(naps.totalMinutes)}
           {last &&

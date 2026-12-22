@@ -3,7 +3,7 @@
  * 12:30 nap_2 to "recorded", so the dashboard reads it as in progress and counts
  * it in today's nap total. The household taps it and skips it. Wires the rendered
  * event through the drawer policy and the suppression matcher, then the real
- * projectDay and renderProjection, into the dashboard's selectors.
+ * projectDay and renderProjection, into the dashboard's stats helpers.
  */
 
 import { describe, expect, it } from "vitest";
@@ -13,8 +13,7 @@ import { ALL_RULES } from "../engine/rules";
 import { renderProjection } from "../ui/renderProjection";
 import { drawerDestructiveAction } from "../components/shared/drawerDeletePolicy";
 import { useDayDrawerSuppressions } from "../hooks/useDayDrawerSuppressions";
-import { napTotals } from "../components/Dashboard/dashboardStats";
-import { nextSleep } from "../selectors";
+import { comingUp, napTotals } from "../components/Dashboard/dashboardStats";
 import { isInProgress } from "../lib/effectiveEnd";
 import { isRenderSynthetic } from "../lib/syntheticEvents";
 import { aDay, aRecordedNap, aSettings } from "./factories";
@@ -55,7 +54,7 @@ describe("seam: skip an auto-promoted nap → dashboard moves on to the next rea
     expect(view.filter((e) => e.eventKey === "nap_2")).toEqual([]);
     expect(inProgressNap(view)).toBeUndefined();
     expect(napTotals(view, NOW)).toEqual({ count: 1, totalMinutes: 60 });
-    const next = nextSleep(view, NOW);
+    const next = comingUp(view, NOW).find((e) => e.type === "nap" || e.type === "bedtime");
     expect([next?.eventKey, next?.startTime]).toEqual(["nap_3", 16 * 60 + 30]);
   });
 });
