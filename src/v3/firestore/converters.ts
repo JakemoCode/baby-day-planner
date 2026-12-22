@@ -22,6 +22,7 @@ import type {
   TomorrowPlan,
   User,
 } from "../schemas";
+import { MIN_WAKE_WINDOW_MINUTES } from "../schemas";
 import { withV3DayDefaults } from "./dayDefaults";
 import { withV3EventDefaults } from "./eventDefaults";
 import { normalizeSettingsDoc } from "./settingsDefaults";
@@ -50,7 +51,15 @@ export const v3InviteConverter = passthrough<Invite>();
  * `getSettings` callers that bypass `useV3Settings`.
  */
 export const v3SettingsConverter: FirestoreDataConverter<Settings> = {
-  toFirestore: (data) => data,
+  toFirestore: (data) => {
+    const windows = data.wakeWindowsMinutes as number[] | undefined;
+    if (windows?.some((minutes) => !(minutes >= MIN_WAKE_WINDOW_MINUTES))) {
+      throw new Error(
+        `Refusing to save a wake window under ${MIN_WAKE_WINDOW_MINUTES} min: ${windows.join(", ")}`,
+      );
+    }
+    return data;
+  },
   fromFirestore: (snap: QueryDocumentSnapshot, opts?: SnapshotOptions) => {
     // Snapshot data is always present when the converter is invoked;
     // normalizeSettingsDoc handles missing fields and legacy migrations.

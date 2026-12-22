@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
@@ -20,6 +21,7 @@ import type {
   Weekday,
   WeekdayFlags,
 } from "@/v3/schemas";
+import { MIN_WAKE_WINDOW_MINUTES } from "@/v3/schemas";
 import { newEventId } from "@/v3/lib/newEventId";
 import { formatHM24 } from "@/v3/ui/time";
 import styles from "./page.module.css";
@@ -390,8 +392,16 @@ function WakeWindowsRow({
   value: number[];
   onChange: (next: number[]) => void;
 }) {
+  // Holds the raw text while a field is edited: "85" passes through "8", which must not save.
+  const [draft, setDraft] = useState<{ index: number; text: string } | null>(null);
+  const save = (i: number, minutes: number) =>
+    onChange(value.map((m, j) => (j === i ? minutes : m)));
+
   return (
     <div className={styles.repeater}>
+      <small id="ww-help" className={styles.fieldHelp}>
+        Minutes awake before each nap. The shortest allowed is {MIN_WAKE_WINDOW_MINUTES}.
+      </small>
       {value.map((mins, i) => (
         <div key={i} className={styles.repeaterRow}>
           <label htmlFor={`ww-${i}`} className={styles.repeaterLabelWide}>
@@ -400,14 +410,19 @@ function WakeWindowsRow({
           <input
             id={`ww-${i}`}
             type="number"
-            value={mins}
-            min={0}
+            value={draft?.index === i ? draft.text : mins}
+            min={MIN_WAKE_WINDOW_MINUTES}
+            aria-describedby="ww-help"
             onChange={(e) => {
-              const next = [...value];
-              const n = Number(e.target.value);
-              if (Number.isFinite(n)) {
-                next[i] = n;
-                onChange(next);
+              const text = e.target.value;
+              setDraft({ index: i, text });
+              if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) save(i, Number(text));
+            }}
+            onBlur={() => {
+              if (draft?.index !== i) return;
+              setDraft(null);
+              if (draft.text !== "" && Number(draft.text) < MIN_WAKE_WINDOW_MINUTES) {
+                save(i, MIN_WAKE_WINDOW_MINUTES);
               }
             }}
             className={styles.repeaterInputFlex}
