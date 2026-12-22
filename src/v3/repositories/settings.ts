@@ -5,7 +5,7 @@ import { settingsPath } from "@/lib/firestore/paths";
 import { v3SettingsConverter } from "../firestore/converters";
 import type { Settings } from "../schemas";
 
-function settingsRef(db: Firestore, childId: string) {
+export function settingsRef(db: Firestore, childId: string) {
   return doc(db, settingsPath(childId)).withConverter(v3SettingsConverter);
 }
 

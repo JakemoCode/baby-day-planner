@@ -10,7 +10,7 @@
 import type { Firestore } from "firebase/firestore";
 import type { Event, TimeMin } from "../schemas";
 import { createEvent } from "./events";
-import { getOrCreatePlannedDay } from "./days";
+import { deterministicDayId, getDayByDate, getOrCreatePlannedDay } from "./days";
 
 /**
  * Persist a new event under the day doc for `calendarDate`, lazy-creating that
@@ -24,6 +24,9 @@ export async function createEventOnCalendarDay(
   calendarDate: string,
   defaultWakeTime: TimeMin,
 ): Promise<void> {
-  const target = await getOrCreatePlannedDay(db, childId, calendarDate, defaultWakeTime);
-  await createEvent(db, childId, { ...event, dayId: target.id });
+  const existing = await getDayByDate(db, childId, calendarDate);
+  const dayId = existing?.id ?? deterministicDayId(childId, calendarDate);
+  // First, because it waits offline for the connection and creating the day fails there.
+  await createEvent(db, childId, { ...event, dayId });
+  if (!existing) await getOrCreatePlannedDay(db, childId, calendarDate, defaultWakeTime);
 }

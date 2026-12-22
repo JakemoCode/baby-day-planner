@@ -48,7 +48,7 @@ Framework-agnostic chrome; survived the PR-C1 V2 wipe.
 | `OwnerPill` | Compact owner display |
 | `PreviewCard` | Card scaffold reused across panels |
 | `ActionButton` | Base CTA button used by the contextual + day actions |
-| `ContextualActionButton` | Single multi-mode dashboard button (End Nap / Log bottle now / End overnight sleep; hidden otherwise). Replaced the per-action `StartBottleButton` / `NapActionButton` — see ADR-0001, ADR-0003 |
+| `ContextualActionButton` | Single multi-mode dashboard button (End Nap / Log bottle now; hidden otherwise). Replaced the per-action `StartBottleButton` / `NapActionButton` — see ADR-0001, ADR-0003 |
 | `StartDayButton` | Dev-only — see §F17 fast-follow for auto-anchor plan |
 | `dashboardStats.ts` | Selector helpers (totals, last-X, next-event filtering) |
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { Event, TimeMin } from "@/v3/schemas";
+import { useEffect } from "react";
+import type { Event } from "@/v3/schemas";
 import { reduceLifecycle } from "@/v3/lifecycle";
 import { isInProgress } from "@/v3/lib/effectiveEnd";
 import { isRenderSynthetic } from "@/v3/lib/syntheticEvents";
@@ -12,10 +12,11 @@ import { useV3TomorrowPlan } from "@/v3/hooks/useV3TomorrowPlan";
 import { useDayPageState } from "@/v3/hooks/useDayPageState";
 import { isEngineEmittedId, recordedIdForEvent } from "@/v3/lib/eventConventions";
 import { promoteFromPlan, startNewDay } from "@/v3/repositories/days";
-import { forecastSnapshotDocs } from "@/v3/lib/forecastSnapshot";
+import { isPromotable } from "@/v3/repositories/tomorrowPlans";
 import { deleteEvent, listEvents, reconcileDuplicateEventDocs } from "@/v3/repositories/events";
 import { db } from "@/lib/firebase/client";
 import { DashboardSkeleton } from "@/v3/components/Dashboard/DashboardSkeleton";
+import { RolloverFailed } from "@/v3/components/shared/RolloverFailed";
 import { DrawerShell } from "@/v3/components/shared/DrawerShell";
 import { NowBanner } from "@/v3/components/Dashboard/NowBanner";
 import { ContextualActionButton } from "@/v3/components/Dashboard/ContextualActionButton";
@@ -24,7 +25,6 @@ import { NextEventCard } from "@/v3/components/Dashboard/NextEventCard";
 import { NextSleepPanel } from "@/v3/components/Dashboard/NextSleepPanel";
 import { PumpVolumeCard } from "@/v3/components/Dashboard/PumpVolumeCard";
 import { StartDayButton } from "@/v3/components/Dashboard/StartDayButton";
-import { WakeConfirmSheet } from "@/v3/components/Dashboard/WakeConfirmSheet";
 import styles from "./page.module.css";
 import { useCurrentChild } from "@/v3/context/ChildProvider";
 import { currentLocalDate as todayDate } from "@/v3/ui/time";
@@ -35,6 +35,7 @@ export default function DashboardPage() {
   const {
     day,
     dayLoading,
+    rolloverError,
     settings,
     settingsLoading,
     actuals,
@@ -53,8 +54,9 @@ export default function DashboardPage() {
   }, [CHILD_ID, day?.id]);
   // Supplies the dev StartDayButton with today's confirmed plan for re-promotion.
   const { plan: todaysPlan } = useV3TomorrowPlan(CHILD_ID, todayDate());
-  const hasTomorrowPlan = todaysPlan?.status === "confirmed";
-  const [wakeSheetOpen, setWakeSheetOpen] = useState(false);
+  const hasTomorrowPlan = isPromotable(todaysPlan);
+
+  if (rolloverError) return <RolloverFailed />;
 
   // Show skeleton until day+settings arrive. `wakeTime === undefined` is the gate
   // (not `!wakeTime`) because wakeTime:0 is valid (midnight).
@@ -73,8 +75,7 @@ export default function DashboardPage() {
   const inProgressNap = projected.find(
     (e) => e.type === "nap" && !isRenderSynthetic(e) && isInProgress(e, settings, nowMinutes),
   );
-  // Bedtime in-progress is lifecycle-based, not time-windowed — a recorded bedtime
-  // that started at 8 PM appears "in-progress" next morning until the wake CTA fires.
+  // Lifecycle-based, not time-windowed: a recorded bedtime on today is tonight's.
   const inProgressBedtime = actuals.find(
     (e) => e.type === "bedtime" && e.lifecycle.state === "recorded",
   );
@@ -93,19 +94,6 @@ export default function DashboardPage() {
       lifecycle: reduceLifecycle(event.lifecycle, { type: "TIME_EDIT", at: endTime }),
     });
   };
-  // Confirms morning wake-up; startNewDay archives the active day and trims yesterday's bedtime.
-  const handleConfirmWake = async (wakeTime: TimeMin) => {
-    setWakeSheetOpen(false);
-    await startNewDay(db, CHILD_ID, {
-      newDayId: `day-${Date.now()}`,
-      newDate: todayDate(),
-      newWakeTime: wakeTime,
-      ...(day.templateId ? { templateId: day.templateId } : {}),
-      // §F66 Slice 4: freeze the closing day's forecast bottles into history
-      // (projections are ephemeral, so this is the one moment we persist them).
-      freezeForecast: forecastSnapshotDocs(projected, day.id),
-    });
-  };
   const handleStartDay = async ({ useTomorrowPlan }: { useTomorrowPlan: boolean }) => {
     // Dev-only: delete all events before replacing the day doc to avoid subcollection collision
     // on the deterministic dayId when rolling over on the same calendar date.
@@ -113,7 +101,7 @@ export default function DashboardPage() {
       const existing = await listEvents(db, CHILD_ID, day.id);
       await Promise.all(existing.map((e) => deleteEvent(db, CHILD_ID, day.id, e.id)));
     }
-    if (useTomorrowPlan && todaysPlan?.status === "confirmed") {
+    if (useTomorrowPlan && isPromotable(todaysPlan)) {
       await promoteFromPlan(db, CHILD_ID, todaysPlan, settings.defaultWakeTime);
       return;
     }
@@ -158,13 +146,7 @@ export default function DashboardPage() {
       )}
 
       <div className={styles.actions}>
-        <ContextualActionButton
-          inProgressNap={inProgressNap}
-          inProgressBedtime={inProgressBedtime}
-          nowMinutes={nowMinutes}
-          onEndNap={handleEndNap}
-          onWakeRequest={() => setWakeSheetOpen(true)}
-        />
+        <ContextualActionButton inProgressNap={inProgressNap} onEndNap={handleEndNap} />
         {process.env.NODE_ENV === "development" && (
           <div className={styles.actionsRow}>
             <StartDayButton hasTomorrowPlan={hasTomorrowPlan} onStart={handleStartDay} />
@@ -182,15 +164,6 @@ export default function DashboardPage() {
         onDelete={onDelete}
         onCancel={close}
       />
-
-      {/* Conditional mount ensures each open gets a fresh nowMinutes initial value. */}
-      {wakeSheetOpen && (
-        <WakeConfirmSheet
-          nowMinutes={nowMinutes}
-          onConfirm={handleConfirmWake}
-          onCancel={() => setWakeSheetOpen(false)}
-        />
-      )}
     </div>
   );
 }

@@ -1,9 +1,10 @@
 /**
  * Loads a child's archived days over a range and reduces each to a DaySummary.
  *
- * Costs one query for the day docs plus one per day for its events. Archived
- * days have no edit path, so summaries are memoized for the session; widening
- * the range only reads the days not seen yet.
+ * Costs one query for the day docs plus one per day for its events. Days before
+ * yesterday have no edit path, so their summaries are memoized for the session;
+ * widening the range only reads the days not seen yet. Yesterday is reread, because
+ * editing today's wake time still moves its bedtime.
  */
 
 import type { Firestore } from "firebase/firestore";
@@ -11,7 +12,7 @@ import { getFirstArchivedDate, listArchivedDaysInRange } from "../../repositorie
 import { listEvents } from "../../repositories/events";
 import type { Day } from "../../schemas";
 import { summarizeDay, type DaySummary } from "./daySummary";
-import { resolveRange, type DateRange, type RangePreset } from "./series";
+import { addDays, resolveRange, type DateRange, type RangePreset } from "./series";
 
 export type History = {
   range: DateRange;
@@ -41,7 +42,13 @@ async function firstDateFor(db: Firestore, childId: string): Promise<string | nu
   return first;
 }
 
-async function summariesFor(db: Firestore, childId: string, days: Day[]): Promise<DaySummary[]> {
+async function summariesFor(
+  db: Firestore,
+  childId: string,
+  days: Day[],
+  today: string,
+): Promise<DaySummary[]> {
+  const yesterday = addDays(today, -1);
   const results = new Array<DaySummary>(days.length);
   let next = 0;
   async function worker(): Promise<void> {
@@ -52,7 +59,7 @@ async function summariesFor(db: Firestore, childId: string, days: Day[]): Promis
       let summary = summaryByDay.get(key);
       if (!summary) {
         summary = summarizeDay(day, await listEvents(db, childId, day.id));
-        summaryByDay.set(key, summary);
+        if (day.date < yesterday) summaryByDay.set(key, summary);
       }
       results[index] = summary;
     }
@@ -74,5 +81,5 @@ export async function loadHistory(
   const range = resolveRange(preset, today, firstDate);
   if (range === null || firstDate === null) return null;
   const days = await listArchivedDaysInRange(db, childId, range);
-  return { range, firstDate, summaries: await summariesFor(db, childId, days) };
+  return { range, firstDate, summaries: await summariesFor(db, childId, days, today) };
 }

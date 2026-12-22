@@ -14,7 +14,6 @@ import {
 import type { Day, Event } from "../schemas";
 import { NO_OWNER } from "../schemas";
 import { createEvent, listEvents } from "./events";
-import { forecastSnapshotDocs } from "../lib/forecastSnapshot";
 import {
   archiveDay,
   createDay,
@@ -417,84 +416,6 @@ describe("v3 days repository", () => {
     expect("createdAt" in (got as object)).toBe(false);
   });
 
-  it("freezes the closing day's forecast bottles into its history (§F66 Slice 4)", async () => {
-    const database = db();
-    await createDay(database, day({ id: "day-yesterday", date: "2026-05-08" }));
-    // A projected (engine-emitted, never-persisted) bottle from yesterday's forecast.
-    const forecastBottle: Event = {
-      id: "proj_bottle_t430",
-      dayId: "day-yesterday",
-      eventKey: "bottle_1",
-      type: "bottle",
-      kind: "instant",
-      startTime: 430,
-      label: "Bottle 1",
-      hasPutdown: false,
-      owner: NO_OWNER,
-      lifecycle: { state: "projected" },
-    };
-
-    await startNewDay(database, "child-1", {
-      newDayId: "day-today",
-      newDate: "2026-05-09",
-      newWakeTime: 7 * 60,
-      freezeForecast: forecastSnapshotDocs([forecastBottle], "day-yesterday"),
-    });
-
-    // The archived day now carries the forecast bottle as a recorded doc (history survives).
-    const events = await listEvents(database, "child-1", "day-yesterday");
-    const bottle = events.find((e) => e.type === "bottle");
-    expect(bottle).toBeDefined();
-    expect(bottle!.id).toBe("recorded_bottle_t430");
-    expect(bottle!.lifecycle.state).toBe("recorded");
-  });
-
-  // R5.14: a recorded_bottle_t<T> doc moved to another time keeps its id; the freeze
-  // of the forecast at T must not overwrite the user's doc.
-  it("freeze never overwrites a bottle doc that already exists", async () => {
-    const database = db();
-    await createDay(database, day({ id: "day-yesterday", date: "2026-05-08" }));
-    await createEvent(database, "child-1", {
-      id: "recorded_bottle_t795",
-      dayId: "day-yesterday",
-      eventKey: "bottle_3",
-      type: "bottle",
-      kind: "instant",
-      startTime: 14 * 60 + 5,
-      amountOz: 5,
-      label: "Bottle 3",
-      hasPutdown: false,
-      owner: NO_OWNER,
-      realizedForecast: true,
-      lifecycle: { state: "completed", committedAt: 15 * 60 + 30 },
-    });
-    const forecastAt795: Event = {
-      id: "proj_bottle_t795",
-      dayId: "day-yesterday",
-      eventKey: "bottle_3",
-      type: "bottle",
-      kind: "instant",
-      startTime: 795,
-      label: "Bottle 3",
-      hasPutdown: false,
-      owner: NO_OWNER,
-      lifecycle: { state: "projected" },
-    };
-
-    await startNewDay(database, "child-1", {
-      newDayId: "day-today",
-      newDate: "2026-05-09",
-      newWakeTime: 7 * 60,
-      freezeForecast: forecastSnapshotDocs([forecastAt795], "day-yesterday"),
-    });
-
-    const events = await listEvents(database, "child-1", "day-yesterday");
-    expect(events).toHaveLength(1);
-    expect(events[0]!.startTime).toBe(14 * 60 + 5);
-    expect(events[0]!.amountOz).toBe(5);
-    expect(events[0]!.lifecycle.state).toBe("completed");
-  });
-
   it("startNewDay archives the previous active day in the same call", async () => {
     const database = db();
     await createDay(database, day({ id: "day-yesterday", date: "2026-05-08" }));
@@ -543,7 +464,7 @@ describe("v3 days repository", () => {
   // -------------------------------------------------------------------------
 
   const recordedBedtime = (overrides: Partial<Event> = {}): Event => ({
-    id: "bedtime",
+    id: "recorded_bedtime",
     dayId: "day-yesterday",
     eventKey: "bedtime",
     type: "bedtime",
@@ -615,66 +536,60 @@ describe("v3 days repository", () => {
     expect(yesterday?.status).toBe("archived");
   });
 
-  // -------------------------------------------------------------------------
-  // editWakeTime — must also close any in-progress overnight bedtime in
-  // today's events, otherwise the dashboard shows "Bedtime in progress"
-  // indefinitely after the user sets wakeTime.
-  // -------------------------------------------------------------------------
+  describe("editWakeTime", () => {
+    const eve = { id: "day-child-1-2026-05-08", date: "2026-05-08", status: "archived" } as const;
+    const bedtimes = async (database: Firestore, dayId: string) =>
+      (await listEvents(database, "child-1", dayId)).map((e) => [
+        e.startTime,
+        e.endTime,
+        e.lifecycle.state,
+      ]);
 
-  it("editWakeTime updates Day.wakeTime AND trims an in-progress bedtime in today's events", async () => {
-    const database = db();
-    await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
-    // Yesterday's bedtime ended up on today's events (the dashboard's
-    // inProgressBedtime query reads from today's actuals).
-    await createEvent(database, "child-1", recordedBedtime({ dayId: "day-today" }));
+    it.each([
+      ["still open", { state: "recorded", annotatedAt: 1200 }],
+      ["ended by the rollover", { state: "completed", committedAt: 7 * 60 + 1440 }],
+    ] as const)("ends last night at the new wake time when it was %s", async (_name, lifecycle) => {
+      const database = db();
+      await createDay(database, day(eve));
+      await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
+      await createEvent(
+        database,
+        "child-1",
+        recordedBedtime({ dayId: eve.id, startTime: 20 * 60, lifecycle }),
+      );
 
-    await editWakeTime(database, "child-1", "day-today", 6 * 60);
+      await editWakeTime(database, "child-1", "day-today", 6 * 60);
 
-    const got = await getDay(database, "child-1", "day-today");
-    expect(got?.wakeTime).toBe(6 * 60);
+      expect((await getDay(database, "child-1", "day-today"))?.wakeTime).toBe(6 * 60);
+      expect(await bedtimes(database, eve.id)).toEqual([[20 * 60, 6 * 60 + 1440, "completed"]]);
+    });
 
-    const events = await listEvents(database, "child-1", "day-today");
-    const bedtime = events.find((e) => e.type === "bedtime");
-    expect(bedtime).toBeDefined();
-    // Trimmed in the cross-day frame so it lands after bedtime.startTime.
-    expect(bedtime!.endTime).toBe(6 * 60 + 24 * 60);
-    // TIME_EDIT transitions a "recorded" lifecycle to "completed".
-    expect(bedtime!.lifecycle.state).toBe("completed");
-  });
+    it("ends the night on the day History shows, when that has an old timestamped id", async () => {
+      const database = db();
+      const lived = "day-1779364800000";
+      await createDay(database, day(eve));
+      await createDay(database, day({ ...eve, id: lived }));
+      await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
+      await createEvent(database, "child-1", recordedBedtime({ dayId: lived, startTime: 1200 }));
 
-  it("editWakeTime is a no-op for bedtime trim when no in-progress bedtime exists", async () => {
-    const database = db();
-    await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
-    // No bedtime in events.
+      await editWakeTime(database, "child-1", "day-today", 6 * 60);
 
-    await editWakeTime(database, "child-1", "day-today", 6 * 60);
+      expect(await bedtimes(database, lived)).toEqual([[1200, 6 * 60 + 1440, "completed"]]);
+    });
 
-    const got = await getDay(database, "child-1", "day-today");
-    expect(got?.wakeTime).toBe(6 * 60);
-    const events = await listEvents(database, "child-1", "day-today");
-    expect(events).toEqual([]);
-  });
+    it("leaves tonight's bedtime alone", async () => {
+      const database = db();
+      await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
+      const tonight = recordedBedtime({ dayId: "day-today", startTime: 19 * 60 });
+      await createEvent(database, "child-1", tonight);
 
-  it("editWakeTime leaves an already-completed bedtime alone", async () => {
-    const database = db();
-    await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
-    const userEnd = 5 * 60 + 30 + 24 * 60;
-    await createEvent(
-      database,
-      "child-1",
-      recordedBedtime({
-        dayId: "day-today",
-        endTime: userEnd,
-        lifecycle: { state: "completed", committedAt: userEnd },
-      }),
-    );
+      await editWakeTime(database, "child-1", "day-today", 6 * 60);
 
-    await editWakeTime(database, "child-1", "day-today", 6 * 60);
-
-    const events = await listEvents(database, "child-1", "day-today");
-    const bedtime = events.find((e) => e.type === "bedtime");
-    expect(bedtime!.endTime).toBe(userEnd);
-    expect(bedtime!.lifecycle.state).toBe("completed");
+      expect((await getDay(database, "child-1", "day-today"))?.wakeTime).toBe(6 * 60);
+      expect(await bedtimes(database, "day-today")).toEqual([
+        [tonight.startTime, tonight.endTime, "recorded"],
+      ]);
+    });
   });
 
   // -------------------------------------------------------------------------

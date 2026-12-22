@@ -8,6 +8,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   orderBy,
   query,
@@ -20,7 +21,7 @@ import { v3EventConverter } from "../firestore/converters";
 import { annotationTime } from "../lib/annotationTime";
 import type { Event } from "../schemas";
 
-function eventRef(db: Firestore, childId: string, dayId: string, eventId: string) {
+export function eventRef(db: Firestore, childId: string, dayId: string, eventId: string) {
   return doc(db, eventPath(childId, dayId, eventId)).withConverter(v3EventConverter);
 }
 
@@ -54,6 +55,16 @@ export async function deleteEvent(
 export async function listEvents(db: Firestore, childId: string, dayId: string): Promise<Event[]> {
   const q = query(eventsRef(db, childId, dayId), orderBy("startTime"));
   const snap = await getDocs(q);
+  return snap.docs.map((d) => d.data());
+}
+
+/** Rejects when offline, instead of answering from a cache that can miss the other phone's events. */
+export async function listEventsFromServer(
+  db: Firestore,
+  childId: string,
+  dayId: string,
+): Promise<Event[]> {
+  const snap = await getDocsFromServer(eventsRef(db, childId, dayId));
   return snap.docs.map((d) => d.data());
 }
 

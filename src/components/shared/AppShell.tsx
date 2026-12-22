@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useCurrentLocalDate } from "@/v3/hooks/useCurrentLocalDate";
 import { useV3Day } from "@/v3/hooks/useV3Day";
 import { BottomTabs } from "./BottomTabs";
 import { Header } from "./Header";
@@ -18,7 +19,9 @@ export type AppShellProps = {
 
 export function AppShell({ childId, childName, dateOfBirth, children }: AppShellProps) {
   const { day } = useV3Day(childId);
-  const dateProp = day?.date ? { date: day.date } : {};
+  const today = useCurrentLocalDate();
+  // Until the rollover opens today, the active day is still an earlier one.
+  const dateProp = day?.date ? { date: day.date < today ? today : day.date } : {};
   const dobProp = dateOfBirth ? { dateOfBirth } : {};
 
   return (

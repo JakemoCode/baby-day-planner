@@ -18,11 +18,21 @@ import {
   updateDoc,
   where,
   type Firestore,
+  type Transaction,
 } from "firebase/firestore";
-import { dayPath, daysCollectionPath, eventsCollectionPath } from "@/lib/firestore/paths";
-import { v3DayConverter, v3EventConverter } from "../firestore/converters";
+import { auth } from "@/lib/firebase/client";
+import { dayPath, daysCollectionPath } from "@/lib/firestore/paths";
+import { v3DayConverter } from "../firestore/converters";
+import { addDays } from "../lib/history/series";
+import { projectDay } from "../engine/projectDay";
+import { forecastSnapshotDocs } from "../lib/forecastSnapshot";
+import { recordedIdFor } from "../lib/eventConventions";
 import { reduceLifecycle } from "../lifecycle";
 import type { Day, Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
+import { eventRef, listEventsFromServer } from "./events";
+import { settingsRef } from "./settings";
+import { templateRef } from "./templates";
+import { isPromotable, planRef } from "./tomorrowPlans";
 
 function dayRef(db: Firestore, childId: string, dayId: string) {
   return doc(db, dayPath(childId, dayId)).withConverter(v3DayConverter);
@@ -54,8 +64,7 @@ export async function getDayByDate(
 /**
  * Get the day doc for a calendar date, lazy-creating a `planned` doc if absent.
  * Uses `planned` (not `active`) so existing active-day subscriptions are unaffected.
- * A later `startNewDay`/`promoteFromPlan` for the same date overwrites this stub
- * in place (same deterministic id) — planned→active, event subcollection intact.
+ * `rolloverToToday` later opens the same doc in place, with its events intact.
  */
 export async function getOrCreatePlannedDay(
   db: Firestore,
@@ -76,8 +85,13 @@ export async function getOrCreatePlannedDay(
     suppressedDreamFeed: false,
     suppressedNapKeys: [],
   };
-  await setDoc(dayRef(db, childId, newDay.id), newDay);
-  return newDay;
+  // Another phone can open the day after the lookup, and a plain write would close it.
+  return runWithToken(db, async (tx) => {
+    const ref = dayRef(db, childId, newDay.id);
+    const opened = (await tx.get(ref)).data();
+    if (!opened) tx.set(ref, newDay);
+    return opened ?? newDay;
+  });
 }
 
 export async function archiveDay(db: Firestore, childId: string, dayId: string): Promise<void> {
@@ -166,9 +180,80 @@ export function suppressDreamFeedForDay(
 }
 
 /**
- * Update wakeTime AND close any in-progress overnight bedtime in a single transaction.
- * Without the bedtime trim the dashboard treats yesterday's open bedtime as still in-progress.
- * Idempotent: if no in-progress bedtime exists, only the Day write runs.
+ * `runTransaction` that rejects when the login token cannot be refreshed. The SDK's own
+ * promise then never settles, so a caller waiting to retry would wait forever.
+ */
+async function runWithToken<T>(db: Firestore, update: (tx: Transaction) => Promise<T>): Promise<T> {
+  await auth.currentUser?.getIdToken();
+  return runTransaction(db, update);
+}
+
+/** The night of the given day. Every path that records one uses this id. */
+function nightRefOf(db: Firestore, childId: string, dayId: string) {
+  return eventRef(db, childId, dayId, recordedIdFor("bedtime"));
+}
+
+/**
+ * Reads the nights still open on these days, and returns the write that archives the days and
+ * ends those nights. In the transaction because the other phone can log a bedtime meanwhile.
+ */
+async function readDaysToClose(tx: Transaction, db: Firestore, childId: string, dayIds: string[]) {
+  const nights = await Promise.all(dayIds.map((id) => tx.get(nightRefOf(db, childId, id))));
+  return (wakeTime: TimeMin) => {
+    for (const id of dayIds) tx.update(dayRef(db, childId, id), { status: "archived" });
+    for (const snap of nights) {
+      const night = snap.data();
+      if (night?.lifecycle.state === "recorded") tx.update(snap.ref, closedAtWake(night, wakeTime));
+    }
+  };
+}
+
+/**
+ * A closing day's forecast bottles that nobody logged. They count as having happened
+ * (DOMAIN.md §2). A bottle keeps its id when its time is edited, so an id already on the
+ * day is that bottle, and is left alone (R5.14).
+ */
+async function readPassedForecast(
+  tx: Transaction,
+  db: Firestore,
+  childId: string,
+  dayId: string,
+  actuals: Event[],
+): Promise<Event[]> {
+  const day = (await tx.get(dayRef(db, childId, dayId))).data();
+  const settings = (await tx.get(settingsRef(db, childId))).data();
+  if (!day || !settings) return [];
+  const template = day.templateId
+    ? (await tx.get(templateRef(db, childId, day.templateId))).data()
+    : undefined;
+  const projected = projectDay({ day, settings, actuals, ...(template ? { template } : {}) });
+  return notHeld(tx, db, childId, dayId, forecastSnapshotDocs(projected, dayId));
+}
+
+/** The events whose id is not on the day yet. */
+async function notHeld(
+  tx: Transaction,
+  db: Firestore,
+  childId: string,
+  dayId: string,
+  events: Event[],
+): Promise<Event[]> {
+  const held = await Promise.all(events.map((e) => tx.get(eventRef(db, childId, dayId, e.id))));
+  return events.filter((_, i) => !held[i]!.exists());
+}
+
+/** End and lifecycle of a bedtime closed by a wake-up, in the frame of the day it started on. */
+function closedAtWake(bedtime: Event, wakeTime: TimeMin): Pick<Event, "endTime" | "lifecycle"> {
+  const endTime = wakeTime + 24 * 60;
+  return {
+    endTime,
+    lifecycle: reduceLifecycle(bedtime.lifecycle, { type: "TIME_EDIT", at: endTime }),
+  };
+}
+
+/**
+ * Set the day's wake time and end last night at it: the two are one action (R14.4). Last
+ * night's bedtime is on the day before. A bedtime on this day is always tonight's.
  */
 export async function editWakeTime(
   db: Firestore,
@@ -176,33 +261,33 @@ export async function editWakeTime(
   dayId: string,
   newWakeTime: TimeMin,
 ): Promise<void> {
-  // runTransaction doesn't support collection queries; read events outside the transaction.
-  const eventsSnap = await getDocs(
-    collection(db, eventsCollectionPath(childId, dayId)).withConverter(v3EventConverter),
-  );
-  let bedtimeToTrim: { ref: ReturnType<typeof doc>; current: Event } | null = null;
-  for (const d of eventsSnap.docs) {
-    const e = d.data();
-    if (e.type === "bedtime" && e.lifecycle.state === "recorded") {
-      bedtimeToTrim = { ref: d.ref, current: e };
-      break;
-    }
-  }
-
-  const trimEnd: TimeMin = newWakeTime + 24 * 60;
-
-  await runTransaction(db, async (tx) => {
+  const day = await getDay(db, childId, dayId);
+  if (!day) throw new Error(`editWakeTime: no day ${dayId}`);
+  const eve = addDays(day.date, -1);
+  // The day History shows for that date, which can carry an old timestamped id.
+  const [shown] = await listArchivedDaysInRange(db, childId, { from: eve, to: eve });
+  const nightRef = nightRefOf(db, childId, shown?.id ?? deterministicDayId(childId, eve));
+  await runWithToken(db, async (tx) => {
+    const night = (await tx.get(nightRef)).data();
     tx.update(dayRef(db, childId, dayId), { wakeTime: newWakeTime });
-    if (bedtimeToTrim) {
-      tx.update(bedtimeToTrim.ref, {
-        endTime: trimEnd,
-        lifecycle: reduceLifecycle(bedtimeToTrim.current.lifecycle, {
-          type: "TIME_EDIT",
-          at: trimEnd,
-        }),
-      });
-    }
+    if (night) tx.update(nightRef, closedAtWake(night, newWakeTime));
   });
+}
+
+/**
+ * One date can hold several archived docs: the old wake confirm minted `day-<Date.now()>`
+ * and archived the deterministic doc minutes into the morning, so the timestamped one is
+ * the day that was lived. Between two timestamps, the newest.
+ */
+function supersedes(id: string, existingId: string): boolean {
+  const timestamped = isTimestampedDayId(id);
+  if (timestamped !== isTimestampedDayId(existingId)) return timestamped;
+  if (timestamped) return id.slice(-13) > existingId.slice(-13);
+  return id > existingId;
+}
+
+function isTimestampedDayId(id: string): boolean {
+  return /-\d{13}$/.test(id);
 }
 
 /**
@@ -226,9 +311,7 @@ export async function listArchivedDaysInRange(
     const day = d.data();
     if (day.status !== "archived") continue;
     const existing = byDate.get(day.date);
-    // Legacy docs (pre-deterministic-id) carry Date.now()-suffixed ids, so one date can
-    // hold several. Keep the lexicographically-greatest id: the newest sorts last.
-    if (!existing || day.id > existing.id) {
+    if (!existing || supersedes(day.id, existing.id)) {
       byDate.set(day.date, day);
     }
   }
@@ -272,12 +355,8 @@ export type StartNewDayInput = {
   templateId?: string;
   /** Per-event owner overrides from a promoted TomorrowPlan; engine applies at projection time. */
   ownerOverrides?: Record<string, OwnerRef | null>;
-  /**
-   * §F66 Slice 4 — recorded docs to freeze into the CLOSING (archived) day so its
-   * forecast survives in history (projections are ephemeral; see `forecastSnapshotDocs`).
-   * Written under the active day being archived; no-op when there's no active day.
-   */
-  freezeForecast?: Event[];
+  /** Plan extras, written with the day: the new day never exists without them. */
+  extras?: Event[];
 };
 
 /** Deterministic day id — prevents concurrent rollover calls from creating duplicate docs. */
@@ -290,88 +369,49 @@ export type StartNewDayResult = {
   newDayId: string;
 };
 
+async function findActiveDay(db: Firestore, childId: string) {
+  const snap = await getDocs(
+    query(daysRef(db, childId), where("status", "==", "active"), limit(1)),
+  );
+  return snap.docs[0] ?? null;
+}
+
+function openDay(tx: Transaction, db: Firestore, childId: string, input: StartNewDayInput): string {
+  const id = input.newDayId ?? deterministicDayId(childId, input.newDate);
+  tx.set(dayRef(db, childId, id), {
+    id,
+    childId,
+    date: input.newDate,
+    status: "active",
+    wakeTime: input.newWakeTime,
+    suppressedRecurringIds: [],
+    suppressedDaycareDay: false,
+    suppressedDreamFeed: false,
+    suppressedNapKeys: [],
+    ...(input.templateId !== undefined ? { templateId: input.templateId } : {}),
+    ...(input.ownerOverrides !== undefined ? { ownerOverrides: input.ownerOverrides } : {}),
+  });
+  for (const extra of input.extras ?? []) {
+    tx.set(eventRef(db, childId, id, extra.id), { ...extra, dayId: id });
+  }
+  return id;
+}
+
 /**
- * Archive the current active day and create a new one in a Firestore transaction.
- * Active-day query runs outside the transaction (Firestore doesn't support collection
- * queries inside); a concurrent call briefly yields two active days — acceptable in
- * a single-family deployment.
+ * Archive the current active day and create a new one in a Firestore transaction,
+ * replacing any day already stored under the new id. Calendar rollover goes through
+ * `rolloverToToday`, which does not replace a day that is already open.
  */
 export async function startNewDay(
   db: Firestore,
   childId: string,
   input: StartNewDayInput,
 ): Promise<StartNewDayResult> {
-  const activeQuery = query(daysRef(db, childId), where("status", "==", "active"), limit(1));
-  const activeSnap = await getDocs(activeQuery);
-  const activeDoc = activeSnap.empty ? null : activeSnap.docs[0]!;
-
-  // Trim any in-progress bedtime's endTime to the new wake so the overnight block
-  // doesn't overshoot. Already-completed bedtimes (user-set endTime) are left alone.
-  let bedtimeToTrim: { ref: ReturnType<typeof doc>; current: Event } | null = null;
-  if (activeDoc) {
-    const eventsSnap = await getDocs(
-      collection(db, eventsCollectionPath(childId, activeDoc.id)).withConverter(v3EventConverter),
-    );
-    for (const d of eventsSnap.docs) {
-      const e = d.data();
-      if (e.type === "bedtime" && e.lifecycle.state === "recorded") {
-        bedtimeToTrim = { ref: d.ref, current: e };
-        break;
-      }
-    }
-  }
-
-  // Bedtime endTime is in the old day's cross-day frame (≥1440); shift +24h so the
-  // trim lands after the bedtime's startTime in the same frame.
-  const trimEnd = input.newWakeTime + 24 * 60;
-
-  const newDayId = input.newDayId ?? deterministicDayId(childId, input.newDate);
-
-  return runTransaction(db, async (tx) => {
-    if (activeDoc) {
-      // §F66 Slice 4: freeze the closing day's forecast bottles into its history,
-      // since archived days read static docs (no recompute). Create-if-absent: a
-      // recorded_bottle_t<T> doc keeps its id after a time-edit, so the forecast at T
-      // must not overwrite it (R5.14). Transactions read before they write.
-      const freezeRefs = (input.freezeForecast ?? []).map((e) => ({
-        e,
-        ref: doc(db, eventsCollectionPath(childId, activeDoc.id), e.id).withConverter(
-          v3EventConverter,
-        ),
-      }));
-      const existing = await Promise.all(freezeRefs.map(({ ref }) => tx.get(ref)));
-      tx.update(activeDoc.ref, { status: "archived" });
-      freezeRefs.forEach(({ e, ref }, i) => {
-        if (!existing[i]!.exists()) tx.set(ref, e);
-      });
-    }
-    if (bedtimeToTrim) {
-      tx.update(bedtimeToTrim.ref, {
-        endTime: trimEnd,
-        lifecycle: reduceLifecycle(bedtimeToTrim.current.lifecycle, {
-          type: "TIME_EDIT",
-          at: trimEnd,
-        }),
-      });
-    }
-    const newDay: Day = {
-      id: newDayId,
-      childId,
-      date: input.newDate,
-      status: "active",
-      wakeTime: input.newWakeTime,
-      suppressedRecurringIds: [],
-      suppressedDaycareDay: false,
-      suppressedDreamFeed: false,
-      suppressedNapKeys: [],
-      ...(input.templateId !== undefined ? { templateId: input.templateId } : {}),
-      ...(input.ownerOverrides !== undefined ? { ownerOverrides: input.ownerOverrides } : {}),
-    };
-    tx.set(dayRef(db, childId, newDayId), newDay);
-    return {
-      archivedDayId: activeDoc?.id ?? null,
-      newDayId,
-    };
+  const closing = await findActiveDay(db, childId);
+  return runWithToken(db, async (tx) => {
+    const close = await readDaysToClose(tx, db, childId, closing ? [closing.id] : []);
+    close(input.newWakeTime);
+    return { archivedDayId: closing?.id ?? null, newDayId: openDay(tx, db, childId, input) };
   });
 }
 
@@ -379,10 +419,20 @@ export async function startNewDay(
 // promoteFromPlan
 // ---------------------------------------------------------------------------
 
+/** The day a plan describes. */
+function dayFromPlan(plan: TomorrowPlan, wakeTime: TimeMin): StartNewDayInput {
+  return {
+    newDate: plan.date,
+    newWakeTime: wakeTime,
+    ...(plan.startTemplateId !== undefined ? { templateId: plan.startTemplateId } : {}),
+    ownerOverrides: plan.ownerOverrides,
+    extras: plan.extras,
+  };
+}
+
 /**
  * Promote a TomorrowPlan into an active Day for `plan.date`. Facade over `startNewDay`.
- * Extras are written after the Day transaction (non-atomic — Firestore can't span
- * Day + N event writes); failures are logged and the Day still exists.
+ * Rejects if the day or any extra cannot be written; nothing is written then.
  */
 export async function promoteFromPlan(
   db: Firestore,
@@ -396,30 +446,98 @@ export async function promoteFromPlan(
       "promoteFromPlan: plan has no wakeTime and no defaultWakeTime fallback supplied",
     );
   }
-  const result = await startNewDay(db, childId, {
-    newDate: plan.date,
-    newWakeTime: wakeTime,
-    ...(plan.startTemplateId !== undefined ? { templateId: plan.startTemplateId } : {}),
-    ownerOverrides: plan.ownerOverrides,
-  });
+  return startNewDay(db, childId, dayFromPlan(plan, wakeTime));
+}
 
-  for (const extra of plan.extras) {
-    const eventForDay: Event = { ...extra, dayId: result.newDayId };
-    try {
-      await setDoc(
-        doc(db, eventsCollectionPath(childId, result.newDayId), extra.id).withConverter(
-          v3EventConverter,
-        ),
-        eventForDay,
-      );
-    } catch (err) {
-      console.error("[promoteFromPlan] failed to persist extra event", {
-        eventId: extra.id,
-        dayId: result.newDayId,
-        err,
-      });
+// ---------------------------------------------------------------------------
+// rolloverToToday
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether a day of this date can be the open day on a phone dated `today`. One day ahead is
+ * a phone in a later time zone. Further ahead is a phone whose date is wrong.
+ */
+export function isOpenDate(date: string, today: string): boolean {
+  return date === today || date === addDays(today, 1);
+}
+
+export type RolloverInput = {
+  /** Local calendar date, `YYYY-MM-DD`. */
+  today: string;
+  /** Used when the plan gives no wake time. */
+  defaultWakeTime: TimeMin;
+  /** Aborted when a newer rollover replaces this one; nothing is written after that. */
+  signal?: AbortSignal;
+};
+
+/**
+ * The only path from yesterday's day to today's: archive every day before today, end its
+ * open bedtime, save its passed forecast bottles, and open today from the plan when one qualifies, or plain. A today that is
+ * already open is left as it is. Safe to repeat and to race with another phone.
+ */
+export async function rolloverToToday(
+  db: Firestore,
+  childId: string,
+  { today, defaultWakeTime, signal }: RolloverInput,
+): Promise<void> {
+  const { docs } = await getDocs(
+    query(daysRef(db, childId), where("status", "in", ["active", "planned"])),
+  );
+  // The later one wins: a phone in a later time zone has already closed the other.
+  const [current] = docs
+    .filter((d) => d.data().status === "active" && isOpenDate(d.data().date, today))
+    .sort((a, b) => b.data().date.localeCompare(a.data().date));
+  // A planned day before today never opened, but it can hold that night's events.
+  const stale = docs.filter(
+    (d) => d.id !== current?.id && (d.data().status === "active" || d.data().date < today),
+  );
+  if (current && stale.length === 0) return;
+
+  // Only a day the family saw open, and whose date has passed, has a forecast that happened.
+  const actualsOfOpened = await Promise.all(
+    stale
+      .filter((d) => d.data().status === "active" && d.data().date < today)
+      .map(async ({ id }) => [id, await listEventsFromServer(db, childId, id)] as const),
+  );
+  const todayRef = current?.ref ?? dayRef(db, childId, deterministicDayId(childId, today));
+
+  await runWithToken(db, async (tx) => {
+    // The query ran outside the transaction, and can come from an old cache.
+    const [todaySnap, planSnap, ...staleDays] = await Promise.all([
+      tx.get(todayRef),
+      tx.get(planRef(db, childId, today)),
+      ...stale.map(({ ref }) => tx.get(ref)),
+    ]);
+    const todayDay = todaySnap.data();
+    const plan = planSnap.data();
+    const stillStale = staleDays.filter((d) => d.data()?.status !== "archived").map((d) => d.id);
+    const promotable = isPromotable(plan) ? plan : undefined;
+    // A today that was closed and is opening again can hold extras the family has changed.
+    const extras = await notHeld(tx, db, childId, todayRef.id, promotable?.extras ?? []);
+    const forecasts = await Promise.all(
+      actualsOfOpened
+        .filter(([id]) => stillStale.includes(id))
+        .map(([id, actuals]) => readPassedForecast(tx, db, childId, id, actuals)),
+    );
+    const close = await readDaysToClose(tx, db, childId, stillStale);
+
+    if (signal?.aborted) throw new Error("rolloverToToday: superseded");
+    const open = todayDay?.status === "active";
+    if (!open && (current || stillStale.length < stale.length)) {
+      throw new Error("rolloverToToday: the active day changed underneath; retry");
     }
-  }
 
-  return result;
+    const wakeTime = (open ? todayDay : promotable)?.wakeTime ?? defaultWakeTime;
+    close(wakeTime);
+    for (const e of forecasts.flat()) tx.set(eventRef(db, childId, e.dayId, e.id), e);
+    if (open) return;
+    openDay(
+      tx,
+      db,
+      childId,
+      promotable
+        ? dayFromPlan({ ...promotable, extras }, wakeTime)
+        : { newDate: today, newWakeTime: wakeTime },
+    );
+  });
 }

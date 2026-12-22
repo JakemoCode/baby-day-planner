@@ -20,12 +20,16 @@ import { recordedLifecycle } from "../lifecycle";
  * recorded events (deterministic id, recorded lifecycle, re-homed to the closing day).
  */
 export function forecastSnapshotDocs(projected: Event[], closingDayId: string): Event[] {
-  return projected
-    .filter((e) => e.type === "bottle" && isEngineEmittedId(e.id) && !isDreamFeed(e))
-    .map((e) => ({
-      ...e,
-      id: recordedIdForEvent(e),
-      dayId: closingDayId,
-      lifecycle: recordedLifecycle(e.startTime),
-    }));
+  return (
+    projected
+      .filter((e) => e.type === "bottle" && isEngineEmittedId(e.id) && !isDreamFeed(e))
+      // An interval can hold half a minute, and the rules refuse a fractional start time.
+      .map((e) => ({ ...e, startTime: Math.round(e.startTime) }))
+      .map((e) => ({
+        ...e,
+        id: recordedIdForEvent(e),
+        dayId: closingDayId,
+        lifecycle: recordedLifecycle(e.startTime),
+      }))
+  );
 }

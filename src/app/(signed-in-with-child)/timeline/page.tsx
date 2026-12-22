@@ -8,6 +8,7 @@ import { db } from "@/lib/firebase/client";
 import { editWakeTime } from "@/v3/repositories/days";
 import { currentLocalDate } from "@/v3/ui/time";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { RolloverFailed } from "@/v3/components/shared/RolloverFailed";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { AddEventFAB } from "@/v3/components/shared/AddEventFAB";
 import { DrawerShell } from "@/v3/components/shared/DrawerShell";
@@ -22,6 +23,7 @@ export default function TimelinePage() {
   const {
     day,
     dayLoading,
+    rolloverError,
     settings,
     settingsLoading,
     actuals,
@@ -35,6 +37,8 @@ export default function TimelinePage() {
   } = useDayPageState(db, CHILD_ID);
   // The day and time as they were on opening. Either can change while the drawer is up.
   const [editingWake, setEditingWake] = useState<{ dayId: string; wakeTime: TimeMin } | null>(null);
+
+  if (rolloverError) return <RolloverFailed />;
 
   if (dayLoading || settingsLoading) {
     return (
@@ -53,7 +57,7 @@ export default function TimelinePage() {
   }
 
   const { wakeTime } = day;
-  // Past midnight, until the rollover lands, the clock belongs to the next day.
+  // A phone in a later time zone can have opened tomorrow, where this clock means nothing.
   const isToday = day.date === currentLocalDate();
   const saveWakeTime = async (next: TimeMin) => {
     if (editingWake && next !== editingWake.wakeTime) {
@@ -98,7 +102,7 @@ export default function TimelinePage() {
         onCancel={close}
       />
 
-      {editingWake && (
+      {editingWake?.dayId === day.id && (
         <EditWakeTimeDrawer
           wakeTime={editingWake.wakeTime}
           onSave={saveWakeTime}

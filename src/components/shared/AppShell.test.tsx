@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderWithAuth, screen } from "@/test-utils";
 import { useV3Day } from "@/v3/hooks/useV3Day";
+import { aDay } from "@/v3/__tests__/factories";
 import { AppShell } from "./AppShell";
 
 vi.mock("next/navigation", () => ({
@@ -23,6 +24,21 @@ describe("AppShell", () => {
       </AppShell>,
     );
     expect(screen.getByText(/Aden/i)).toBeVisible();
+  });
+
+  it.each([
+    ["today's date while yesterday is still the active day", "2026-05-05", "Wed, May 6"],
+    ["the open day's date when it is ahead of this phone", "2026-05-07", "Thu, May 7"],
+  ])("shows %s", (_name, date, shown) => {
+    vi.useFakeTimers({ now: new Date(2026, 4, 6, 6, 40), toFake: ["Date"] });
+    vi.mocked(useV3Day).mockReturnValueOnce({ day: aDay({ date }), loading: false });
+    renderWithAuth(
+      <AppShell childId="kid-test" childName="Aden">
+        <p>x</p>
+      </AppShell>,
+    );
+    vi.useRealTimers();
+    expect(screen.getByRole("banner")).toHaveTextContent(shown);
   });
 
   it("renders bottom tabs nav", () => {

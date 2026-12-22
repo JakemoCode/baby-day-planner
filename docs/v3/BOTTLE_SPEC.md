@@ -70,8 +70,8 @@ Two consequences the implementation must honor:
 1. **Projections are ephemeral during the active day.** Pure recompute from the
    recorded facts every render; **never persisted**. No write-on-view ⇒ no zombie,
    no flicker, *by construction*. The "zero-edit forecast sticks in history"
-   feature is preserved by **snapshotting the forecast into recorded docs once, at
-   day-close/archival** — the only moment history must freeze.
+   feature is preserved by snapshotting the forecast into recorded docs once, at
+   day-close: the only moment history must freeze.
 2. **Absorption realizes only the imminent next slot.** A recorded/added feed
    re-flows the forecast **forward** from itself (consumption-adjusted interval) and
    never deletes an earlier or extra feed. An added bottle **inserts**; it is a fact.
@@ -88,7 +88,7 @@ Two consequences the implementation must honor:
 PR #301's `recorded_bottle_t<startTime>` id exists **solely** to make two devices
 auto-promoting the same forecast converge to one doc. If §3.1 lands (projections
 never auto-persist; recorded bottles are created only by **explicit single-user
-actions** — log-feed, FAB-add — plus a **single-writer** day-close snapshot), then:
+actions** — log-feed, FAB-add — plus the day-close snapshot, which only creates missing docs), then:
 
 - Recorded bottles can use a **uuid** (`<type>_<uuid>`), exactly like pumps/extras.
   One tap = one id; no concurrency; no zombie.
@@ -147,9 +147,6 @@ Retroactive bottles also exposed three identity bugs, fixed with R5.14:
 - `eventKey` dedupe (`renderProjection`, `reconcileDuplicateEventDocs`) skips
   bottles. Each client computes `bottle_{max+1}` from its own view, so two real
   feeds can share a key; bottle identity is the doc id (ADR-0007).
-- The day-close freeze creates bottle docs only when absent. A moved
-  `recorded_bottle_t<T>` doc keeps its id, and the freeze used to overwrite it with
-  the forecast for `T`.
 
 ---
 
@@ -186,9 +183,10 @@ What #303 delivered, against the planned steps:
   the no-persist-on-view change alone closed the zombie/dup, so the migration wasn't
   needed.
 - ~~Day-close snapshot: which device writes it / what triggers archival.~~ Written by
-  the single client that confirms morning wake (`handleConfirmWake` → `startNewDay`
-  with `freezeForecast: forecastSnapshotDocs(...)`); the archival transaction freezes
-  the closing day's forecast bottles into its history. Single-writer, no concurrency.
+  the rollover (`rolloverToToday`), in the transaction that archives the day, from the
+  day's events as the server holds them. Bottle docs are created only when absent: a
+  moved `recorded_bottle_t<T>` keeps its id and must not be overwritten. The dream feed
+  is not saved. A day that never opened has no forecast to save.
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
   recompute every render; the cascade is idempotent. Projections never persist
   except the one day-close freeze.
