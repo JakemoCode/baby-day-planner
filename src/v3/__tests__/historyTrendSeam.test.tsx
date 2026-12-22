@@ -122,8 +122,8 @@ describe("history trend seam", () => {
     expect(
       within(screen.getByRole("list", { name: /summary/i })).getByText("20 of 20"),
     ).toBeVisible();
-    // The week already on screen was not read again.
-    expect(listEventsMock).toHaveBeenCalledTimes(20);
+    // Of the week already on screen, only yesterday was read again.
+    expect(listEventsMock).toHaveBeenCalledTimes(21);
   });
 
   it("clamps a period longer than the history to the first recorded day", async () => {

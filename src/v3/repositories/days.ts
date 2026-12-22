@@ -26,6 +26,7 @@ import { v3DayConverter, v3EventConverter } from "../firestore/converters";
 import { addDays } from "../lib/history/series";
 import { reduceLifecycle } from "../lifecycle";
 import type { Day, Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
+import { isRecorded } from "../schemas";
 import { isPromotable, planRef } from "./tomorrowPlans";
 
 function dayRef(db: Firestore, childId: string, dayId: string) {
@@ -173,24 +174,27 @@ export function suppressDreamFeedForDay(
   return setDayBooleanFlag(db, childId, dayId, "suppressedDreamFeed");
 }
 
-type OpenBedtime = { ref: DocumentReference<Event>; event: Event };
+type StoredEvent = { ref: DocumentReference<Event>; event: Event };
 
-/** The day's in-progress bedtime. Transactions cannot run collection queries, so read it first. */
-async function findOpenBedtime(
+/** A day's first matching bedtime. Transactions cannot run collection queries, so read it first. */
+async function findBedtime(
   db: Firestore,
   childId: string,
   dayId: string,
-): Promise<OpenBedtime | null> {
+  matches: (event: Event) => boolean,
+): Promise<StoredEvent | null> {
   const snap = await getDocs(
     collection(db, eventsCollectionPath(childId, dayId)).withConverter(v3EventConverter),
   );
   for (const d of snap.docs) {
     const event = d.data();
-    if (event.type === "bedtime" && event.lifecycle.state === "recorded") {
-      return { ref: d.ref, event };
-    }
+    if (event.type === "bedtime" && matches(event)) return { ref: d.ref, event };
   }
   return null;
+}
+
+function findOpenBedtime(db: Firestore, childId: string, dayId: string) {
+  return findBedtime(db, childId, dayId, (e) => e.lifecycle.state === "recorded");
 }
 
 /** End and lifecycle of a bedtime closed by a wake-up, in the frame of the day it started on. */
@@ -202,10 +206,48 @@ function closedAtWake(bedtime: Event, wakeTime: TimeMin): Pick<Event, "endTime" 
   };
 }
 
+type LastNight = { day: Day; bedtime: StoredEvent | null };
+
+/** The day before `dayId`, and the bedtime it already holds. The day may not be stored yet. */
+async function findLastNight(
+  db: Firestore,
+  childId: string,
+  dayId: string,
+): Promise<LastNight | null> {
+  const day = await getDay(db, childId, dayId);
+  if (!day) return null;
+  const date = addDays(day.date, -1);
+  const [archived] = await listArchivedDaysInRange(db, childId, { from: date, to: date });
+  const stored = archived ?? (await getDayByDate(db, childId, date));
+  if (stored) {
+    const bedtime = await findBedtime(db, childId, stored.id, (e) => isRecorded(e.lifecycle));
+    return { day: stored, bedtime };
+  }
+  const missing: Day = {
+    id: deterministicDayId(childId, date),
+    childId,
+    date,
+    status: "archived",
+    suppressedRecurringIds: [],
+    suppressedDaycareDay: false,
+    suppressedDreamFeed: false,
+    suppressedNapKeys: [],
+  };
+  return { day: missing, bedtime: null };
+}
+
+/** Same evening cutoff as the dashboard's "End overnight sleep" (`decideMode`). */
+function startedAfterMidnight(bedtime: Event, wakeTime: TimeMin): boolean {
+  return bedtime.startTime < Math.min(wakeTime, 12 * 60);
+}
+
 /**
  * Update wakeTime AND close any in-progress overnight bedtime in a single transaction.
  * Without the close, the dashboard treats last night's open bedtime as still in progress.
- * Idempotent: if no in-progress bedtime exists, only the Day write runs.
+ *
+ * A bedtime logged after midnight is last night's sleep (DOMAIN.md §3), and left on this
+ * day the engine reads it as the end of the day. So it moves to the day before, or, when
+ * that day already has a bedtime, that one runs on to the wake-up: a night is one block.
  */
 export async function editWakeTime(
   db: Firestore,
@@ -214,16 +256,10 @@ export async function editWakeTime(
   newWakeTime: TimeMin,
 ): Promise<void> {
   const bedtime = await findOpenBedtime(db, childId, dayId);
-
-  // A bedtime that starts before the wake-up was logged after midnight. It is last night's
-  // sleep (DOMAIN.md §3), and left on this day the engine reads it as the end of the day.
-  let lastNight: Day | null = null;
-  if (bedtime && bedtime.event.startTime < newWakeTime) {
-    const day = await getDay(db, childId, dayId);
-    if (day) {
-      lastNight = await getOrCreatePlannedDay(db, childId, addDays(day.date, -1), newWakeTime);
-    }
-  }
+  const lastNight =
+    bedtime && startedAfterMidnight(bedtime.event, newWakeTime)
+      ? await findLastNight(db, childId, dayId)
+      : null;
 
   await runTransaction(db, async (tx) => {
     tx.update(dayRef(db, childId, dayId), { wakeTime: newWakeTime });
@@ -233,15 +269,18 @@ export async function editWakeTime(
       tx.update(bedtime.ref, closed);
       return;
     }
-    // Its own id, because last night may already hold an earlier `recorded_bedtime`.
-    const id = `${bedtime.event.id}_after_midnight`;
-    tx.set(eventRef(db, childId, lastNight.id, id), {
-      ...bedtime.event,
-      ...closed,
-      id,
-      dayId: lastNight.id,
-      startTime: bedtime.event.startTime + 24 * 60,
-    });
+    // History lists archived days only.
+    tx.set(dayRef(db, childId, lastNight.day.id), { ...lastNight.day, status: "archived" });
+    if (lastNight.bedtime) {
+      tx.update(lastNight.bedtime.ref, closed);
+    } else {
+      tx.set(eventRef(db, childId, lastNight.day.id, bedtime.event.id), {
+        ...bedtime.event,
+        ...closed,
+        dayId: lastNight.day.id,
+        startTime: bedtime.event.startTime + 24 * 60,
+      });
+    }
     tx.delete(bedtime.ref);
   });
 }
@@ -365,7 +404,7 @@ async function closeDay(
   db: Firestore,
   childId: string,
   closing: ClosingDay,
-  bedtime: OpenBedtime | null,
+  bedtime: StoredEvent | null,
   input: Pick<StartNewDayInput, "newWakeTime" | "freezeForecast">,
 ): Promise<void> {
   // Create-if-absent: a recorded_bottle_t<T> doc keeps its id after a time-edit, so the

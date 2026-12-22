@@ -80,15 +80,15 @@ describe("loadHistory", () => {
   it("reads each day's events once across overlapping ranges", async () => {
     getFirstArchivedDate.mockResolvedValue("2026-06-01");
     listArchivedDaysInRange
-      .mockResolvedValueOnce([archived("2026-12-19")])
-      .mockResolvedValueOnce([archived("2026-12-19"), archived("2026-12-10")]);
+      .mockResolvedValueOnce([archived("2026-12-18")])
+      .mockResolvedValueOnce([archived("2026-12-18"), archived("2026-12-10")]);
     listEvents.mockResolvedValue([]);
 
     await loadHistory(db, "c1", "7", TODAY);
     await loadHistory(db, "c1", "14", TODAY);
 
     expect(getFirstArchivedDate).toHaveBeenCalledTimes(1);
-    expect(listEvents.mock.calls.map((c) => c[2])).toEqual(["day-2026-12-19", "day-2026-12-10"]);
+    expect(listEvents.mock.calls.map((c) => c[2])).toEqual(["day-2026-12-18", "day-2026-12-10"]);
   });
 
   it("keeps caches separate per child", async () => {

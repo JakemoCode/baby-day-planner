@@ -251,7 +251,9 @@ yesterday's frame of reference.
 
 A bedtime logged after midnight sits on today's day until the wake-up.
 Closing it (`editWakeTime`) moves it to the day before, at `startTime + 1440`,
-so today's cascade does not read it as today's bedtime.
+so today's cascade does not read it as today's bedtime. When the day before
+already has a bedtime, that one is extended to the wake-up instead, because a
+night is one block (DOMAIN.md §3).
 
 - **Why**: between bedtime start and bedtime end, the engine assumes
   the baby is asleep. Modeling overnight as a single duration removes
