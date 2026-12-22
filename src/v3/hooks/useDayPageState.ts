@@ -72,7 +72,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   const saveNewEvent = useCallback(
     async (event: Event) => {
       const nowDate = currentLocalDate();
-      if (!day || !settings || nowDate === day.date) {
+      if (!day || !settings || nowDate <= day.date) {
         await saveEvent(event);
         return;
       }
