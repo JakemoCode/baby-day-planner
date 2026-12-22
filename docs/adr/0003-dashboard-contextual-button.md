@@ -1,6 +1,6 @@
 # Dashboard contextual button — multi-mode (End Nap / Log Bottle Time)
 
-**Status:** accepted (2026-05-26, §F66 button-design grill). Extends ADR-0001.
+**Status:** superseded 2026-12-22 by the Scoreboard dashboard. End Nap moved to the dashboard's state line; the Log Bottle Time mode is gone, and the next event's Record button opens the drawer instead. Accepted 2026-05-26 (§F66 button-design grill). Extends ADR-0001.
 
 The dashboard's single button slot is **multi-modal and hidden by
 default**. It shows "End Nap" while a nap is in progress, "Log

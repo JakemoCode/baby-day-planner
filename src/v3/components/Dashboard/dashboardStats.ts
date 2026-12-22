@@ -3,25 +3,21 @@
 import type { Event, TimeMin } from "@/v3/schemas";
 import { isRecorded } from "@/v3/schemas";
 import { isRenderSynthetic } from "@/v3/lib/syntheticEvents";
+import { pumpedOz, roundOz } from "@/v3/lib/ounces";
 
 const DASHBOARD_NEXT_TYPES = new Set<Event["type"]>(["bottle", "nap", "bedtime", "pump"]);
 
-/**
- * Pumps the clock has reached that have ounces recorded, and the sum of their left + right.
- * The drawer writes 0 and 0 on every pump save, so a stored volume alone does not mean a
- * pump happened.
- */
+/** Pumps the clock has reached that have ounces recorded, and the sum of their left + right. */
 export function pumpTotals(events: Event[], now: TimeMin): { count: number; oz: number } {
   let count = 0;
   let oz = 0;
   for (const e of events) {
-    if (e.type !== "pump" || e.pumpVolumeOz === undefined || e.startTime > now) continue;
-    const total = e.pumpVolumeOz.left + e.pumpVolumeOz.right;
-    if (total <= 0) continue;
+    const total = pumpedOz(e);
+    if (total <= 0 || e.startTime > now) continue;
     count += 1;
     oz += total;
   }
-  return { count, oz: Math.round(oz * 100) / 100 };
+  return { count, oz: roundOz(oz) };
 }
 
 // Filter out recorded events back-edited to a future time (prevents "0 min ago" on future times).
@@ -35,7 +31,7 @@ export function bottleTotals(events: Event[], now: TimeMin): { count: number; oz
     count += 1;
     oz += e.amountOz ?? 0;
   }
-  return { count, oz: Math.round(oz * 100) / 100 };
+  return { count, oz: roundOz(oz) };
 }
 
 export function napTotals(events: Event[], now: TimeMin): { count: number; totalMinutes: number } {

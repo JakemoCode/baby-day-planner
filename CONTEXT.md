@@ -386,7 +386,8 @@ is bottle-only). A session's volume is `left + right`.
   recorded. The pump count beside it counts the same pumps. A pump
   saved with 0 and 0, or with a time still ahead, adds nothing: the
   drawer writes 0 and 0 on every save, so a stored volume alone does
-  not mean the pump happened.
+  not mean the pump happened. History's sessions follow the same
+  ounces rule (`pumpedOz` in `src/v3/lib/ounces.ts`).
 - A recorded pump keeps a **Delete** button — pumps are user-scheduled
   events, not in the [[§F71]] rhythm-slot reset set.
 - Future parallel (not built): a breastfeeding model tracking minutes
