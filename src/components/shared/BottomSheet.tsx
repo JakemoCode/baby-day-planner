@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
+import { useEscapeKey } from "@/v3/ui/useEscapeKey";
 import styles from "./BottomSheet.module.css";
 
 export type BottomSheetProps = {
@@ -18,14 +19,7 @@ export type BottomSheetProps = {
 
 /** Slide-up bottom sheet with backdrop, grab handle, and Cancel. Dismisses on backdrop click or Escape. */
 export function BottomSheet({ open, title, onCancel, ariaLabel, children }: BottomSheetProps) {
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onCancel]);
+  useEscapeKey(open, onCancel);
 
   if (!open) return null;
 

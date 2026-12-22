@@ -200,6 +200,75 @@ describe("useV3Events", () => {
       expect(watchEventsMock).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("the events returned belong to the dayId passed in", () => {
+    // Recorded ids are positional (`rec_bedtime`, `rec_nap_1`), so yesterday's
+    // event and today's share an id.
+    const yesterdayBedtime = baseEvent({
+      id: "rec_bedtime",
+      dayId: "day-A",
+      eventKey: "bedtime",
+      type: "bedtime",
+      kind: "block",
+      startTime: 19 * 60,
+      label: "Bedtime",
+    });
+
+    const watchersByDay = () => {
+      const callbacks = new Map<string, (events: Event[]) => void>();
+      watchEventsMock.mockImplementation((_db, _cid, dayId: string, callback) => {
+        callbacks.set(dayId, callback);
+        return () => {};
+      });
+      return callbacks;
+    };
+
+    it("serves no events and reports loading between a day change and the new day's first snapshot", async () => {
+      const callbacks = watchersByDay();
+      const { result, rerender } = renderHook(({ dayId }) => useV3Events("child-1", dayId), {
+        initialProps: { dayId: "day-A" },
+      });
+      act(() => callbacks.get("day-A")!([yesterdayBedtime]));
+      expect(result.current.events).toHaveLength(1);
+      expect(result.current.loading).toBe(false);
+
+      rerender({ dayId: "day-B" });
+      expect(result.current.events).toEqual([]);
+      expect(result.current.loading).toBe(true);
+
+      const todayBottle = baseEvent({ id: "rec_b_425", dayId: "day-B" });
+      act(() => callbacks.get("day-B")!([todayBottle]));
+      expect(result.current.events).toEqual([todayBottle]);
+      expect(result.current.loading).toBe(false);
+    });
+
+    it("creates an event saved in that window, even when yesterday holds the same id", async () => {
+      const callbacks = watchersByDay();
+      const { result, rerender } = renderHook(({ dayId }) => useV3Events("child-1", dayId), {
+        initialProps: { dayId: "day-A" },
+      });
+      act(() => callbacks.get("day-A")!([yesterdayBedtime]));
+
+      rerender({ dayId: "day-B" });
+      const todayBedtime = { ...yesterdayBedtime, dayId: "day-B", startTime: 19 * 60 + 15 };
+      await act(async () => {
+        await result.current.saveEvent(todayBedtime);
+      });
+
+      expect(updateEventMock).not.toHaveBeenCalled();
+      expect(createEventMock).toHaveBeenCalledWith({}, "child-1", todayBedtime);
+    });
+
+    it("returns the same empty list on every render before the first snapshot", () => {
+      watchersByDay();
+      const { result, rerender } = renderHook(({ dayId }) => useV3Events("child-1", dayId), {
+        initialProps: { dayId: "day-A" },
+      });
+      const before = result.current.events;
+      rerender({ dayId: "day-A" });
+      expect(result.current.events).toBe(before);
+    });
+  });
 });
 
 describe("R5.14: a drawer edit that drops the realize tag clears it from the stored doc", () => {

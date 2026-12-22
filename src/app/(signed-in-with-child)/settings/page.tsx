@@ -1,10 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
 import { InviteCoParentSection } from "@/v3/components/Settings/InviteCoParentSection";
 import { OwnersConfigEditor } from "@/v3/components/Settings/OwnersConfigEditor";
+import {
+  isInvertedRange,
+  normalizeBottleIntervalRule,
+  type BottleIntervalRulePatch,
+  type OzRange,
+} from "@/v3/engine/bottleIntervalRules";
 import { makeDefaultSettings } from "@/v3/firestore/settingsDefaults";
 import { useLocalStorageString } from "@/v3/hooks/useLocalStorageString";
 import { useV3Settings } from "@/v3/hooks/useV3Settings";
@@ -20,6 +27,7 @@ import type {
   Weekday,
   WeekdayFlags,
 } from "@/v3/schemas";
+import { MIN_WAKE_WINDOW_MINUTES } from "@/v3/schemas";
 import { newEventId } from "@/v3/lib/newEventId";
 import { formatHM24 } from "@/v3/ui/time";
 import styles from "./page.module.css";
@@ -268,13 +276,6 @@ export default function SettingsPage() {
           onChange={(v) => set("timelinePxPerHour", v)}
           help="Vertical scale of the daily timeline. Higher = larger blocks. 70–220 recommended."
         />
-        <CheckboxRow
-          id="timelineDimPast"
-          label="Dim past events"
-          value={value.timelineDimPast}
-          onChange={(v) => set("timelineDimPast", v)}
-          help="Renders events that have already passed at reduced opacity."
-        />
       </Section>
 
       <SettingsAccount />
@@ -383,6 +384,35 @@ function NumberRow({
   );
 }
 
+/** Shows the typed text until blur: "85" passes through "8", which is never saved. */
+function WakeWindowInput({
+  id,
+  minutes,
+  onChange,
+}: {
+  id: string;
+  minutes: number;
+  onChange: (next: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      id={id}
+      type="number"
+      value={draft ?? minutes}
+      min={MIN_WAKE_WINDOW_MINUTES}
+      aria-describedby="ww-help"
+      onChange={(e) => {
+        const text = e.target.value;
+        setDraft(text);
+        if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(Number(text));
+      }}
+      onBlur={() => setDraft(null)}
+      className={styles.repeaterInputFlex}
+    />
+  );
+}
+
 function WakeWindowsRow({
   value,
   onChange,
@@ -392,25 +422,19 @@ function WakeWindowsRow({
 }) {
   return (
     <div className={styles.repeater}>
+      <small id="ww-help" className={styles.fieldHelp}>
+        Minutes awake before each nap. Anything under {MIN_WAKE_WINDOW_MINUTES} is not saved.
+      </small>
       {value.map((mins, i) => (
         <div key={i} className={styles.repeaterRow}>
           <label htmlFor={`ww-${i}`} className={styles.repeaterLabelWide}>
             {i === 0 ? "After wake-up" : `After nap ${i}`}
           </label>
-          <input
+          <WakeWindowInput
+            key={value.length} // Rows have no id, so a changed count drops any open edit.
             id={`ww-${i}`}
-            type="number"
-            value={mins}
-            min={0}
-            onChange={(e) => {
-              const next = [...value];
-              const n = Number(e.target.value);
-              if (Number.isFinite(n)) {
-                next[i] = n;
-                onChange(next);
-              }
-            }}
-            className={styles.repeaterInputFlex}
+            minutes={mins}
+            onChange={(minutes) => onChange(value.map((m, j) => (j === i ? minutes : m)))}
           />
           <button
             type="button"
@@ -505,6 +529,40 @@ function PumpTimesRow({
   );
 }
 
+/** Shows the typed text until blur: "10" passes through "1", which may be below min. */
+function OzInput({
+  label,
+  className,
+  placeholder,
+  value,
+  onChange,
+}: {
+  label: string;
+  className: string | undefined;
+  placeholder?: string;
+  value: number | undefined;
+  onChange: (next: number | undefined) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      type="number"
+      step={0.5}
+      min={0}
+      placeholder={placeholder}
+      value={draft ?? value ?? ""}
+      onChange={(e) => {
+        const text = e.target.value;
+        setDraft(text);
+        onChange(text === "" ? undefined : Number(text));
+      }}
+      onBlur={() => setDraft(null)}
+      aria-label={label}
+      className={className}
+    />
+  );
+}
+
 function BottleIntervalRulesRow({
   value,
   onChange,
@@ -512,51 +570,37 @@ function BottleIntervalRulesRow({
   value: BottleIntervalRule[];
   onChange: (next: BottleIntervalRule[]) => void;
 }) {
-  const update = (i: number, patch: Partial<BottleIntervalRule>) => {
-    const next = value.map((r, j) => (j === i ? { ...r, ...patch } : r));
-    onChange(next);
+  const update = (i: number, patch: BottleIntervalRulePatch) => {
+    onChange(value.map((r, j) => (j === i ? normalizeBottleIntervalRule(r, patch) : r)));
+  };
+  const updateRange = (i: number, range: OzRange) => {
+    if (!isInvertedRange(range)) update(i, range);
   };
   return (
     <div className={styles.repeater}>
       <label className={styles.subSectionHeading}>Amount → interval rules</label>
       <small className={styles.fieldHelp}>
         After a bottle of N oz, expect the next bottle in M minutes. Most-specific (narrowest) range
-        wins on overlap. Falls back to default interval when no rule matches.
+        wins on overlap. Falls back to default interval when no rule matches. A min above the max is
+        not saved: raise the max first.
       </small>
       {value.map((rule, i) => (
         <div key={i} className={styles.repeaterRowWrap}>
-          <input
-            type="number"
-            step={0.5}
-            min={0}
-            value={rule.minOz}
-            onChange={(e) => update(i, { minOz: Math.max(0, Number(e.target.value)) })}
-            aria-label={`Rule ${i + 1} min oz`}
+          <OzInput
+            key={`min-${value.length}`} // Rules have no id, so a changed count drops any open edit.
+            label={`Rule ${i + 1} min oz`}
             className={styles.repeaterInputSm}
+            value={rule.minOz}
+            onChange={(oz) => oz !== undefined && updateRange(i, { ...rule, minOz: oz })}
           />
           <span className={styles.repeaterText}>–</span>
-          <input
-            type="number"
-            step={0.5}
-            min={0}
-            placeholder="∞"
-            value={rule.maxOz ?? ""}
-            onChange={(e) => {
-              const raw = e.target.value;
-              if (raw === "") {
-                onChange(
-                  value.map((r, j) =>
-                    j === i ? { minOz: rule.minOz, intervalMinutes: rule.intervalMinutes } : r,
-                  ),
-                );
-                return;
-              }
-              // Clamp maxOz ≥ minOz so inverted-range rules can't be created.
-              const next = Math.max(rule.minOz, Number(raw));
-              onChange(value.map((r, j) => (j === i ? { ...rule, maxOz: next } : r)));
-            }}
-            aria-label={`Rule ${i + 1} max oz`}
+          <OzInput
+            key={`max-${value.length}`}
+            label={`Rule ${i + 1} max oz`}
             className={styles.repeaterInputMd}
+            placeholder="∞"
+            value={rule.maxOz}
+            onChange={(oz) => updateRange(i, { ...rule, maxOz: oz })}
           />
           <span className={styles.repeaterText}>oz →</span>
           <input

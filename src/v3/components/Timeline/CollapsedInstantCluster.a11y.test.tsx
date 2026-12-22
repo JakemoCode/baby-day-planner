@@ -1,9 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
-import type { Event } from "../../schemas";
+import type { Event, OwnersConfig } from "../../schemas";
 import { NO_OWNER } from "../../schemas";
 import { CollapsedInstantCluster } from "./CollapsedInstantCluster";
 import { axe } from "@/test-utils";
+
+const owners: OwnersConfig = {
+  parent1: { displayName: "Jake" },
+  parent2: { displayName: "Sam" },
+  other: [],
+};
 
 const ev = (overrides: Partial<Event>): Event => ({
   id: "e",
@@ -29,8 +35,8 @@ describe("CollapsedInstantCluster a11y", () => {
         topPx={100}
         rightPx={4}
         widthPx={140}
-        leaderWidthPx={8}
-        past={false}
+        owners={owners}
+        colorMode="type"
         onTap={() => {}}
       />,
     );

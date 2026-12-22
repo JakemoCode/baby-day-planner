@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import styles from "./EventEditDrawer.module.css";
 
 const OZ_STEP = 0.25;
@@ -22,7 +22,9 @@ import {
   isEngineEmittedId,
   isSkippableNap,
   recordedIdFor,
+  recordedIdForEvent,
 } from "../../lib/eventConventions";
+import { useEscapeKey } from "../../ui/useEscapeKey";
 import { formatHM24, formatTimeForDisplay, nextDayAt, parseHM24 } from "../../ui/time";
 import { OwnerPickerV3 } from "./OwnerPickerV3";
 import { formToEvent, type FormState } from "./formToEvent";
@@ -93,16 +95,15 @@ function clockGapMin(a: TimeMin, b: TimeMin): number {
   return Math.min(raw, MINUTES_PER_DAY - raw);
 }
 
-/** The event being edited, under any id. Saving a projected event writes it under a recorded id
- * and the optimistic projection shows that copy before the drawer closes; the eventKey is the
- * identity that survives the re-id. Only an engine-emitted source gets re-id'd, and recorded
- * bottle eventKeys are not unique (R5.4), so a persisted source matches by id alone. */
-type EditingIdentity = Pick<Event, "id" | "eventKey">;
+/** The event being edited. Saving a projected event re-ids it, and the optimistic projection
+ * shows that copy under `savedId` before the drawer closes. The eventKey must match too, so
+ * another slot's doc already stored at that id is still a neighbour. */
+type EditingIdentity = Pick<Event, "id" | "eventKey"> & { savedId: string };
 
 const isSelf = (e: Event, editing: EditingIdentity | undefined): boolean => {
   if (editing === undefined) return false;
   if (e.id === editing.id) return true;
-  return isEngineEmittedId(editing.id) && e.eventKey === editing.eventKey;
+  return e.id === editing.savedId && e.eventKey === editing.eventKey;
 };
 
 function findIntervalOverlap(
@@ -293,14 +294,7 @@ export function EventEditDrawerV3({
   const startTimeId = useId();
   const endTimeId = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onCancel]);
+  useEscapeKey(open, onCancel);
 
   if (!open) return null;
   if (!sourceEvent) return null;
@@ -354,7 +348,15 @@ export function EventEditDrawerV3({
     type,
     form.startTime,
     form.endTime,
-    sourceEvent,
+    {
+      id: sourceEvent.id,
+      eventKey: sourceEvent.eventKey,
+      // Mirrors useDrawer: only a projected source is written under a new id.
+      savedId:
+        isEngineEmittedId(sourceEvent.id) && form.startTime !== undefined
+          ? recordedIdForEvent({ type, eventKey: sourceEvent.eventKey, startTime: form.startTime })
+          : sourceEvent.id,
+    },
     existingEvents,
     dayWakeTime,
   );

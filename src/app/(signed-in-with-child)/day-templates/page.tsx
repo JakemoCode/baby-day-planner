@@ -143,7 +143,7 @@ export default function DayTemplatesPage() {
         events={projected}
         owners={settings.owners}
         colorMode={settings.timelineColorMode}
-        dimPast={false}
+        allPlanned
         pxPerHour={settings.timelinePxPerHour}
         onEventTap={(event) => {
           // Only events with a template slot (naps, wake windows, bottles) open the picker.

@@ -76,4 +76,11 @@ describe("TomorrowPreview (V3)", () => {
     );
     expect(screen.getByText("Pediatrician")).toBeVisible();
   });
+
+  it("shows the whole day as planned, since none of it has happened", () => {
+    render(<TomorrowPreview day={tomorrowDay} settings={settings} owners={owners} />);
+    for (const block of screen.getAllByTestId("timeline-block")) {
+      expect(block).toHaveAttribute("data-planned", "true");
+    }
+  });
 });

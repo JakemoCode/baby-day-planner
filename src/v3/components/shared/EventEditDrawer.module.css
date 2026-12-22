@@ -42,6 +42,11 @@
   gap: var(--space-4);
 }
 
+/* A form inside the drawer keeps the drawer's own spacing. */
+.form {
+  display: contents;
+}
+
 .handle {
   width: 36px;
   height: 4px;

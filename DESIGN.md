@@ -246,10 +246,13 @@ text.
   gray at rest and sage when current.
 
 ### Timeline
-The signature component: a vertical day of nap, wake-window, bedtime and
-pump blocks with bottle and extra chips, colored by type or by owner.
-It stays as built. Three alternatives are drawn in
-`docs/design/timeline-concepts/index.html` for Jake to choose from.
+The signature component: a vertical day where green means asleep. Awake
+time is a thin line in the caregiver's color, pumps are small purple
+blocks, and bottles and extras are a dot with a name in the right column.
+Filled is logged; dashed or hollow is planned. The now line says how long
+the baby has been awake or asleep. Colored by type or by owner. Jake chose
+this over three new layouts (`docs/design/timeline-concepts/index.html`);
+`docs/design/timeline-before-after/index.html` shows what changed.
 
 ## Do's and Don'ts
 

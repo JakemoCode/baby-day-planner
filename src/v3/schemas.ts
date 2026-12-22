@@ -273,7 +273,7 @@ export type BottleAmountRule = { minWeeks: number; amountOz: number };
 
 /**
  * Amount-conditional interval rule (ported from V2; silently dropped in initial V3 rewrite, restored 2026-05-11).
- * When the last bottle's `amountOz` falls in `[minOz, maxOz)` (or `[minOz, ∞)` when `maxOz` undefined),
+ * When the last bottle's `amountOz` falls in `[minOz, maxOz]` (or `[minOz, ∞)` when `maxOz` undefined),
  * the next bottle projects `intervalMinutes` later. Narrowest range wins; falls back to `defaultBottleIntervalMinutes`.
  */
 export type BottleIntervalRule = {
@@ -291,6 +291,12 @@ export type PumpSession = {
   time: TimeMin;
   durationMinutes?: number;
 };
+
+/**
+ * Shortest wake window Settings accepts. DOMAIN.md §8.1 starts newborns at 45 min;
+ * 30 leaves room for a baby below that range. A short nap can still shrink one (R3.7).
+ */
+export const MIN_WAKE_WINDOW_MINUTES = 30;
 
 export type Settings = {
   childId: string;
@@ -356,6 +362,7 @@ export type Settings = {
    */
   timelineColorMode: "type" | "owner";
   timelinePxPerHour: number;
+  /** Unused since past events stopped fading; kept so stored settings still parse. */
   timelineDimPast: boolean;
 };
 

@@ -113,10 +113,10 @@
 - **Rule(s)**: R3.8
 - **Source**: rule-derived
 
-### EC-N13: Block label shows "Nap 2 (42 min)"
+### EC-N13: Block label shows "Nap 2, 42m"
 - **Given**: nap_2 with start=13:00, end=13:42
 - **When**: timeline renders nap_2 block
-- **Then**: label = "Nap 2 (42 min)"
+- **Then**: label = "Nap 2, 42m"
 - **Rule(s)**: R3.12
 - **Source**: f17428f (2026-05-07)
 
@@ -468,10 +468,10 @@
 - **Rule(s)**: R6.3, R12.4, R12.5
 - **Source**: 700092a (2026-05-07)
 
-### EC-P9: Putdown block uses single-row layout
+### EC-P9: Putdown is one line of text
 - **Given**: putdown block with start, end, owner
 - **When**: timeline renders
-- **Then**: label "Putdown · 1:05p" inline; owner appended; no range row
+- **Then**: "Putdown 1:05p", with no owner and no range row
 - **Rule(s)**: R6.4
 - **Source**: 08788f4 (2026-05-07)
 
@@ -481,13 +481,6 @@
 - **Then**: block height = 30px (not clamped to 24)
 - **Rule(s)**: R6.5
 - **Source**: 6ba1689 (2026-05-06)
-
-### EC-P11: Putdown stripes use low-contrast tones
-- **Given**: putdown block in type-color mode
-- **When**: CSS resolves background
-- **Then**: alternating --color-surface-raised and --color-border (low contrast)
-- **Rule(s)**: R6.7
-- **Source**: 1f9547e (2026-05-07)
 
 ### EC-P12: Putdown z-order > nap > wake_window
 - **Given**: WW3, nap_3, putdown_3 all overlap in some y-band
@@ -927,10 +920,10 @@
 
 ## Timeline Display
 
-### EC-T1: Concurrent instants fan horizontally
-- **Given**: 3 instant events all at 07:00 (bottle, pump, dream_feed)
+### EC-T1: Concurrent instants list by name in one cluster
+- **Given**: 3 instant events all at 07:00
 - **When**: groupInstants + cluster renders
-- **Then**: all 3 in same cluster, same y; flex-direction: row
+- **Then**: one button, one row per event, each with its own time
 - **Rule(s)**: R16.7
 - **Source**: rule-derived
 
@@ -955,18 +948,18 @@
 - **Rule(s)**: R16.4
 - **Source**: rule-derived
 
-### EC-T5: Past events dimmed when dimPast=true and nowMinutes set
-- **Given**: nowMinutes=12:00; event at 11:00; dimPast=true
+### EC-T5: Planned and logged events look different
+- **Given**: a completed nap and a projected nap
 - **When**: timeline renders
-- **Then**: event has data-past="true" attribute (CSS opacity 0.45)
+- **Then**: data-planned is "false" on the first and "true" on the second
 - **Rule(s)**: R16.9
 - **Source**: rule-derived
 
-### EC-T6: dimPast=false on /history regardless of setting
-- **Given**: settings.timelineDimPast=true; user views /history/{date}
+### EC-T6: Now line close to a putdown
+- **Given**: putdown at 8:25, nap at 8:40, now anywhere from 8:00 to 8:39
 - **When**: timeline renders
-- **Then**: events NOT dimmed (hard-coded false on this surface)
-- **Rule(s)**: R16.9, R16.17
+- **Then**: status, putdown and nap label never overlap
+- **Rule(s)**: R16.10, R16.13
 - **Source**: rule-derived
 
 ### EC-T7: Now indicator pinned at axis lane width
@@ -1004,17 +997,17 @@
 - **Rule(s)**: R16.8
 - **Source**: rule-derived
 
-### EC-T12: Chip dot color = owner color (always)
-- **Given**: bottle chip with owner=Kelly
-- **When**: chip renders
-- **Then**: dot color = --color-owner-parent-2
-- **Rule(s)**: R16.13 (V3 proposal)
+### EC-T12: Dot takes the owner's color in owner mode only
+- **Given**: bottle with owner=Kelly
+- **When**: the row renders in type mode, then in owner mode
+- **Then**: dot is the bottle color, then --color-owner-parent-2
+- **Rule(s)**: R16.11
 - **Source**: rule-derived
 
-### EC-T13: Block z-order: WW < nap=bedtime < putdown < extra
-- **Given**: timeline contains WW, nap, putdown, extra at same y-band
-- **When**: blocks sorted by zOrder
-- **Then**: render order = WW (1), nap (2), putdown (3), extra (4)
+### EC-T13: Block z-order
+- **Given**: timeline contains WW, nap, putdown, pump, extra at same y-band
+- **When**: timeline renders
+- **Then**: back to front: WW and extra (1), nap (2), putdown (3), pump (5)
 - **Rule(s)**: R16.12
 - **Source**: 2956795 (2026-05-07)
 
@@ -1032,10 +1025,10 @@
 - **Rule(s)**: R16.15
 - **Source**: 1f9547e (2026-05-07)
 
-### EC-T16: Owner name as second row in chip
-- **Given**: chip with owner=Daycare
+### EC-T16: Owner shows as an initial
+- **Given**: instant with owner=Daycare
 - **When**: rendered
-- **Then**: owner name "Daycare" left-aligned under time row, in owner color
+- **Then**: "D" in a circle of the owner's color, after the time; the full name is its title
 - **Rule(s)**: R16.14
 - **Source**: rule-derived
 

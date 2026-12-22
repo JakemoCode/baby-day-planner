@@ -62,8 +62,11 @@ stats now.
 | `TimelineV3` | The vertical timeline; root |
 | `Block` | Duration block (naps, bedtime, pump, duration extras) |
 | `InstantChip` | Point-in-time chip (bottles, instant extras, daycare) |
-| `InstantCluster` | 2–3 chips at same time, shared timestamp |
-| `NowBar` | Current-time indicator line |
+| `InstantRow` | Dot, name, time and owner initial; shared by the two below |
+| `InstantCluster` | Positions a single chip on its time |
+| `CollapsedInstantCluster` | Bunched events, listed by name in one button |
+| `NowBar` | Current-time line, with how long the baby has been awake or asleep |
+| `laneLayout.ts` | Keeps the lane's labels off each other |
 | `groupInstants.ts` | Chip-clustering logic |
 | `expandPutdown.ts` | Putdown render-expansion pass |
 | `ownerSlotKey.ts` | Owner-slot key helper |
@@ -112,6 +115,7 @@ The one extracted component:
 
 | Component | Purpose |
 |---|---|
+| `EditWakeTimeDrawer` | Edits when the baby woke; opened from the wake marker on the timeline |
 | `EventEditDrawerV3` | Edit drawer for all event types |
 | `OwnerPickerV3` | Owner picker for the drawer |
 | `SettingsAccount` | Account row (current user + sign-out) |

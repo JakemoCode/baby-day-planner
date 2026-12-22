@@ -68,15 +68,16 @@ Sign-in flow + `(authed)` layout already shipped in Plan B.
 
 **Components:**
 - **YesterdayLink** — top-of-page back-nav: "← Yesterday" → `/history/[yesterday-date]`. No forward nav (timeline is today).
-- **TimelineList** — scrollable vertical axis with current time indicator if practical
+- **TimelineList** — scrollable vertical axis with current time indicator, which says how long the baby has been awake or asleep
+- **Wake marker**: "Woke 6:40a" where the day starts. Tap to change it (**EditWakeTimeDrawer**)
 - **DurationBlock** — for naps, wake windows, extras with end time
 - **PointMarker** — for wake, bottle, putdown, pump, bedtime, dream feed, extras without end time
 
 **Visual states (timeline + drawer):**
 | State | Treatment |
 |---|---|
-| Projected | Soft fill, dashed/light border |
-| Actual | Solid fill, full opacity |
+| Projected | Faint fill and dashed edge; hollow dot for instants |
+| Actual | Solid fill; filled dot for instants |
 | Overridden / manual edit | Solid + small ✎ mark |
 | Completed | Checkmark |
 | Moved-due-to-overlap | Small arrow icon |

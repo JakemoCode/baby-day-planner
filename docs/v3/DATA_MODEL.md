@@ -333,7 +333,7 @@ Existing fields:
 - `minBottleIntervalMinutes`: 20
 - `timelineColorMode`: "type"
 - `timelinePxPerHour`: 120
-- `timelineDimPast`: true
+- `timelineDimPast`: true (unused, see RENDER_SPEC R16.9)
 
 V3 additions:
 - `defaultWakeTime`: "07:00" (drives bedtime endTime — ENGINE_SPEC.md R7.1)
@@ -363,7 +363,10 @@ V3 removed:
 
 `useEvents.createOptimistic` updates local state synchronously, then
 fires the Firestore write. UI is committed before persistence
-confirms.
+confirms. The one exception is a write made before a day's first
+snapshot has arrived: the hook holds no list for that day yet, so the
+event appears with the SDK's own local snapshot of the write, which
+needs no server answer.
 
 ### R20.2 No retry, no rollback on write failure
 

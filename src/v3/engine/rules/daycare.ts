@@ -67,20 +67,21 @@ function napEnd(nap: Event, ctx: Context): TimeMin {
   return nap.endTime ?? nap.startTime + ctx.settings.defaultNapLengthMinutes;
 }
 
-function findContainingNap(naps: Event[], startTime: TimeMin, ctx: Context): Event | null {
-  // Pick the latest-ending overlapping nap (defensive against overlap) so we shift past all of them.
-  let latest: Event | null = null;
-  let latestEnd = -Infinity;
-  for (const nap of naps) {
-    const end = napEnd(nap, ctx);
-    if (nap.startTime <= startTime && startTime < end) {
-      if (end > latestEnd) {
-        latest = nap;
-        latestEnd = end;
-      }
-    }
-  }
-  return latest;
+/** First moment at or after `startTime` outside every nap; a run of touching naps is one hop. */
+function firstTimeOutsideNaps(naps: Event[], startTime: TimeMin, ctx: Context): TimeMin {
+  return [...naps]
+    .sort((a, b) => a.startTime - b.startTime)
+    .reduce(
+      (time, nap) => (nap.startTime <= time ? Math.max(time, napEnd(nap, ctx)) : time),
+      startTime,
+    );
+}
+
+function shiftOutOfNaps(event: Event, naps: Event[], ctx: Context): Event {
+  if (!(isDaycareDropoff(event) || isDaycarePickup(event))) return event;
+  if (event.lifecycle.state !== "projected") return event;
+  const startTime = firstTimeOutsideNaps(naps, event.startTime, ctx);
+  return startTime === event.startTime ? event : { ...event, startTime };
 }
 
 const RuleShiftDaycareOutOfNap: Rule = {
@@ -88,26 +89,12 @@ const RuleShiftDaycareOutOfNap: Rule = {
   description: "Shift daycare dropoff/pickup to end of nap if nominal time falls inside one",
   dependsOn: ["R3.1", "R21.1"],
   matches: (events, ctx) => {
-    const daycareEvents = events.filter((e) => isDaycareDropoff(e) || isDaycarePickup(e));
-    if (daycareEvents.length === 0) return false;
     const naps = events.filter(isNap);
-    if (naps.length === 0) return false;
-    return daycareEvents.some((dc) => {
-      if (dc.lifecycle.state !== "projected") return false;
-      const containing = findContainingNap(naps, dc.startTime, ctx);
-      if (!containing) return false;
-      return napEnd(containing, ctx) !== dc.startTime; // fire only when shift would change something
-    });
+    return events.some((e) => shiftOutOfNaps(e, naps, ctx) !== e);
   },
   produces: (events, ctx) => {
     const naps = events.filter(isNap);
-    return events.map((e) => {
-      if (!(isDaycareDropoff(e) || isDaycarePickup(e))) return e;
-      if (e.lifecycle.state !== "projected") return e;
-      const containing = findContainingNap(naps, e.startTime, ctx);
-      if (!containing) return e;
-      return { ...e, startTime: napEnd(containing, ctx) };
-    });
+    return events.map((e) => shiftOutOfNaps(e, naps, ctx));
   },
 };
 
