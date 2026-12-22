@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from "vitest";
 import type { BottleIntervalRule } from "../schemas";
-import { intervalForAmount } from "./bottleIntervalRules";
+import { intervalForAmount, normalizeBottleIntervalRule } from "./bottleIntervalRules";
 
 const sampleRules: BottleIntervalRule[] = [
   { minOz: 0, maxOz: 5.5, intervalMinutes: 150 },
@@ -39,5 +39,34 @@ describe("intervalForAmount", () => {
 
   it("returns fallback when rules array is empty", () => {
     expect(intervalForAmount([], 4, fallback)).toBe(180);
+  });
+});
+
+describe("normalizeBottleIntervalRule", () => {
+  const rule: BottleIntervalRule = { minOz: 2, maxOz: 4, intervalMinutes: 120 };
+
+  it.each([
+    ["min raised above max lifts max with it", { minOz: 6 }, { minOz: 6, maxOz: 6 }],
+    ["min raised up to max keeps max", { minOz: 4 }, { minOz: 4, maxOz: 4 }],
+    ["min lowered keeps max", { minOz: 1 }, { minOz: 1, maxOz: 4 }],
+    ["max typed below min stops at min", { maxOz: 1 }, { minOz: 2, maxOz: 2 }],
+    ["max raised is kept", { maxOz: 8 }, { minOz: 2, maxOz: 8 }],
+    ["negative min stops at zero", { minOz: -3 }, { minOz: 0, maxOz: 4 }],
+  ])("%s", (_name, patch, expected) => {
+    expect(normalizeBottleIntervalRule(rule, patch)).toEqual({ ...expected, intervalMinutes: 120 });
+  });
+
+  it("drops the maxOz key when max is cleared, because Firestore rejects undefined", () => {
+    const open = normalizeBottleIntervalRule(rule, { maxOz: undefined });
+    expect(open).toStrictEqual({ minOz: 2, intervalMinutes: 120 });
+    expect(normalizeBottleIntervalRule(open, { minOz: 9 })).toStrictEqual({
+      minOz: 9,
+      intervalMinutes: 120,
+    });
+  });
+
+  it("leaves a rule the cascade can match after min is raised above max", () => {
+    const next = normalizeBottleIntervalRule(rule, { minOz: 6 });
+    expect(intervalForAmount([next], 6, 999)).toBe(120);
   });
 });

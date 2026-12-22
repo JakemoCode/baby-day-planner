@@ -6,6 +6,7 @@
  * Defaults are conservative: daycare disabled, owners have empty displayNames.
  */
 
+import { normalizeBottleIntervalRule } from "../engine/bottleIntervalRules";
 import { MIN_WAKE_WINDOW_MINUTES, type PumpSession, type Settings } from "../schemas";
 
 /** Schema fallback for `Settings.defaultWakeTime` — 7:00 AM as TimeMin.
@@ -127,6 +128,7 @@ export function makeDefaultSettings(childId: string): Settings {
  * 2. timelinePxPerHour 80 → 120 (gated on timelineColorMode==null so
  *    deliberate 80 values are preserved)
  * 3. wakeWindowsMinutes below MIN_WAKE_WINDOW_MINUTES are raised to it
+ * 4. bottleIntervalRules with maxOz below minOz get maxOz raised to it
  */
 export function normalizeSettingsDoc(raw: unknown): Settings {
   const input = raw as Partial<Settings>;
@@ -156,6 +158,10 @@ export function normalizeSettingsDoc(raw: unknown): Settings {
       parent2: { ...baseline.owners.parent2, ...input.owners?.parent2 },
       other: input.owners?.other ?? baseline.owners.other,
     },
+    // Settings used to save a rule whose min had been raised past its max.
+    bottleIntervalRules: (input.bottleIntervalRules ?? baseline.bottleIntervalRules).map((rule) =>
+      normalizeBottleIntervalRule(rule, {}),
+    ),
   };
 
   // One-time migration: rewrite the cutover-era 80 px/hour stub to 120.

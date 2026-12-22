@@ -273,7 +273,7 @@ export type BottleAmountRule = { minWeeks: number; amountOz: number };
 
 /**
  * Amount-conditional interval rule (ported from V2; silently dropped in initial V3 rewrite, restored 2026-05-11).
- * When the last bottle's `amountOz` falls in `[minOz, maxOz)` (or `[minOz, ∞)` when `maxOz` undefined),
+ * When the last bottle's `amountOz` falls in `[minOz, maxOz]` (or `[minOz, ∞)` when `maxOz` undefined),
  * the next bottle projects `intervalMinutes` later. Narrowest range wins; falls back to `defaultBottleIntervalMinutes`.
  */
 export type BottleIntervalRule = {

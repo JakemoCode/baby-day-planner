@@ -120,6 +120,22 @@ describe("normalizeSettingsDoc", () => {
     expect(s.timelinePxPerHour).toBe(80);
   });
 
+  it("raises the max of a stored inverted bottle rule to its min and leaves the others alone", () => {
+    const healthy = { minOz: 0, maxOz: 5, intervalMinutes: 150 };
+    const single = { minOz: 5, maxOz: 5, intervalMinutes: 160 };
+    const open = { minOz: 7, intervalMinutes: 200 };
+    const s = normalizeSettingsDoc({
+      childId: "child-1",
+      bottleIntervalRules: [healthy, { minOz: 6, maxOz: 4, intervalMinutes: 180 }, single, open],
+    });
+    expect(s.bottleIntervalRules).toStrictEqual([
+      healthy,
+      { minOz: 6, maxOz: 6, intervalMinutes: 180 },
+      single,
+      open,
+    ]);
+  });
+
   it("fills in missing required fields via DEFAULTS", () => {
     const raw = { childId: "child-1" };
     const s = normalizeSettingsDoc(raw);
