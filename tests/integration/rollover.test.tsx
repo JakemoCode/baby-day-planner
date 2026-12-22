@@ -19,10 +19,12 @@ import {
   deterministicDayId,
   editWakeTime,
   getDay,
+  getOrCreatePlannedDay,
   listArchivedDaysInRange,
   promoteFromPlan,
   rolloverToToday,
   startNewDay,
+  updateDay,
 } from "../../src/v3/repositories/days";
 import { createEvent, listEvents } from "../../src/v3/repositories/events";
 import { saveSettings } from "../../src/v3/repositories/settings";
@@ -429,6 +431,21 @@ describe("the closing day's forecast bottles (DOMAIN.md §2)", () => {
     ]);
   });
 
+  // The rules refuse a start time that is not a whole minute, and with it the whole rollover.
+  it("opens today and saves whole minutes when the bottle interval has a half", async () => {
+    await saveSettings(
+      testDb,
+      CHILD,
+      aSettings({ childId: CHILD, defaultBottleIntervalMinutes: 187.5, bottleIntervalRules: [] }),
+    );
+    await createDay(testDb, aDay());
+
+    await rollover();
+
+    expect((await getDay(testDb, CHILD, TODAY_ID))?.status).toBe("active");
+    expect((await bottles())[1]).toEqual(["recorded_bottle_t618", 618, 5]);
+  });
+
   it("keeps a logged bottle that was moved off its forecast time", async () => {
     await createDay(testDb, aDay());
     await createEvent(testDb, CHILD, aBottle(430));
@@ -485,6 +502,33 @@ it.each([
     },
     { timeout: 4_000 },
   );
+});
+
+it("opens today again when a write from an old phone turns it back to planned", async () => {
+  await saveSettings(testDb, CHILD, aSettings({ childId: CHILD }));
+  const { result } = renderHook(() => useDayPageState(testDb, CHILD));
+  await waitFor(() => expect(result.current.day?.id).toBe(TODAY_ID));
+  await act(() => new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[0]! + 200)));
+
+  await act(() => updateDay(testDb, CHILD, TODAY_ID, { status: "planned" }));
+
+  await waitFor(
+    async () => {
+      expect((await getDay(testDb, CHILD, TODAY_ID))?.status).toBe("active");
+      expect(result.current.day?.id).toBe(TODAY_ID);
+    },
+    { timeout: 4_000 },
+  );
+});
+
+it("does not close a today that opened since this phone last looked", async () => {
+  const before = await getDocs(collection(testDb, `children/${CHILD}/days`));
+  await createDay(testDb, aDay({ id: TODAY_ID, date: TODAY, wakeTime: 6 * 60 }));
+  cached = [before];
+
+  await getOrCreatePlannedDay(testDb, CHILD, TODAY, 7 * 60);
+
+  expect(await getDay(testDb, CHILD, TODAY_ID)).toMatchObject({ status: "active", wakeTime: 360 });
 });
 
 it("saves a new event to today when a phone with a fast clock opens a later day", async () => {
