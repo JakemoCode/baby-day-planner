@@ -439,7 +439,7 @@ export type RolloverInput = {
   defaultWakeTime: TimeMin;
   /** The wake time a parent just confirmed. Beats the plan's, and applies to an open day too. */
   confirmedWakeTime?: TimeMin;
-  /** The clock when they confirmed it, if not the wake time itself. */
+  /** The clock when they first confirmed it, if not the wake time itself. */
   nowMinutes?: TimeMin;
   /** Template for a day that has no plan. */
   templateId?: string;
@@ -458,13 +458,14 @@ type ConfirmedWake = { wakeTime: TimeMin; nowMinutes: TimeMin };
 
 /**
  * Whether an open bedtime on the day being woken into is last night's, not tonight's. For
- * an evening start this is the test that shows "End overnight sleep" (`decideMode`).
+ * an evening start this is the test that shows "End overnight sleep" (`decideMode`), and
+ * the bedtime must have been there then: a retry can come after tonight's was planned.
  */
 function isLastNights(bedtime: Event, { wakeTime, nowMinutes }: ConfirmedWake): boolean {
   if (bedtime.lifecycle.state !== "recorded") return false;
   return startedAfterMidnight(bedtime)
     ? bedtime.startTime < wakeTime
-    : nowMinutes < bedtime.startTime;
+    : bedtime.lifecycle.annotatedAt <= nowMinutes && nowMinutes < bedtime.startTime;
 }
 
 /**

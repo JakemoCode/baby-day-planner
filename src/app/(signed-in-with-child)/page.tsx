@@ -31,6 +31,8 @@ import styles from "./page.module.css";
 import { useCurrentChild } from "@/v3/context/ChildProvider";
 import { currentLocalDate as todayDate, formatTimeForDisplay } from "@/v3/ui/time";
 
+type FailedWake = { date: string; wakeTime: TimeMin; confirmedAt: TimeMin };
+
 export default function DashboardPage() {
   const CHILD_ID = useCurrentChild().id;
   const nowMinutes = useNowMinutes();
@@ -58,7 +60,7 @@ export default function DashboardPage() {
   const { plan: todaysPlan } = useV3TomorrowPlan(CHILD_ID, todayDate());
   const hasTomorrowPlan = isPromotable(todaysPlan);
   const [wakeSheetOpen, setWakeSheetOpen] = useState(false);
-  const [failedWake, setFailedWake] = useState<{ date: string; wakeTime: TimeMin } | null>(null);
+  const [failedWake, setFailedWake] = useState<FailedWake | null>(null);
 
   const rolloverAlert = rolloverError && (
     <p role="alert" className={styles.alert}>
@@ -108,7 +110,7 @@ export default function DashboardPage() {
       lifecycle: reduceLifecycle(event.lifecycle, { type: "TIME_EDIT", at: endTime }),
     });
   };
-  const handleConfirmWake = async (wakeTime: TimeMin) => {
+  const handleConfirmWake = async (wakeTime: TimeMin, confirmedAt = nowMinutes) => {
     setWakeSheetOpen(false);
     setFailedWake(null);
     const today = todayDate();
@@ -117,7 +119,7 @@ export default function DashboardPage() {
         today,
         defaultWakeTime: settings.defaultWakeTime,
         confirmedWakeTime: wakeTime,
-        nowMinutes,
+        nowMinutes: confirmedAt,
         ...(day.templateId ? { templateId: day.templateId } : {}),
         // Used only when this confirm is itself the rollover: projections are ephemeral,
         // and the midnight rollover has none to freeze into history.
@@ -125,7 +127,7 @@ export default function DashboardPage() {
       });
     } catch (err) {
       console.error("[dashboard] wake confirm failed", err);
-      setFailedWake({ date: today, wakeTime });
+      setFailedWake({ date: today, wakeTime, confirmedAt });
     }
   };
   const handleStartDay = async ({ useTomorrowPlan }: { useTomorrowPlan: boolean }) => {
@@ -155,7 +157,10 @@ export default function DashboardPage() {
             The {formatTimeForDisplay(failedWake.wakeTime)} wake time did not save.
           </p>
           <div className={styles.actionsRow}>
-            <ActionButton variant="primary" onClick={() => handleConfirmWake(failedWake.wakeTime)}>
+            <ActionButton
+              variant="primary"
+              onClick={() => handleConfirmWake(failedWake.wakeTime, failedWake.confirmedAt)}
+            >
               Try again
             </ActionButton>
             <ActionButton variant="secondary" onClick={() => setFailedWake(null)}>
@@ -226,7 +231,7 @@ export default function DashboardPage() {
       {wakeSheetOpen && (
         <WakeConfirmSheet
           nowMinutes={nowMinutes}
-          onConfirm={handleConfirmWake}
+          onConfirm={(wakeTime) => handleConfirmWake(wakeTime)}
           onCancel={() => setWakeSheetOpen(false)}
         />
       )}

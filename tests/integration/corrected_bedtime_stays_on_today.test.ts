@@ -78,6 +78,7 @@ it("files last night's bedtime when its start was corrected after the wake-up", 
     today: TODAY,
     defaultWakeTime: 7 * 60,
     confirmedWakeTime: 6 * 60 + 42,
+    nowMinutes: 6 * 60 + 52,
   });
 
   const starts = async (id: string) => (await listEvents(db, CHILD, id)).map((e) => e.startTime);
