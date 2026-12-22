@@ -6,9 +6,10 @@
 
 import { describe, expect, it } from "vitest";
 import type { QueryDocumentSnapshot } from "firebase/firestore";
-import type { Day, Event } from "../schemas";
+import type { BottleIntervalRule, Day, Event } from "../schemas";
 import { NO_OWNER } from "../schemas";
 import { v3DayConverter, v3EventConverter, v3SettingsConverter } from "./converters";
+import { makeDefaultSettings } from "./settingsDefaults";
 
 function mockSnap(data: Record<string, unknown>): QueryDocumentSnapshot {
   return {
@@ -65,7 +66,7 @@ describe("v3SettingsConverter", () => {
     expect(back.wakeWindowsMinutes).toEqual([95, 100, 110, 120, 120, 120]);
   });
 
-  it("toFirestore is a passthrough", () => {
+  it("toFirestore passes a writable doc through unchanged", () => {
     const partial = { childId: "c-1", defaultWakeTime: 7 * 60 };
     // toFirestore should return exactly what it receives (no modification).
     // Cast to partial to avoid building a complete Settings fixture.
@@ -97,5 +98,26 @@ describe("v3EventConverter.toFirestore — realization guard (§F59 / BOTTLE_SPE
   it("passes a realized recorded-doc id straight through", () => {
     const realized = evt("recorded_nap_1");
     expect(v3EventConverter.toFirestore(realized)).toBe(realized);
+  });
+});
+
+describe("v3SettingsConverter.toFirestore: bottle interval rules", () => {
+  const withRule = (rule: BottleIntervalRule) => ({
+    ...makeDefaultSettings("c-1"),
+    bottleIntervalRules: [rule],
+  });
+
+  it("refuses an inverted rule", () => {
+    const settings = withRule({ minOz: 6, maxOz: 4, intervalMinutes: 120 });
+    expect(() => v3SettingsConverter.toFirestore(settings)).toThrow(/6.*4/);
+  });
+
+  it.each([
+    { minOz: 4, maxOz: 6, intervalMinutes: 120 },
+    { minOz: 4, maxOz: 4, intervalMinutes: 120 },
+    { minOz: 4, intervalMinutes: 120 },
+  ])("writes %o", (rule) => {
+    const settings = withRule(rule);
+    expect(v3SettingsConverter.toFirestore(settings)).toBe(settings);
   });
 });
