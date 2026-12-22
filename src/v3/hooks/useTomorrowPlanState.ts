@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { promoteFromPlan } from "../repositories/days";
 import { deleteTomorrowPlan, saveTomorrowPlan } from "../repositories/tomorrowPlans";
@@ -55,15 +55,9 @@ export function useTomorrowPlanState(
   const form = useTomorrowPlanForm(plan, loading, settings.defaultWakeTime);
   const { wakeTime, templateId, extras, ownerOverrides, hasEdits, hydrated } = form;
 
-  // Suppresses autosave from clear() until the delete propagates (plan goes null).
-  // Without this, the blanked form would resurrect the deleted doc as a defaults draft.
+  // Suppresses autosave until clear()'s delete settles. The plan going null is too early:
+  // Firestore delivers that before the server acks, while the form still holds the old values.
   const [clearing, setClearing] = useState(false);
-  /* eslint-disable react-hooks/set-state-in-effect */
-  useEffect(() => {
-    // Delete has propagated — re-arm autosave.
-    if (clearing && plan === null) setClearing(false);
-  }, [clearing, plan]);
-  /* eslint-enable react-hooks/set-state-in-effect */
 
   // null until hydrated, while clearing, or when the form is at defaults with no existing plan.
   const autosaveInput: TomorrowPlanInput | null = useMemo(() => {
@@ -77,7 +71,7 @@ export function useTomorrowPlanState(
     };
   }, [hydrated, clearing, hasEdits, plan, wakeTime, ownerOverrides, extras, templateId]);
 
-  useAutosaveTomorrowPlan(childId, date, autosaveInput, plan);
+  const cancelPendingAutosave = useAutosaveTomorrowPlan(childId, date, autosaveInput, plan);
 
   const status: TomorrowPlanStatus = !plan ? "no-plan" : plan.status;
 
@@ -98,18 +92,15 @@ export function useTomorrowPlanState(
   };
 
   const clear = async () => {
-    // Suppress autosave until the delete propagates (see clearing flag above).
+    cancelPendingAutosave();
     setClearing(true);
     try {
       await deleteTomorrowPlan(db, childId, date);
-    } catch (err) {
-      // Delete failed: plan never goes null so the effect won't clear the flag.
-      // Restore autosave and re-throw; form.reset() only runs on a real delete.
+      // Same batch as lowering the flag, so autosave never sees the old values.
+      form.reset();
+    } finally {
       setClearing(false);
-      throw err;
     }
-    // Blank form; reset() stays hydrated so a late snapshot can't re-hydrate deleted values.
-    form.reset();
   };
 
   const promoteNow = async () => {

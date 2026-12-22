@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { db } from "@/lib/firebase/client";
 import { saveTomorrowPlan } from "../repositories/tomorrowPlans";
 import type { Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
@@ -23,6 +23,7 @@ export type UseAutosaveTomorrowPlanOptions = {
  * Skips the write when `persistedPlan` already matches input (prevents
  * a pending autosave from overwriting a confirm() or noisy hydration no-ops).
  * Pass `null` for input to suppress autosave entirely.
+ * Returns a function that drops a write still waiting on the debounce.
  */
 export function useAutosaveTomorrowPlan(
   childId: string,
@@ -30,8 +31,9 @@ export function useAutosaveTomorrowPlan(
   input: TomorrowPlanInput | null,
   persistedPlan: TomorrowPlan | null,
   options: UseAutosaveTomorrowPlanOptions = {},
-): void {
+): () => void {
   const { debounceMs = 250 } = options;
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     if (!input) return;
@@ -48,8 +50,11 @@ export function useAutosaveTomorrowPlan(
       };
       void saveTomorrowPlan(db, childId, plan);
     }, debounceMs);
+    pending.current = handle;
     return () => clearTimeout(handle);
   }, [childId, date, input, persistedPlan, debounceMs]);
+
+  return useCallback(() => clearTimeout(pending.current), []);
 }
 
 /** Content equality between input and persisted plan, ignoring `status`/`confirmedAt`. */
