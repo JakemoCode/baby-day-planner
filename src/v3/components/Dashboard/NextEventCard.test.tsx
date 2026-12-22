@@ -26,6 +26,18 @@ const ev = (overrides: Partial<Event> = {}): Event => ({
 });
 
 describe("NextEventCard", () => {
+  it("R6.2: a sleep just after midnight puts down the evening before", () => {
+    render(
+      <NextEventCard
+        event={ev({ startTime: 5 })}
+        nowMinutes={0}
+        owners={owners}
+        putdownLeadMinutes={15}
+      />,
+    );
+    expect(screen.getByText("Putdown 11:50 PM")).toBeVisible();
+  });
+
   it("renders the next event label, time and 'in N min' delta", () => {
     render(
       <NextEventCard
