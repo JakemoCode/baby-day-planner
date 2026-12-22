@@ -9,6 +9,8 @@ import { GroupedEventsSheet } from "./GroupedEventsSheet";
 import { NowBar } from "./NowBar";
 import { PUTDOWN_KIND_TAG } from "./expandPutdown";
 import { groupInstants, mergeNearbyGroups, type InstantGroup } from "./groupInstants";
+import { laneStatus, layoutLane, MIN_BLOCK_PX } from "./laneLayout";
+import { formatHoursMinutes, formatTimeShort } from "../../ui/time";
 import styles from "./TimelineV2.module.css";
 
 export type TimelineV3Props = {
@@ -24,8 +26,13 @@ export type TimelineV3Props = {
   onEventTap?: (event: Event) => void;
   scrollToNowOnMount?: boolean;
   pxPerHour?: number;
-  /** Past events render at 0.45 opacity. Only meaningful with nowMinutes. */
-  dimPast?: boolean;
+  /** Marks when the baby woke, above the first awake stretch. Tapping it calls `onEdit`. */
+  wake?: { time: TimeMin; onEdit: () => void };
+  /**
+   * Draws every event as planned. For days that have not happened: the engine
+   * promotes events by the clock it is given, which means nothing there.
+   */
+  allPlanned?: boolean;
   colorMode?: "type" | "owner";
   /**
    * Minutes of empty space added before the earliest event and after the
@@ -55,12 +62,14 @@ const BLOCK_RIGHT_INSET = GUTTER_W + 24;
 const PUTDOWN_RIGHT_INSET = BLOCK_RIGHT_INSET + 26;
 // Extra left indent for left custom-column blocks (pump, recurring), in px.
 const CUSTOM_LEFT_EXTRA = 110;
-// Right edge of the instant chip column, in px from the right.
-const INSTANT_COLUMN_RIGHT = 4;
+// Width of the instant chip column, in px. It ends at the timeline's right edge.
+const INSTANT_COLUMN_W = 144;
+// Left edge of the text in the block lane, in px: past the 5px stripe and its padding.
+const LANE_TEXT_LEFT = BLOCK_LEFT_INSET + 12;
+// Height of the wake marker, in px; the viewport opens at least this far above it.
+const WAKE_MARKER_H = 44;
 // Width of the extra-duration band, in px (must match EXTRA_BAND_WIDTH_PX in Block.tsx).
 const EXTRA_BAND_WIDTH_PX = 80;
-// Width of the leader line connecting a chip to the block-lane edge, in px.
-const LEADER_LINE_W = 4;
 // Empty minutes padded before the first and after the last event.
 const VIEWPORT_PADDING_MIN = 30;
 // Default viewport bottom (minutes since midnight) for the canonical timeline.
@@ -75,6 +84,8 @@ const DEFAULT_PX_PER_HOUR = 120;
 const COLLAPSE_CHIP_HEIGHT_PX = 38;
 // Min vertical gap (px) between chips before they're collapsed into a cluster.
 const COLLAPSE_VERTICAL_GAP_PX = 4;
+// Height (px) each further row adds to a cluster, gap included. Rows in a cluster never wrap.
+const CLUSTER_ROW_PX = 22;
 
 function findScrollParent(el: HTMLElement): HTMLElement | Window {
   let node: HTMLElement | null = el.parentElement;
@@ -124,21 +135,38 @@ function zOrder(e: Event): number {
 }
 
 export function TimelineV3({
-  events,
+  events: sourceEvents,
   owners,
   nowMinutes,
-  onEventTap,
+  onEventTap: onSourceTap,
   scrollToNowOnMount = false,
   pxPerHour = DEFAULT_PX_PER_HOUR,
-  dimPast = false,
   colorMode = "type",
   viewportPaddingMin = VIEWPORT_PADDING_MIN,
   clampToEvents = false,
+  wake,
+  allPlanned = false,
 }: TimelineV3Props) {
+  const events = useMemo<Event[]>(
+    () =>
+      // An event scheduled for later is stored as recorded, but it has not happened yet.
+      sourceEvents.map((e) =>
+        allPlanned || (nowMinutes !== undefined && e.startTime > nowMinutes)
+          ? { ...e, lifecycle: { state: "projected" } }
+          : e,
+      ),
+    [sourceEvents, allPlanned, nowMinutes],
+  );
+  // The planned look is only for drawing, so a tap hands back the event as it came in.
+  const onEventTap =
+    onSourceTap &&
+    ((event: Event) => onSourceTap(sourceEvents.find((e) => e.id === event.id) ?? event));
+
   const rootRef = useRef<HTMLDivElement>(null);
   const hasScrolledRef = useRef(false);
 
   const pxPerMin = pxPerHour / 60;
+  const wakeTime = wake?.time;
 
   const { blocks, groups, originMinutes, heightPx } = useMemo(() => {
     if (events.length === 0) {
@@ -157,19 +185,20 @@ export function TimelineV3({
     const minMin = Math.min(...starts);
     const maxRaw = clampToEvents ? Math.max(...ends) : Math.max(...ends, DEFAULT_VIEWPORT_END);
     const maxMin = Math.min(maxRaw, DEFAULT_VIEWPORT_END_CAP);
-    const origin = Math.max(0, minMin - viewportPaddingMin);
+    const wakeRoom = wakeTime === undefined ? minMin : wakeTime - WAKE_MARKER_H / pxPerMin;
+    const origin = Math.max(0, Math.min(minMin - viewportPaddingMin, wakeRoom));
     const height = (maxMin + viewportPaddingMin - origin) * pxPerMin;
 
     const rawGroups = groupInstants(events);
     const collisionMinutes = (COLLAPSE_CHIP_HEIGHT_PX + COLLAPSE_VERTICAL_GAP_PX) / pxPerMin;
-    const mergedGroups = mergeNearbyGroups(rawGroups, collisionMinutes);
+    const mergedGroups = mergeNearbyGroups(rawGroups, collisionMinutes, CLUSTER_ROW_PX / pxPerMin);
     return {
       blocks: events.filter((e) => e.kind === "block"),
       groups: mergedGroups,
       originMinutes: origin,
       heightPx: height,
     };
-  }, [events, pxPerMin, viewportPaddingMin, clampToEvents]);
+  }, [events, pxPerMin, viewportPaddingMin, clampToEvents, wakeTime]);
 
   // Populated when user taps a collapsed cluster.
   const [groupedSheet, setGroupedSheet] = useState<InstantGroup | null>(null);
@@ -208,7 +237,14 @@ export function TimelineV3({
   }
 
   const yOf = (mins: TimeMin) => (mins - originMinutes) * pxPerMin;
-  const isPast = (mins: TimeMin) => dimPast && nowMinutes !== undefined && mins < nowMinutes;
+  const status = nowMinutes === undefined ? null : laneStatus(events, nowMinutes);
+  const markerTop = wake && Math.max(0, yOf(wake.time) - WAKE_MARKER_H);
+  const lane = layoutLane(
+    events,
+    yOf,
+    status ? nowMinutes : undefined,
+    markerTop === undefined ? undefined : { top: markerTop, bottom: markerTop + WAKE_MARKER_H },
+  );
 
   const endMinutes = originMinutes + heightPx / pxPerMin;
   const firstHour = Math.ceil(originMinutes / 60);
@@ -256,8 +292,13 @@ export function TimelineV3({
             // Clamp bottom edge to viewport — overnight blocks otherwise bleed past midnight axis.
             const clampedEnd = Math.min(end, endMinutes);
             const naturalH = (clampedEnd - event.startTime) * pxPerMin;
-            const minH = isPutdown ? 20 : 24;
+            const minH = isPutdown ? 20 : MIN_BLOCK_PX;
             const heightPxBlock = Math.max(minH, naturalH);
+            const label = lane.labels.get(event.id);
+            const elapsedPx =
+              nowMinutes !== undefined && event.id === status?.eventId
+                ? yOf(nowMinutes) - top
+                : undefined;
             const tap = onEventTap && !isPutdown ? () => onEventTap(event) : undefined;
             return (
               <Block
@@ -269,16 +310,16 @@ export function TimelineV3({
                 rightPx={rightPx}
                 owners={owners}
                 colorMode={colorMode}
-                past={isPast(end)}
+                {...(label ? { label } : {})}
+                {...(elapsedPx !== undefined ? { elapsedPx } : {})}
                 {...(tap ? { onClick: tap } : {})}
               />
             );
           })}
 
         {groups.map((g) => {
-          const topPx = yOf(g.startMinutes);
-          const past = isPast(g.startMinutes);
-          // 2+ events collapse to a single chip; tap opens listing sheet.
+          const topPx = yOf((g.startMinutes + g.endMinutes) / 2);
+          // 2+ events share one tap target that opens the listing sheet.
           if (g.items.length >= 2) {
             return (
               <CollapsedInstantCluster
@@ -287,10 +328,10 @@ export function TimelineV3({
                 startMinutes={g.startMinutes}
                 endMinutes={g.endMinutes}
                 topPx={topPx}
-                rightPx={INSTANT_COLUMN_RIGHT}
-                widthPx={140}
-                leaderWidthPx={LEADER_LINE_W}
-                past={past}
+                rightPx={0}
+                widthPx={INSTANT_COLUMN_W}
+                owners={owners}
+                colorMode={colorMode}
                 onTap={() => setGroupedSheet(g)}
               />
             );
@@ -300,19 +341,57 @@ export function TimelineV3({
               key={g.key}
               items={g.items}
               topPx={topPx} /* self-centers via translateY(-50%) */
-              rightPx={INSTANT_COLUMN_RIGHT}
-              widthPx={140}
-              leaderWidthPx={LEADER_LINE_W}
+              rightPx={0}
+              widthPx={INSTANT_COLUMN_W}
               owners={owners}
               colorMode={colorMode}
-              past={past}
               {...(onEventTap ? { onEventTap } : {})}
             />
           );
         })}
 
         {nowMinutes !== undefined && (
-          <NowBar topPx={yOf(nowMinutes)} axisWidthPx={AXIS_W} nowMinutes={nowMinutes} />
+          <NowBar
+            topPx={yOf(nowMinutes)}
+            axisWidthPx={AXIS_W}
+            nowMinutes={nowMinutes}
+            {...(status && lane.statusTop !== undefined
+              ? {
+                  status: {
+                    text: `${status.asleep ? "Asleep" : "Awake"} ${formatHoursMinutes(status.minutes)}`,
+                    topPx: lane.statusTop,
+                    leftPx: LANE_TEXT_LEFT,
+                  },
+                }
+              : {})}
+          />
+        )}
+
+        {wake && (
+          <button
+            type="button"
+            className={styles.wake}
+            style={{
+              left: `${BLOCK_LEFT_INSET}px`,
+              top: `${markerTop}px`,
+              height: `${WAKE_MARKER_H}px`,
+            }}
+            onClick={wake.onEdit}
+            aria-label={`Woke ${formatTimeShort(wake.time)}, edit`}
+          >
+            <span className={styles.wakePill}>
+              <svg className={styles.wakeSun} viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="3.25" fill="currentColor" />
+                <path
+                  d="M8 .8v2M8 13.2v2M.8 8h2M13.2 8h2M2.9 2.9l1.4 1.4M11.7 11.7l1.4 1.4M2.9 13.1l1.4-1.4M11.7 4.3l1.4-1.4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+              Woke {formatTimeShort(wake.time)}
+            </span>
+          </button>
         )}
       </div>
       <GroupedEventsSheet

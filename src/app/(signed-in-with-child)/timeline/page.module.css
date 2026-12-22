@@ -3,8 +3,3 @@
   flex-direction: column;
   padding: 0 var(--space-4) var(--space-4);
 }
-
-/* Wraps the EditableWakeTime card above the timeline. */
-.wakeTimeContainer {
-  margin-top: 14px;
-}

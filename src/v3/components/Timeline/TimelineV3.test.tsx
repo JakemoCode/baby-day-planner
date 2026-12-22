@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Event, OwnersConfig } from "../../schemas";
 import { NO_OWNER } from "../../schemas";
@@ -75,6 +75,20 @@ describe("TimelineV3", () => {
     expect(blocks.some((b) => b.getAttribute("data-type") === "putdown")).toBe(true);
   });
 
+  it("does not repeat the owner on a putdown, which sits right above its nap", () => {
+    const nap = ev({ id: "nap1", hasPutdown: true, owner: { slot: "parent2" } });
+    const events = expandPutdownBlocks([nap], {
+      putdownLeadMinutes: 15,
+      defaultNapLengthMinutes: 60,
+    });
+    render(<TimelineV3 events={events} owners={owners} />);
+    const putdown = screen
+      .getAllByTestId("timeline-block")
+      .find((b) => b.dataset.type === "putdown")!;
+    expect(putdown).toHaveTextContent("Putdown8:45a");
+    expect(putdown).not.toHaveTextContent("Sam");
+  });
+
   it("encodes the owner slot via data-owner attributes", () => {
     const events: Event[] = [
       ev({ id: "nap1", owner: { slot: "parent1" } }),
@@ -90,7 +104,7 @@ describe("TimelineV3", () => {
     render(<TimelineV3 events={events} owners={owners} />);
     const block = screen.getByTestId("timeline-block");
     expect(block).toHaveAttribute("data-owner", "parent1");
-    const chip = screen.getByTestId("instant-chip");
+    const chip = screen.getByTestId("instant-row");
     expect(chip).toHaveAttribute("data-owner", "other:daycare");
   });
 
@@ -120,7 +134,7 @@ describe("TimelineV3", () => {
       }),
     ];
     render(<TimelineV3 events={events} owners={owners} />);
-    const chip = screen.getByTestId("instant-chip");
+    const chip = screen.getByTestId("instant-row");
     expect(chip.getAttribute("style")).toContain("--owner-color: var(--color-owner-3)");
   });
 
@@ -161,28 +175,72 @@ describe("TimelineV3", () => {
     expect(screen.queryByTestId("now-pill")).not.toBeInTheDocument();
   });
 
-  it("marks past blocks with data-past='true' when dimPast + nowMinutes provided", () => {
-    // nap 9:00–10:00, now 11:00 → fully past
-    render(
-      <TimelineV3 events={[ev({ id: "nap1" })]} owners={owners} nowMinutes={11 * 60} dimPast />,
-    );
-    const block = screen.getByTestId("timeline-block");
-    expect(block).toHaveAttribute("data-past", "true");
+  it("marks logged and planned events apart, on blocks and on chips", () => {
+    const events: Event[] = [
+      ev({ id: "nap1", lifecycle: { state: "recorded", annotatedAt: 600 } }),
+      ev({ id: "nap2", label: "Nap 2", startTime: 13 * 60, endTime: 14 * 60 }),
+      ev({ id: "bot", type: "bottle", kind: "instant", startTime: 15 * 60, label: "Bottle 2" }),
+    ];
+    render(<TimelineV3 events={events} owners={owners} />);
+    const [first, second] = screen.getAllByTestId("timeline-block");
+    expect(first).toHaveAttribute("data-planned", "false");
+    expect(second).toHaveAttribute("data-planned", "true");
+    expect(screen.getByTestId("instant-row")).toHaveAttribute("data-planned", "true");
   });
 
-  it("marks past instant clusters with data-past='true' when dimPast + nowMinutes provided", () => {
-    const events: Event[] = [
-      ev({
-        id: "bot1",
-        type: "bottle",
-        kind: "instant",
-        startTime: 7 * 60 + 30,
-        label: "Bottle 1",
-      }),
-    ];
-    render(<TimelineV3 events={events} owners={owners} nowMinutes={11 * 60} dimPast />);
-    const cluster = screen.getByTestId("instant-cluster");
-    expect(cluster).toHaveAttribute("data-past", "true");
+  it("labels awake time with its length instead of calling it a wake window", () => {
+    render(
+      <TimelineV3
+        events={[ev({ type: "wake_window", label: "Wake window 1", startTime: 400, endTime: 580 })]}
+        owners={owners}
+      />,
+    );
+    expect(screen.getByText("Awake 3h")).toBeVisible();
+    expect(screen.queryByText("Wake window 1")).toBeNull();
+  });
+
+  it("says on the now line how long the baby has been asleep, and stops guessing the length", () => {
+    render(<TimelineV3 events={[ev({})]} owners={owners} nowMinutes={9 * 60 + 35} />);
+    expect(screen.getByTestId("now-status")).toHaveTextContent("Asleep 35m");
+    expect(screen.getByText("Nap 1")).toBeVisible();
+    expect(screen.getByText(/since 9a/)).toBeVisible();
+  });
+
+  it("says awake on the now line and drops the length of the current stretch", () => {
+    render(
+      <TimelineV3
+        events={[ev({ type: "wake_window", label: "Wake window 1", startTime: 400, endTime: 580 })]}
+        owners={owners}
+        nowMinutes={420}
+      />,
+    );
+    expect(screen.getByTestId("now-status")).toHaveTextContent("Awake 20m");
+    expect(screen.queryByText("Awake 3h")).toBeNull();
+  });
+
+  it("shows when the baby woke, where the day starts, and opens the editor on tap", async () => {
+    const onEdit = vi.fn();
+    render(
+      <TimelineV3
+        events={[ev({ type: "wake_window", startTime: 400, endTime: 580 })]}
+        owners={owners}
+        wake={{ time: 400, onEdit }}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Woke 6:40a, edit" });
+    expect(button).toBeVisible();
+    // The marker sits in the space above the first event, not on top of it.
+    expect(parseFloat(button.style.top)).toBeGreaterThanOrEqual(0);
+    expect(parseFloat(button.style.top)).toBeLessThan(
+      parseFloat(screen.getByTestId("timeline-block").style.top),
+    );
+    await userEvent.click(button);
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no wake marker where the day cannot be edited", () => {
+    render(<TimelineV3 events={[ev({})]} owners={owners} />);
+    expect(screen.queryByText(/Woke/)).toBeNull();
   });
 
   it("respects pxPerHour — the timeline height scales proportionally", () => {
@@ -216,8 +274,10 @@ describe("TimelineV3", () => {
       }),
     ];
     render(<TimelineV3 events={events} owners={owners} />);
-    // The two near-overlapping instants collapse into one chip.
+    // One tap target, but both names stay readable without tapping.
     expect(screen.getByTestId("collapsed-instant-cluster")).toBeVisible();
+    expect(screen.getByText("Vitamin")).toBeVisible();
+    expect(screen.getByText("Diaper")).toBeVisible();
     expect(screen.queryAllByTestId("instant-chip")).toHaveLength(0);
   });
 
@@ -241,9 +301,9 @@ describe("TimelineV3", () => {
     render(<TimelineV3 events={events} owners={owners} onEventTap={() => {}} />);
     await userEvent.click(screen.getByRole("button", { name: /2 events/ }));
     // BottomSheet uses role="dialog"
-    expect(screen.getByRole("dialog")).toBeVisible();
-    expect(screen.getByText("Vitamin")).toBeVisible();
-    expect(screen.getByText("Diaper")).toBeVisible();
+    const sheet = within(screen.getByRole("dialog"));
+    expect(sheet.getByText("Vitamin")).toBeVisible();
+    expect(sheet.getByText("Diaper")).toBeVisible();
   });
 
   it("tapping a sheet row calls onEventTap with that event and closes the sheet", async () => {
@@ -264,7 +324,8 @@ describe("TimelineV3", () => {
     });
     render(<TimelineV3 events={[vitamin, diaper]} owners={owners} onEventTap={onEventTap} />);
     await userEvent.click(screen.getByRole("button", { name: /2 events/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Diaper/ }));
+    const sheet = within(screen.getByRole("dialog"));
+    await userEvent.click(sheet.getByRole("button", { name: /Diaper/ }));
     expect(onEventTap).toHaveBeenCalledWith(diaper);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -345,4 +406,51 @@ describe("TimelineV3", () => {
 
   // §11.A wake-instant deduplication: WAIVED. V3 EventType has no "wake" event;
   // wake is derived from Day.wakeTime, so the V2 conflict class cannot be constructed.
+
+  it("draws a plan as planned, whatever the engine promoted, and hands taps the real event", async () => {
+    const onEventTap = vi.fn();
+    const nap = ev({ id: "nap1", lifecycle: { state: "recorded", annotatedAt: 600 } });
+    const bottle = ev({
+      id: "bot",
+      type: "bottle",
+      kind: "instant",
+      startTime: 15 * 60,
+      label: "Bottle 2",
+      lifecycle: { state: "completed", committedAt: 900 },
+    });
+    render(
+      <TimelineV3 events={[nap, bottle]} owners={owners} onEventTap={onEventTap} allPlanned />,
+    );
+    expect(screen.getByTestId("timeline-block")).toHaveAttribute("data-planned", "true");
+    expect(screen.getByTestId("instant-row")).toHaveAttribute("data-planned", "true");
+    await userEvent.click(screen.getByTestId("timeline-block"));
+    expect(onEventTap).toHaveBeenLastCalledWith(nap);
+    await userEvent.click(screen.getByTestId("instant-chip"));
+    expect(onEventTap).toHaveBeenLastCalledWith(bottle);
+  });
+
+  it("draws an event scheduled for later as planned, though it is stored as recorded", () => {
+    const later = { lifecycle: { state: "recorded", annotatedAt: 540 }, startTime: 900 } as const;
+    render(
+      <TimelineV3
+        events={[
+          ev({ id: "nap2", ...later, endTime: 960 }),
+          ev({ id: "b2", type: "bottle", kind: "instant", label: "Bottle 2", ...later }),
+        ]}
+        owners={owners}
+        nowMinutes={540}
+      />,
+    );
+    expect(screen.getByTestId("timeline-block")).toHaveAttribute("data-planned", "true");
+    expect(screen.getByTestId("instant-row")).toHaveAttribute("data-planned", "true");
+  });
+
+  it("draws a morning event entered at noon the day before as planned until its time", () => {
+    const visit = ev({ type: "extra", kind: "instant", startTime: 600, label: "Visit" });
+    visit.lifecycle = { state: "completed", committedAt: 720 };
+    const { rerender } = render(<TimelineV3 events={[visit]} owners={owners} nowMinutes={480} />);
+    expect(screen.getByTestId("instant-row")).toHaveAttribute("data-planned", "true");
+    rerender(<TimelineV3 events={[visit]} owners={owners} nowMinutes={600} />);
+    expect(screen.getByTestId("instant-row")).toHaveAttribute("data-planned", "false");
+  });
 });

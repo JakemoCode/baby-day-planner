@@ -1,11 +1,17 @@
-/** Collapsed cluster chip for ≥2 overlapping instant events. Integration in TimelineV3.test.tsx. */
+/** Bunched instants: one tap target that lists every event by name. Integration in TimelineV3.test.tsx. */
 
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Event } from "../../schemas";
+import type { Event, OwnersConfig } from "../../schemas";
 import { NO_OWNER } from "../../schemas";
 import { CollapsedInstantCluster } from "./CollapsedInstantCluster";
+
+const owners: OwnersConfig = {
+  parent1: { displayName: "Sam" },
+  parent2: { displayName: "Alex" },
+  other: [],
+};
 
 const ev = (overrides: Partial<Event>): Event => ({
   id: "e",
@@ -13,7 +19,7 @@ const ev = (overrides: Partial<Event>): Event => ({
   eventKey: "x",
   type: "bottle",
   kind: "instant",
-  startTime: 0,
+  startTime: 9 * 60,
   label: "x",
   hasPutdown: false,
   owner: NO_OWNER,
@@ -21,110 +27,56 @@ const ev = (overrides: Partial<Event>): Event => ({
   ...overrides,
 });
 
+function renderCluster(items: Event[]) {
+  const onTap = vi.fn();
+  render(
+    <CollapsedInstantCluster
+      items={items}
+      startMinutes={Math.min(...items.map((e) => e.startTime))}
+      endMinutes={Math.max(...items.map((e) => e.startTime))}
+      topPx={100}
+      rightPx={0}
+      widthPx={144}
+      owners={owners}
+      colorMode="type"
+      onTap={onTap}
+    />,
+  );
+  return onTap;
+}
+
 describe("CollapsedInstantCluster", () => {
-  it("renders the event count as the primary label", () => {
-    render(
-      <CollapsedInstantCluster
-        items={[ev({ id: "a" }), ev({ id: "b" })]}
-        startMinutes={9 * 60 + 30}
-        endMinutes={9 * 60 + 35}
-        topPx={100}
-        rightPx={4}
-        widthPx={140}
-        leaderWidthPx={8}
-        past={false}
-        onTap={() => {}}
-      />,
-    );
-    expect(screen.getByText("2 events")).toBeVisible();
+  it("lists each event with its own time and owner initial", () => {
+    renderCluster([
+      ev({ id: "a", label: "Bottle 3" }),
+      ev({ id: "b", label: "Cook", startTime: 9 * 60 + 5, owner: { slot: "parent1" } }),
+    ]);
+    for (const text of ["Bottle 3", "9a", "Cook", "9:05a", "S"]) {
+      expect(screen.getByText(text)).toBeVisible();
+    }
   });
 
-  it("renders a time range when start and end differ", () => {
-    render(
-      <CollapsedInstantCluster
-        items={[ev({ id: "a" }), ev({ id: "b" })]}
-        startMinutes={9 * 60}
-        endMinutes={9 * 60 + 5}
-        topPx={100}
-        rightPx={4}
-        widthPx={140}
-        leaderWidthPx={8}
-        past={false}
-        onTap={() => {}}
-      />,
-    );
-    expect(screen.getByText(/9a.*9:05a/)).toBeVisible();
+  it("uses four lines at most and counts the rest", () => {
+    renderCluster(Array.from({ length: 6 }, (_, i) => ev({ id: `${i}`, label: `Item ${i + 1}` })));
+    expect(screen.getAllByTestId("instant-row")).toHaveLength(3);
+    expect(screen.getByText("+3 more")).toBeVisible();
   });
 
-  it("renders a single time when all members are at the exact same minute", () => {
-    render(
-      <CollapsedInstantCluster
-        items={[ev({ id: "a" }), ev({ id: "b" })]}
-        startMinutes={9 * 60 + 30}
-        endMinutes={9 * 60 + 30}
-        topPx={100}
-        rightPx={4}
-        widthPx={140}
-        leaderWidthPx={8}
-        past={false}
-        onTap={() => {}}
-      />,
-    );
-    expect(screen.getByText("9:30a")).toBeVisible();
-  });
-
-  it("invokes onTap when the user clicks the chip", async () => {
-    const onTap = vi.fn();
-    render(
-      <CollapsedInstantCluster
-        items={[ev({ id: "a" }), ev({ id: "b" })]}
-        startMinutes={9 * 60}
-        endMinutes={9 * 60 + 5}
-        topPx={100}
-        rightPx={4}
-        widthPx={140}
-        leaderWidthPx={8}
-        past={false}
-        onTap={onTap}
-      />,
-    );
+  it("invokes onTap when tapped", async () => {
+    const onTap = renderCluster([ev({ id: "a" }), ev({ id: "b" })]);
     await userEvent.click(screen.getByRole("button"));
     expect(onTap).toHaveBeenCalledTimes(1);
   });
 
-  it("exposes a descriptive aria-label that names the count + time range", () => {
-    render(
-      <CollapsedInstantCluster
-        items={[ev({ id: "a" }), ev({ id: "b" }), ev({ id: "c" })]}
-        startMinutes={9 * 60 + 30}
-        endMinutes={9 * 60 + 40}
-        topPx={100}
-        rightPx={4}
-        widthPx={140}
-        leaderWidthPx={8}
-        past={false}
-        onTap={() => {}}
-      />,
-    );
-    const btn = screen.getByRole("button");
-    expect(btn).toHaveAttribute("aria-label", expect.stringContaining("3 events"));
-    expect(btn).toHaveAttribute("aria-label", expect.stringContaining("9:30a"));
-  });
-
-  it("marks the cluster with data-past for the dim treatment", () => {
-    render(
-      <CollapsedInstantCluster
-        items={[ev({ id: "a" }), ev({ id: "b" })]}
-        startMinutes={9 * 60}
-        endMinutes={9 * 60 + 5}
-        topPx={100}
-        rightPx={4}
-        widthPx={140}
-        leaderWidthPx={8}
-        past={true}
-        onTap={() => {}}
-      />,
-    );
-    expect(screen.getByTestId("collapsed-instant-cluster")).toHaveAttribute("data-past", "true");
+  it("reads out the count, the time and every name", () => {
+    renderCluster([
+      ev({ id: "a", label: "Bottle 3" }),
+      ev({ id: "b", label: "Cook", startTime: 9 * 60 + 5 }),
+    ]);
+    expect(
+      screen.getByRole("button", {
+        name: "2 events from 9a to 9:05a: Bottle 3, Cook. Tap to view",
+      }),
+    ).toBeVisible();
   });
 });

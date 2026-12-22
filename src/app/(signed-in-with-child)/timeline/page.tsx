@@ -1,15 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import type { TimeMin } from "@/v3/schemas";
 import { useNowMinutes } from "@/hooks/useNowMinutes";
 import { useDayPageState } from "@/v3/hooks/useDayPageState";
 import { db } from "@/lib/firebase/client";
 import { editWakeTime } from "@/v3/repositories/days";
+import { currentLocalDate } from "@/v3/ui/time";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { AddEventFAB } from "@/v3/components/shared/AddEventFAB";
 import { DrawerShell } from "@/v3/components/shared/DrawerShell";
-import { EditableWakeTime } from "@/v3/components/Dashboard/EditableWakeTime";
+import { EditWakeTimeDrawer } from "@/v3/components/shared/EditWakeTimeDrawer";
 import { TimelineV3 } from "@/v3/components/Timeline/TimelineV3";
 import styles from "./page.module.css";
 import { useCurrentChild } from "@/v3/context/ChildProvider";
@@ -31,6 +33,8 @@ export default function TimelinePage() {
     onSave,
     onDelete,
   } = useDayPageState(db, CHILD_ID);
+  // The day and time as they were on opening. Either can change while the drawer is up.
+  const [editingWake, setEditingWake] = useState<{ dayId: string; wakeTime: TimeMin } | null>(null);
 
   if (dayLoading || settingsLoading) {
     return (
@@ -48,33 +52,30 @@ export default function TimelinePage() {
     );
   }
 
-  const handleEditWakeTime = async (next: TimeMin) => {
-    if (day.wakeTime === undefined) return;
-    await editWakeTime(db, CHILD_ID, day.id, next);
+  const { wakeTime } = day;
+  // Past midnight, until the rollover lands, the clock belongs to the next day.
+  const isToday = day.date === currentLocalDate();
+  const saveWakeTime = async (next: TimeMin) => {
+    if (editingWake && next !== editingWake.wakeTime) {
+      await editWakeTime(db, CHILD_ID, editingWake.dayId, next);
+    }
+    setEditingWake(null);
   };
 
   return (
     <div className={styles.page}>
-      {day.wakeTime !== undefined && (
-        <div className={styles.wakeTimeContainer}>
-          <EditableWakeTime
-            wakeTime={day.wakeTime}
-            onChange={(t) => void handleEditWakeTime(t)}
-            variant="card"
-          />
-        </div>
-      )}
-
       <TimelineV3
         events={projected}
         owners={settings.owners}
         colorMode={settings.timelineColorMode}
-        nowMinutes={nowMinutes}
+        {...(isToday ? { nowMinutes } : {})}
         scrollToNowOnMount
         pxPerHour={settings.timelinePxPerHour}
-        dimPast={settings.timelineDimPast}
         viewportPaddingMin={12}
         onEventTap={openEdit}
+        {...(wakeTime !== undefined
+          ? { wake: { time: wakeTime, onEdit: () => setEditingWake({ dayId: day.id, wakeTime }) } }
+          : {})}
       />
 
       <AddEventFAB
@@ -96,6 +97,14 @@ export default function TimelinePage() {
         onDelete={onDelete}
         onCancel={close}
       />
+
+      {editingWake && (
+        <EditWakeTimeDrawer
+          wakeTime={editingWake.wakeTime}
+          onSave={saveWakeTime}
+          onCancel={() => setEditingWake(null)}
+        />
+      )}
     </div>
   );
 }

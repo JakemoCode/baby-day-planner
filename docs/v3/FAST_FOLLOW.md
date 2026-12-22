@@ -71,6 +71,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F76](./fast-follow/backlog/f76-pump-overlap-large-wake-move.md)
 - [§F78](./fast-follow/backlog/f78-undefined-font-size-tokens.md)
 - [§F79](./fast-follow/backlog/f79-day-accent-text-contrast.md)
+- [§F80](./fast-follow/backlog/f80-wake-change-recalculates-past.md)
 
 ---
 

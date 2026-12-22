@@ -39,11 +39,10 @@ export function ArchivedDayView({
       {events.length === 0 ? (
         <EmptyState title="No events recorded for this day." />
       ) : (
-        // Archived: nowMinutes omitted (dimPast no-op), no NowBar. Recorded events skip renderProjection.
+        // Archived: nowMinutes omitted, so no NowBar. Recorded events skip renderProjection.
         <TimelineV3
           events={events}
           owners={owners}
-          dimPast={false}
           {...(colorMode ? { colorMode } : {})}
           {...(onEditEvent ? { onEventTap: onEditEvent } : {})}
         />

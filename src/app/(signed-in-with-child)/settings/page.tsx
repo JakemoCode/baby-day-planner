@@ -270,13 +270,6 @@ export default function SettingsPage() {
           onChange={(v) => set("timelinePxPerHour", v)}
           help="Vertical scale of the daily timeline. Higher = larger blocks. 70–220 recommended."
         />
-        <CheckboxRow
-          id="timelineDimPast"
-          label="Dim past events"
-          value={value.timelineDimPast}
-          onChange={(v) => set("timelineDimPast", v)}
-          help="Renders events that have already passed at reduced opacity."
-        />
       </Section>
 
       <SettingsAccount />

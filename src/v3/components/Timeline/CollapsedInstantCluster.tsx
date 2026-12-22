@@ -1,25 +1,28 @@
 "use client";
 
 import styles from "./CollapsedInstantCluster.module.css";
-import type { Event, TimeMin } from "../../schemas";
+import type { Event, OwnersConfig, TimeMin } from "../../schemas";
 import { formatTimeShort } from "../../ui/time";
+import { MAX_CLUSTER_ROWS } from "./groupInstants";
+import { InstantRow } from "./InstantRow";
 
 export type CollapsedInstantClusterProps = {
   /** The events that collapsed into this cluster (>= 2). */
   items: Event[];
-  /** Earliest startTime among members — anchors the time-range label. */
   startMinutes: TimeMin;
-  /** Latest startTime among members — closes the time-range label. */
   endMinutes: TimeMin;
   topPx: number;
   rightPx: number;
   widthPx: number;
-  leaderWidthPx: number;
-  past: boolean;
+  owners: OwnersConfig;
+  colorMode: "type" | "owner";
   onTap: () => void;
 };
 
-/** Collapsed chip for ≥2 overlapping instants; tap opens a sheet listing each event. */
+/**
+ * Instants too close together to tap apart: every name shows, and the whole
+ * group is one button that opens a sheet with a full-size row per event.
+ */
 export function CollapsedInstantCluster({
   items,
   startMinutes,
@@ -27,48 +30,32 @@ export function CollapsedInstantCluster({
   topPx,
   rightPx,
   widthPx,
-  leaderWidthPx,
-  past,
+  owners,
+  colorMode,
   onTap,
 }: CollapsedInstantClusterProps) {
-  const count = items.length;
-  const range =
+  const when =
     startMinutes === endMinutes
-      ? formatTimeShort(startMinutes)
-      : `${formatTimeShort(startMinutes)}–${formatTimeShort(endMinutes)}`;
-  const preposition = startMinutes === endMinutes ? "at" : "from";
-  const a11y = `${count} events ${preposition} ${range}, tap to view`;
-
-  // Cap dots at 4 to bound chip width; full list in the sheet.
-  const dotEvents = items.slice(0, 4);
+      ? `at ${formatTimeShort(startMinutes)}`
+      : `from ${formatTimeShort(startMinutes)} to ${formatTimeShort(endMinutes)}`;
+  const names = items.map((e) => e.label).join(", ");
+  const shown = items.length > MAX_CLUSTER_ROWS ? items.slice(0, MAX_CLUSTER_ROWS - 1) : items;
 
   return (
-    <div
+    <button
+      type="button"
       data-testid="collapsed-instant-cluster"
-      data-past={past}
       className={styles.cluster}
-      style={{
-        top: `${topPx}px`,
-        right: `${rightPx}px`,
-        width: `${widthPx}px`,
-        "--leader-width": `${leaderWidthPx}px`,
-      }}
+      style={{ top: `${topPx}px`, right: `${rightPx}px`, width: `${widthPx}px` }}
+      onClick={onTap}
+      aria-label={`${items.length} events ${when}: ${names}. Tap to view`}
     >
-      <button type="button" className={styles.chip} onClick={onTap} aria-label={a11y}>
-        <span className={styles.dotStack} aria-hidden="true">
-          {dotEvents.map((e) => (
-            <span key={e.id} className={styles.dot} data-type={e.type} />
-          ))}
-        </span>
-        <span className={styles.body}>
-          <span className={styles.label}>{count} events</span>
-          <span className={styles.time}>{range}</span>
-          <span className={styles.hint}>Tap to view</span>
-        </span>
-        <span className={styles.chevron} aria-hidden="true">
-          ▾
-        </span>
-      </button>
-    </div>
+      {shown.map((event) => (
+        <InstantRow key={event.id} event={event} owners={owners} colorMode={colorMode} oneLine />
+      ))}
+      {shown.length < items.length && (
+        <span className={styles.more}>+{items.length - shown.length} more</span>
+      )}
+    </button>
   );
 }

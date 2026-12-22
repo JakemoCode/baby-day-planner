@@ -7,18 +7,19 @@ import { formatTimeShort } from "../../ui/time";
 export type NowBarProps = {
   topPx: number;
   axisWidthPx: number;
-  rightPx?: number;
   nowMinutes: TimeMin;
+  /** What the baby is doing and for how long, placed by `layoutLane`. */
+  status?: { text: string; topPx: number; leftPx: number };
 };
 
-/** "Now" line + axis-lane time pill. Pill must not extend into the block lane (§12). */
-export function NowBar({ topPx, axisWidthPx, rightPx = 0, nowMinutes }: NowBarProps) {
+/** "Now" line, the time on the axis, and how long the baby has been awake or asleep. */
+export function NowBar({ topPx, axisWidthPx, nowMinutes, status }: NowBarProps) {
   return (
     <>
       <div
         data-testid="now-line"
         className={styles.line}
-        style={{ left: `${axisWidthPx}px`, right: `${rightPx}px`, top: `${topPx}px` }}
+        style={{ left: `${axisWidthPx}px`, right: 0, top: `${topPx}px` }}
       />
       <div
         data-testid="now-pill"
@@ -27,6 +28,15 @@ export function NowBar({ topPx, axisWidthPx, rightPx = 0, nowMinutes }: NowBarPr
       >
         {formatTimeShort(nowMinutes)}
       </div>
+      {status && (
+        <div
+          data-testid="now-status"
+          className={styles.status}
+          style={{ left: `${status.leftPx}px`, top: `${status.topPx}px` }}
+        >
+          {status.text}
+        </div>
+      )}
     </>
   );
 }

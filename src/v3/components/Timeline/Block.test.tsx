@@ -33,7 +33,6 @@ function renderExtra(heightPx: number) {
       heightPx={heightPx}
       owners={owners}
       colorMode="type"
-      past={false}
       leftPx={0}
       rightPx={0}
     />,

@@ -126,4 +126,30 @@ describe("mergeNearbyGroups", () => {
     const merged = mergeNearbyGroups(groups, 30);
     expect(merged).toHaveLength(2);
   });
+
+  it("leaves more room around a tall cluster, so its rows never reach the next chip", () => {
+    const group = (startMinutes: number, count: number) => ({
+      startMinutes,
+      endMinutes: startMinutes,
+      key: `g-${startMinutes}`,
+      items: Array.from({ length: count }, () => ({}) as Event),
+    });
+    // 25 minutes apart clears a 21-minute chip, but not three stacked 11-minute rows.
+    expect(mergeNearbyGroups([group(600, 1), group(625, 1)], 21, 11)).toHaveLength(2);
+    expect(mergeNearbyGroups([group(600, 3), group(625, 1)], 21, 11)).toHaveLength(1);
+  });
+
+  it("rechecks the chip above when a cluster grows toward it", () => {
+    const at = (startMinutes: number) => ({
+      startMinutes,
+      endMinutes: startMinutes,
+      key: `g-${startMinutes}`,
+      items: [{} as Event],
+    });
+    const times = [600, 622, 623, 624, 625];
+    const merged = mergeNearbyGroups(times.map(at), 21, 11);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({ startMinutes: 600, endMinutes: 625 });
+    expect(merged[0]!.items).toHaveLength(5);
+  });
 });

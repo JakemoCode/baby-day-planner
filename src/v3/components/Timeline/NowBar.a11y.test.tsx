@@ -6,7 +6,12 @@ import { axe } from "@/test-utils";
 describe("NowBar a11y", () => {
   it("has no structural a11y violations", async () => {
     const { container } = render(
-      <NowBar topPx={150} axisWidthPx={48} rightPx={4} nowMinutes={9 * 60 + 30} />,
+      <NowBar
+        topPx={150}
+        axisWidthPx={48}
+        nowMinutes={9 * 60 + 30}
+        status={{ text: "Awake 20m", topPx: 154, leftPx: 50 }}
+      />,
     );
     expect(await axe(container)).toHaveNoViolations();
   });

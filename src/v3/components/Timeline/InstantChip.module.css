@@ -1,152 +1,22 @@
-/*
- * V3 Pill chip. §F2b updates:
- *  - dot color = event type (rules below); owner-mode preserves owner-color
- *  - chip border = 2px owner color when [data-owner] is set
- *  - text-align: left so the <button> default doesn't center contents
- *  - phased layout: short chips use [label time] / [owner]; long chips
- *    flip to [label] / [time · owner] (see InstantChip.tsx for the
- *    measurement that drives `data-wrapped`)
- */
-
+/* 40px tall for the thumb. Chips closer than 42px merge, so these never overlap. */
 .chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border-strong);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 0 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   font: inherit;
   color: var(--color-fg);
+}
+
+button.chip {
   cursor: pointer;
-  line-height: 1;
-  max-width: 100%;
-  text-align: left;
-  transition:
-    background var(--motion-fast) var(--easing-out),
-    border-color var(--motion-fast) var(--easing-out);
-}
-
-.chip[data-owner] {
-  border: 2px solid var(--owner-color);
-}
-
-/* Daycare chips wear the same parent-slot owner color, but visually
- * "these events happen at daycare" reads better as a softer band.
- * Keep the parent identity but tint the saturation back. */
-.chip[data-type="daycare_dropoff"][data-owner],
-.chip[data-type="daycare_pickup"][data-owner] {
-  border: 2px solid color-mix(in srgb, var(--owner-color) 55%, var(--color-bg));
-}
-
-.chip[data-static="true"] {
-  cursor: default;
-}
-
-/* Gate hover-bg swap to actual hover-capable devices. On touch the
- * `:hover` state sticks after tap, which made the chip "disappear"
- * into the page background (--color-bg matches the surrounding
- * timeline canvas). `(hover: hover)` is true on mouse-driven UIs and
- * false on touch, exactly what we want. */
-@media (hover: hover) {
-  .chip:hover {
-    background: var(--color-bg);
-  }
 }
 
 .chip:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
-}
-
-.dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  background: var(--color-muted);
-}
-
-.chip[data-color-mode="owner"] .dot {
-  background: var(--owner-color, var(--color-muted));
-}
-
-.chip[data-color-mode="type"][data-type="bottle"] .dot {
-  background: var(--color-rust);
-}
-.chip[data-color-mode="type"][data-type="extra"] .dot {
-  background: var(--color-honey);
-}
-.chip[data-color-mode="type"][data-type="pump"] .dot {
-  background: var(--color-pump);
-}
-.chip[data-color-mode="type"][data-type="bedtime"] .dot {
-  background: var(--color-success);
-}
-
-/* === Body & rows ============================================ */
-
-.body {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.topRow {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.label {
-  font-size: 12px;
-  font-weight: var(--weight-semibold);
-  white-space: nowrap;
-  line-height: 1.1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.time {
-  font-size: 11px;
-  color: var(--color-muted);
-  line-height: 1.1;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.secondRow {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  min-width: 0;
-  white-space: nowrap;
-  font-size: 11px;
-  line-height: 1.1;
-  color: var(--color-muted);
-}
-
-/* When the chip is wrapped, time precedes owner: render the middot via
- * ::before so we don't need a separator span in the JSX. */
-.secondRow .time + .ownerName::before {
-  content: "·";
-  margin: 0 4px 0 2px;
-  color: var(--color-muted);
-}
-
-.ownerName {
-  font-weight: var(--weight-medium);
-  color: var(--owner-color, inherit);
-}
-
-/* Daycare-chip owner-name softening, matched to the border treatment. */
-.chip[data-type="daycare_dropoff"] .ownerName,
-.chip[data-type="daycare_pickup"] .ownerName {
-  color: color-mix(in srgb, var(--owner-color, currentColor) 70%, var(--color-fg));
 }
