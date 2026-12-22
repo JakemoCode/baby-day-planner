@@ -1,5 +1,5 @@
 /**
- * Seam: pump drawer save → pumpTotalOz → PumpVolumeCard, with REAL implementations
+ * Seam: pump drawer save → pumpTotals → Scoreboard, with REAL implementations
  * of all three. Per-layer unit tests pass independently; this proves the chain that
  * turns a recorded volume into the dashboard total actually composes.
  */
@@ -10,8 +10,8 @@ import userEvent from "@testing-library/user-event";
 import type { Event, OwnersConfig, TimeMin } from "@/v3/schemas";
 import { NO_OWNER } from "@/v3/schemas";
 import { EventEditDrawerV3 } from "@/v3/components/shared/EventEditDrawerV3";
-import { pumpTotalOz } from "./dashboardStats";
-import { PumpVolumeCard } from "./PumpVolumeCard";
+import { pumpTotals } from "./dashboardStats";
+import { Scoreboard } from "./Scoreboard";
 
 const owners: OwnersConfig = {
   parent1: { displayName: "Jake", color: "#0af" },
@@ -36,7 +36,7 @@ const projectedPump = (overrides: Partial<Event> = {}): Event => ({
 });
 
 describe("seam: pump volume entry flows to the dashboard total", () => {
-  it("recording 2.5 + 3.25 in the drawer surfaces 5.75 oz on the card", async () => {
+  it("recording 2.5 + 3.25 in the drawer surfaces 5.75 oz and 1 pump on the scoreboard", async () => {
     let saved: Event | undefined;
     render(
       <EventEditDrawerV3
@@ -61,8 +61,9 @@ describe("seam: pump volume entry flows to the dashboard total", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(saved).toBeDefined();
-    const total = pumpTotalOz([saved as Event]);
-    render(<PumpVolumeCard totalOz={total} />);
-    expect(screen.getByText("5.75 oz")).toBeVisible();
+    render(<Scoreboard fed={{ count: 0, oz: 0 }} pumped={pumpTotals([saved as Event])} />);
+    const pumped = screen.getByText("Pumped today").parentElement;
+    expect(pumped).toHaveTextContent("5.75 oz");
+    expect(pumped).toHaveTextContent("1 pump");
   });
 });

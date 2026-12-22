@@ -41,14 +41,13 @@ Framework-agnostic chrome; survived the PR-C1 V2 wipe.
 
 | Component | Purpose |
 |---|---|
-| `NextEventCard` | Primary card — next non-WW event with owner |
-| `NextBottlePanel` | Secondary — next bottle + per-day totals |
-| `NextSleepPanel` | Secondary — next nap/bedtime + per-day totals |
-| `NowBanner` | Wake-window + in-progress sleep banner |
+| `Scoreboard` | Strip pinned under the header: ounces fed with the bottle count, ounces pumped with the pump count |
+| `StateLine` | Awake, napping or asleep for the night, with how long; holds the End nap button |
+| `NextEventCard` | The next bottle, nap, bedtime or pump, large, with the one button that opens it in the drawer |
+| `ComingUp` | The rest of the day's events after the next one, one row each |
 | `OwnerPill` | Compact owner display |
 | `PreviewCard` | Card scaffold reused across panels |
-| `ActionButton` | Base CTA button used by the contextual + day actions |
-| `ContextualActionButton` | Single multi-mode dashboard button (End Nap / Log bottle now; hidden otherwise). Replaced the per-action `StartBottleButton` / `NapActionButton` — see ADR-0001, ADR-0003 |
+| `ActionButton` | Base CTA button used by the day actions |
 | `StartDayButton` | Dev-only — see §F17 fast-follow for auto-anchor plan |
 | `dashboardStats.ts` | Selector helpers (totals, last-X, next-event filtering) |
 

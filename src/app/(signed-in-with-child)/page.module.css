@@ -1,8 +1,9 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: var(--space-4);
+  /* The bottom leaves room to scroll the last row clear of the add button. */
+  padding: var(--space-4) var(--space-4) var(--space-10);
 }
 
 /* First-day gate — vertically/horizontally centered single CTA. Used when
@@ -18,14 +19,10 @@
   min-height: 70vh;
 }
 
-.actions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.actionsRow {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: var(--space-2);
+.soFar {
+  margin: 0;
+  /* Stops short of the add button, which floats over this corner. */
+  padding-inline-end: var(--space-10);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
 }
