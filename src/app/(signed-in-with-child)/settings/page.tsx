@@ -385,7 +385,7 @@ function NumberRow({
   );
 }
 
-/** Shows the typed text until blur: "85" passes through "8", which saves as the floor. */
+/** Shows the typed text until blur: "85" passes through "8", which is never saved. */
 function WakeWindowInput({
   id,
   minutes,
@@ -406,7 +406,7 @@ function WakeWindowInput({
       onChange={(e) => {
         const text = e.target.value;
         setDraft(text);
-        if (text !== "") onChange(Math.max(MIN_WAKE_WINDOW_MINUTES, Number(text)));
+        if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(Number(text));
       }}
       onBlur={() => setDraft(null)}
       className={styles.repeaterInputFlex}
@@ -424,7 +424,7 @@ function WakeWindowsRow({
   return (
     <div className={styles.repeater}>
       <small id="ww-help" className={styles.fieldHelp}>
-        Minutes awake before each nap. The shortest allowed is {MIN_WAKE_WINDOW_MINUTES}.
+        Minutes awake before each nap. Anything under {MIN_WAKE_WINDOW_MINUTES} is not saved.
       </small>
       {value.map((mins, i) => (
         <div key={i} className={styles.repeaterRow}>
@@ -432,7 +432,6 @@ function WakeWindowsRow({
             {i === 0 ? "After wake-up" : `After nap ${i}`}
           </label>
           <WakeWindowInput
-            key={value.length} // A row added or removed shifts the indexes under an edit.
             id={`ww-${i}`}
             minutes={mins}
             onChange={(minutes) => onChange(value.map((m, j) => (j === i ? minutes : m)))}

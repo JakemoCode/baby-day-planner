@@ -66,7 +66,7 @@ describe("v3SettingsConverter", () => {
     expect(back.wakeWindowsMinutes).toEqual([95, 100, 110, 120, 120, 120]);
   });
 
-  it("toFirestore is a passthrough", () => {
+  it("toFirestore passes a writable doc through unchanged", () => {
     const partial = { childId: "c-1", defaultWakeTime: 7 * 60 };
     // toFirestore should return exactly what it receives (no modification).
     // Cast to partial to avoid building a complete Settings fixture.

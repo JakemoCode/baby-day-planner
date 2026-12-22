@@ -48,7 +48,8 @@ export const v3InviteConverter = passthrough<Invite>();
 /**
  * Settings converter applies `normalizeSettingsDoc` on read so partial/legacy
  * docs become engine-safe across every read path, including one-shot
- * `getSettings` callers that bypass `useV3Settings`.
+ * `getSettings` callers that bypass `useV3Settings`. On write it refuses values that
+ * break the forecast.
  */
 export const v3SettingsConverter: FirestoreDataConverter<Settings> = {
   toFirestore: (data) => {
