@@ -12,14 +12,13 @@ export const RETRY_DELAYS_MS = [2_000, 10_000, 30_000];
 export type UseReconcileActiveDayResult = {
   /** True once the reconcile pass has completed (or errored — see error). */
   done: boolean;
-  /** Last error, if any. */
+  /** Why the last attempt failed. Cleared once a retry succeeds. */
   error?: Error;
 };
 
 /**
- * On mount, reconciles the active day with today. Promotes from a confirmed
- * TomorrowPlan if one exists, otherwise uses settings defaults. Deterministic
- * day id makes concurrent calls idempotent.
+ * On mount, and when the date advances, rolls the active day over to today. A failed
+ * rollover is retried on a backoff, and at once when the connection or the app returns.
  *
  * `defaultWakeTime` is null until the settings doc has loaded, and the
  * reconcile waits for it: a day created from a placeholder wake time is
@@ -42,8 +41,6 @@ export function useReconcileActiveDay(
 
   useEffect(() => {
     if (!settingsReady) return;
-    const wakeTime = wakeTimeRef.current;
-    if (wakeTime === null) return;
     // A superseded run (today or childId moved, settings doc deleted, StrictMode
     // double-mount) must not write; the replacement effect does the rollover.
     const controller = new AbortController();
@@ -54,18 +51,48 @@ export function useReconcileActiveDay(
       console.error("[useReconcileActiveDay] stale-plan GC failed", err);
     });
 
-    rolloverToToday(db, childId, { today, defaultWakeTime: wakeTime, signal })
-      .then(() => {
-        if (!signal.aborted) setDone(true);
-      })
-      .catch((err) => {
+    let status: "idle" | "running" | "settled" = "idle";
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function attempt() {
+      const wakeTime = wakeTimeRef.current;
+      if (status !== "idle" || signal.aborted || wakeTime === null) return;
+      status = "running";
+      clearTimeout(timer);
+      try {
+        await rolloverToToday(db, childId, { today, defaultWakeTime: wakeTime, signal });
+        status = "settled";
+        if (signal.aborted) return;
+        setError(undefined);
+      } catch (err) {
+        status = "idle";
         if (signal.aborted) return;
         console.error("[useReconcileActiveDay] failed", err);
         setError(err as Error);
-        setDone(true);
-      });
+        timer = setTimeout(
+          () => void attempt(),
+          RETRY_DELAYS_MS[Math.min(failures, RETRY_DELAYS_MS.length - 1)],
+        );
+        failures += 1;
+      }
+      setDone(true);
+    }
 
-    return () => controller.abort();
+    const onOnline = () => void attempt();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void attempt();
+    };
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisible);
+    void attempt();
+
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [childId, today, settingsReady]);
 
   return error !== undefined ? { done, error } : { done };

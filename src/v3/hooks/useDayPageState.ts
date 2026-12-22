@@ -26,6 +26,8 @@ import { currentLocalDate, currentLocalMinutes } from "../ui/time";
 export type UseDayPageStateResult = {
   day: Day | null;
   dayLoading: boolean;
+  /** Set while the rollover to today keeps failing; `day` is then stale or missing. */
+  rolloverError: Error | undefined;
   settings: Settings | null;
   settingsLoading: boolean;
   actuals: Event[];
@@ -51,7 +53,11 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   // active day (which mixed yesterday's recorded events with today's fresh ones). §F68.
   const today = useCurrentLocalDate();
   // Null until the settings doc arrives; the hook waits rather than rolling over at a placeholder.
-  useReconcileActiveDay(childId, today, settings?.defaultWakeTime ?? null);
+  const { error: rolloverError } = useReconcileActiveDay(
+    childId,
+    today,
+    settings?.defaultWakeTime ?? null,
+  );
   const { events: actuals, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");
   const { templates } = useV3Templates(childId);
   const drawerSuppressions = useDayDrawerSuppressions(db, childId, day?.id);
@@ -115,6 +121,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   return {
     day,
     dayLoading,
+    rolloverError,
     settings,
     settingsLoading,
     actuals,

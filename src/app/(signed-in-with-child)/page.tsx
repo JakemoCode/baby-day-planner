@@ -36,6 +36,7 @@ export default function DashboardPage() {
   const {
     day,
     dayLoading,
+    rolloverError,
     settings,
     settingsLoading,
     actuals,
@@ -58,10 +59,21 @@ export default function DashboardPage() {
   const [wakeSheetOpen, setWakeSheetOpen] = useState(false);
   const [wakeFailed, setWakeFailed] = useState(false);
 
+  const rolloverAlert = rolloverError && (
+    <p role="alert" className={styles.alert}>
+      Today has not started because it could not be saved. Trying again.
+    </p>
+  );
+
   // Show skeleton until day+settings arrive. `wakeTime === undefined` is the gate
   // (not `!wakeTime`) because wakeTime:0 is valid (midnight).
   if (dayLoading || settingsLoading || !settings || !day || day.wakeTime === undefined) {
-    return <DashboardSkeleton />;
+    return (
+      <>
+        {rolloverAlert && <div className={styles.page}>{rolloverAlert}</div>}
+        <DashboardSkeleton />
+      </>
+    );
   }
 
   const next = nextDashboardEvent(projected, nowMinutes);
@@ -132,6 +144,7 @@ export default function DashboardPage() {
 
   return (
     <div className={styles.page}>
+      {rolloverAlert}
       {wakeFailed && (
         <p role="alert" className={styles.alert}>
           The wake time did not save. Check your connection and try again.
