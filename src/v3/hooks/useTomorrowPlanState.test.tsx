@@ -344,4 +344,87 @@ describe("useTomorrowPlanState: writes that echo back as snapshots", () => {
     expect(statuses).toEqual(["confirmed"]);
     expect(result.current.status).toBe("confirmed");
   });
+
+  it("a plan confirmed after the default wake time moved survives a rejected delete", async () => {
+    let reject!: (err: Error) => void;
+    vi.mocked(deleteTomorrowPlan).mockReturnValue(
+      new Promise<void>((_resolve, rej) => (reject = rej)),
+    );
+    const { result, rerender } = renderHook(({ s }) => useTomorrowPlanState("child-1", DATE, s), {
+      initialProps: { s: settings },
+    });
+    act(() => deliver.snapshot(savedPlan));
+
+    let cleared!: Promise<void>;
+    act(() => {
+      cleared = result.current.clear();
+    });
+    act(() => deliver.snapshot(null));
+    expect(result.current.hasEdits).toBe(false);
+
+    // The other parent changes the default wake time. The user edits nothing.
+    rerender({ s: { ...settings, defaultWakeTime: DEFAULT_WAKE + 30 } });
+    expect(result.current.hasEdits, "Confirm is enabled").toBe(true);
+    await act(() => result.current.confirm());
+    expect(result.current.status).toBe("confirmed");
+
+    await act(async () => {
+      reject(new Error("permission-denied"));
+      await expect(cleared).rejects.toThrow("permission-denied");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const statuses = vi.mocked(saveTomorrowPlan).mock.calls.map(([, , plan]) => plan.status);
+    expect(statuses, "no draft written over the confirmed plan").toEqual(["confirmed"]);
+    expect(result.current.status).toBe("confirmed");
+  });
+
+  it("a second clear is not undone when only the first delete is rejected", async () => {
+    let rejectFirst!: (err: Error) => void;
+    let ackSecond!: () => void;
+    vi.mocked(deleteTomorrowPlan)
+      .mockReturnValueOnce(new Promise<void>((_resolve, reject) => (rejectFirst = reject)))
+      .mockReturnValueOnce(new Promise<void>((resolve) => (ackSecond = resolve)));
+    const { result } = renderHook(() => useTomorrowPlanState("child-1", DATE, settings));
+    act(() => deliver.snapshot(savedPlan));
+
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.clear();
+    });
+    act(() => deliver.snapshot(null));
+
+    // The new plan autosaves, which enables Clear again.
+    act(() => result.current.setWakeTime(DEFAULT_WAKE + 15));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(result.current.plan?.wakeTime).toBe(DEFAULT_WAKE + 15);
+
+    let second!: Promise<void>;
+    act(() => {
+      second = result.current.clear();
+    });
+    act(() => deliver.snapshot(null));
+
+    await act(async () => {
+      rejectFirst(new Error("permission-denied"));
+      await expect(first).rejects.toThrow("permission-denied");
+    });
+    await act(async () => {
+      ackSecond();
+      await second;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const wakeTimesSaved = vi
+      .mocked(saveTomorrowPlan)
+      .mock.calls.map(([, , plan]) => plan.wakeTime);
+    expect(wakeTimesSaved, "the first plan is not written back").toEqual([DEFAULT_WAKE + 15]);
+    expect(result.current.status).toBe("no-plan");
+  });
 });
