@@ -449,7 +449,7 @@ export type RolloverInput = {
 
 /**
  * Set the wake time a parent confirmed on `day` and end last night's sleep at it: the two
- * are one action (R14.4). Every write to the eve goes by its deterministic id, re-read here.
+ * are one action (R14.4). Queries only find ids; each doc written is re-read here first.
  */
 async function confirmWake(
   db: Firestore,
@@ -459,7 +459,9 @@ async function confirmWake(
 ): Promise<void> {
   const found = await findOpenBedtime(db, childId, day.id);
   const eve = addDays(day.date, -1);
-  const eveId = deterministicDayId(childId, eve);
+  // The day History shows for that date, which can carry an old timestamped id.
+  const [shown] = await listArchivedDaysInRange(db, childId, { from: eve, to: eve });
+  const eveId = shown?.id ?? deterministicDayId(childId, eve);
   const eveRef = dayRef(db, childId, eveId);
   const eveBedtimeRef = eventRef(db, childId, eveId, recordedIdFor("bedtime"));
 

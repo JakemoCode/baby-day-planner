@@ -18,6 +18,7 @@ import { deleteEvent, listEvents, reconcileDuplicateEventDocs } from "@/v3/repos
 import { db } from "@/lib/firebase/client";
 import { DashboardSkeleton } from "@/v3/components/Dashboard/DashboardSkeleton";
 import { DrawerShell } from "@/v3/components/shared/DrawerShell";
+import { ActionButton } from "@/v3/components/Dashboard/ActionButton";
 import { NowBanner } from "@/v3/components/Dashboard/NowBanner";
 import { ContextualActionButton } from "@/v3/components/Dashboard/ContextualActionButton";
 import { NextBottlePanel } from "@/v3/components/Dashboard/NextBottlePanel";
@@ -28,7 +29,7 @@ import { StartDayButton } from "@/v3/components/Dashboard/StartDayButton";
 import { WakeConfirmSheet } from "@/v3/components/Dashboard/WakeConfirmSheet";
 import styles from "./page.module.css";
 import { useCurrentChild } from "@/v3/context/ChildProvider";
-import { currentLocalDate as todayDate } from "@/v3/ui/time";
+import { currentLocalDate as todayDate, formatTimeForDisplay } from "@/v3/ui/time";
 
 export default function DashboardPage() {
   const CHILD_ID = useCurrentChild().id;
@@ -57,7 +58,7 @@ export default function DashboardPage() {
   const { plan: todaysPlan } = useV3TomorrowPlan(CHILD_ID, todayDate());
   const hasTomorrowPlan = isPromotable(todaysPlan);
   const [wakeSheetOpen, setWakeSheetOpen] = useState(false);
-  const [wakeFailed, setWakeFailed] = useState(false);
+  const [failedWake, setFailedWake] = useState<{ date: string; wakeTime: TimeMin } | null>(null);
 
   const rolloverAlert = rolloverError && (
     <p role="alert" className={styles.alert}>
@@ -109,10 +110,11 @@ export default function DashboardPage() {
   };
   const handleConfirmWake = async (wakeTime: TimeMin) => {
     setWakeSheetOpen(false);
-    setWakeFailed(false);
+    setFailedWake(null);
+    const today = todayDate();
     try {
       await rolloverToToday(db, CHILD_ID, {
-        today: todayDate(),
+        today,
         defaultWakeTime: settings.defaultWakeTime,
         confirmedWakeTime: wakeTime,
         ...(day.templateId ? { templateId: day.templateId } : {}),
@@ -122,7 +124,7 @@ export default function DashboardPage() {
       });
     } catch (err) {
       console.error("[dashboard] wake confirm failed", err);
-      setWakeFailed(true);
+      setFailedWake({ date: today, wakeTime });
     }
   };
   const handleStartDay = async ({ useTomorrowPlan }: { useTomorrowPlan: boolean }) => {
@@ -145,10 +147,21 @@ export default function DashboardPage() {
   return (
     <div className={styles.page}>
       {rolloverAlert}
-      {wakeFailed && inProgressBedtime && (
-        <p role="alert" className={styles.alert}>
-          The wake time did not save. Check your connection and try again.
-        </p>
+      {/* Outlives the bedtime: a retried rollover can close it at the default wake time. */}
+      {failedWake?.date === todayDate() && (
+        <div className={styles.actions}>
+          <p role="alert" className={styles.alert}>
+            The {formatTimeForDisplay(failedWake.wakeTime)} wake time did not save.
+          </p>
+          <div className={styles.actionsRow}>
+            <ActionButton variant="primary" onClick={() => handleConfirmWake(failedWake.wakeTime)}>
+              Try again
+            </ActionButton>
+            <ActionButton variant="secondary" onClick={() => setFailedWake(null)}>
+              Dismiss
+            </ActionButton>
+          </div>
+        </div>
       )}
       <NowBanner
         {...(inProgressNap ? { inProgressNap } : {})}
