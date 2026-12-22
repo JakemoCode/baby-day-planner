@@ -137,4 +137,20 @@ describe("useTomorrowPlanForm", () => {
     expect(result.current.wakeTime).toBe(DWT);
     expect(result.current.hasEdits).toBe(false);
   });
+
+  it("a wake time edited back to the default survives restore()", () => {
+    const { result } = renderHook(() => useTomorrowPlanForm(null, false, DWT));
+    act(() => result.current.reset());
+    act(() => result.current.setWakeTime(DWT + 30));
+    act(() => result.current.setWakeTime(DWT));
+    act(() =>
+      result.current.restore({
+        wakeTime: DWT + 90,
+        templateId: undefined,
+        extras: [],
+        ownerOverrides: {},
+      }),
+    );
+    expect(result.current.wakeTime, "the user's edit is kept").toBe(DWT);
+  });
 });

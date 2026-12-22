@@ -6,7 +6,7 @@
  * Knows nothing about Firestore — composed by useTomorrowPlanState.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
 
 export type TomorrowPlanFormValues = {
@@ -32,7 +32,7 @@ export type UseTomorrowPlanFormResult = TomorrowPlanFormValues & {
    * and autosave would resurrect the doc.
    */
   reset: () => void;
-  /** Undo a reset(). A field the user has edited since keeps the edit. */
+  /** Undo a reset(), unless the user has edited any field since. */
   restore: (values: TomorrowPlanFormValues) => void;
 };
 
@@ -47,6 +47,14 @@ export function useTomorrowPlanForm(
   const [ownerOverrides, setOwnerOverrides] = useState<Record<string, OwnerRef | null>>({});
   // Runs once; prevents late snapshots from overwriting user edits.
   const [hydrated, setHydrated] = useState(false);
+
+  const editedSinceReset = useRef(false);
+  const edit = <Args extends unknown[]>(apply: (...args: Args) => void) => {
+    return (...args: Args) => {
+      editedSinceReset.current = true;
+      apply(...args);
+    };
+  };
 
   // One-shot hydration; multiple setState calls are intentional (each field is independent).
   // setState-in-effect is the canonical exception for async-loaded server state.
@@ -89,6 +97,7 @@ export function useTomorrowPlanForm(
   }, [wakeTime, templateId, extras, ownerOverrides, defaultWakeTime]);
 
   const reset = () => {
+    editedSinceReset.current = false;
     setWakeTime(defaultWakeTime);
     setTemplateId(undefined);
     setExtras([]);
@@ -98,10 +107,11 @@ export function useTomorrowPlanForm(
   };
 
   const restore = (values: TomorrowPlanFormValues) => {
-    setWakeTime((now) => (now === defaultWakeTime ? values.wakeTime : now));
-    setTemplateId((now) => now ?? values.templateId);
-    setExtras((now) => (now.length === 0 ? values.extras : now));
-    setOwnerOverrides((now) => (Object.keys(now).length === 0 ? values.ownerOverrides : now));
+    if (editedSinceReset.current) return;
+    setWakeTime(values.wakeTime);
+    setTemplateId(values.templateId);
+    setExtras(values.extras);
+    setOwnerOverrides(values.ownerOverrides);
   };
 
   return {
@@ -109,11 +119,11 @@ export function useTomorrowPlanForm(
     templateId,
     extras,
     ownerOverrides,
-    setWakeTime,
-    setTemplateId,
-    upsertExtra,
-    removeExtra,
-    setOwnerOverride,
+    setWakeTime: edit(setWakeTime),
+    setTemplateId: edit(setTemplateId),
+    upsertExtra: edit(upsertExtra),
+    removeExtra: edit(removeExtra),
+    setOwnerOverride: edit(setOwnerOverride),
     hasEdits,
     hydrated,
     reset,

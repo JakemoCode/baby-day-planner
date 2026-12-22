@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { makeDefaultSettings } from "../firestore/settingsDefaults";
 import { deleteTomorrowPlan, saveTomorrowPlan } from "../repositories/tomorrowPlans";
-import type { TomorrowPlan } from "../schemas";
+import type { Event, TomorrowPlan } from "../schemas";
 import { useTomorrowPlanState } from "./useTomorrowPlanState";
 
 const { deliver } = vi.hoisted(() => ({
@@ -43,6 +43,20 @@ const savedPlan: TomorrowPlan = {
   wakeTime: DEFAULT_WAKE + 90,
   ownerOverrides: { nap_1: { slot: "parent1" } },
   extras: [],
+};
+
+const extra: Event = {
+  id: "extra_1",
+  dayId: `tomorrow-${DATE}`,
+  eventKey: "extra_1",
+  type: "extra",
+  kind: "block",
+  startTime: 600,
+  endTime: 660,
+  label: "Swim",
+  hasPutdown: false,
+  owner: { slot: "parent1" },
+  lifecycle: { state: "projected" },
 };
 
 function deferred() {
@@ -140,6 +154,8 @@ describe("useTomorrowPlanState: clear() against autosave", () => {
     const ack = deferred();
     vi.mocked(deleteTomorrowPlan).mockReturnValue(ack.promise);
     const { result } = renderWithSavedPlan();
+    // An edit from before the clear must not count as one made after it.
+    act(() => result.current.setWakeTime(DEFAULT_WAKE + 90));
     let cleared!: Promise<void>;
     act(() => {
       cleared = result.current.clear();
@@ -147,12 +163,12 @@ describe("useTomorrowPlanState: clear() against autosave", () => {
     expect(result.current.hasEdits).toBe(false);
     act(() => deliver.snapshot(null));
 
-    // Firestore rolls the snapshot back, then rejects.
+    // Firestore rejects first, then delivers the rolled-back snapshot.
     await act(async () => {
-      deliver.snapshot(structuredClone(savedPlan));
       ack.reject(new Error("permission-denied"));
       await expect(cleared).rejects.toThrow("permission-denied");
     });
+    act(() => deliver.snapshot(structuredClone(savedPlan)));
     act(() => vi.advanceTimersByTime(DEBOUNCE_MS * 4));
 
     expect(result.current.wakeTime).toBe(DEFAULT_WAKE + 90);
@@ -192,5 +208,140 @@ describe("useTomorrowPlanState: confirm() against autosave", () => {
 
     const statuses = vi.mocked(saveTomorrowPlan).mock.calls.map(([, , plan]) => plan.status);
     expect(statuses).toEqual(["confirmed"]);
+  });
+});
+
+describe("useTomorrowPlanState: writes that echo back as snapshots", () => {
+  // Firestore delivers every local write straight back, as new objects.
+  beforeEach(() => {
+    vi.mocked(saveTomorrowPlan).mockImplementation(async (_db, _childId, plan) => {
+      deliver.snapshot(structuredClone(plan));
+    });
+  });
+
+  it("an edit made before the delete is acknowledged is saved", async () => {
+    let ack!: () => void;
+    vi.mocked(deleteTomorrowPlan).mockReturnValue(
+      new Promise<void>((resolve) => {
+        ack = resolve;
+      }),
+    );
+    const { result } = renderHook(() => useTomorrowPlanState("child-1", DATE, settings));
+    act(() => deliver.snapshot(savedPlan));
+
+    let cleared!: Promise<void>;
+    act(() => {
+      cleared = result.current.clear();
+    });
+    act(() => deliver.snapshot(null));
+
+    act(() => result.current.setWakeTime(DEFAULT_WAKE + 15));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    const wakeTimesSaved = () =>
+      vi.mocked(saveTomorrowPlan).mock.calls.map(([, , plan]) => plan.wakeTime);
+    expect
+      .soft(wakeTimesSaved(), "saved while the delete is unacknowledged")
+      .toEqual([DEFAULT_WAKE + 15]);
+
+    await act(async () => {
+      ack();
+      await cleared;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect.soft(result.current.wakeTime, "shown once the delete settles").toBe(DEFAULT_WAKE + 15);
+    expect(wakeTimesSaved(), "saved once the delete settles").toEqual([DEFAULT_WAKE + 15]);
+  });
+
+  it("a plan confirmed before the delete is acknowledged stays confirmed", async () => {
+    let ack!: () => void;
+    vi.mocked(deleteTomorrowPlan).mockReturnValue(
+      new Promise<void>((resolve) => {
+        ack = resolve;
+      }),
+    );
+    const { result } = renderHook(() => useTomorrowPlanState("child-1", DATE, settings));
+    act(() => deliver.snapshot(savedPlan));
+
+    let cleared!: Promise<void>;
+    act(() => {
+      cleared = result.current.clear();
+    });
+    act(() => deliver.snapshot(null));
+    expect(result.current.status).toBe("no-plan");
+
+    // The user picks a wake time for the new plan, which enables Confirm, and taps it.
+    act(() => result.current.setWakeTime(DEFAULT_WAKE + 30));
+    expect(result.current.hasEdits).toBe(true);
+    await act(() => result.current.confirm());
+    expect(result.current.status).toBe("confirmed");
+
+    await act(async () => {
+      ack();
+      await cleared;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const writes = vi
+      .mocked(saveTomorrowPlan)
+      .mock.calls.map(([, , plan]) => [plan.status, plan.wakeTime]);
+    expect(writes).toEqual([["confirmed", DEFAULT_WAKE + 30]]);
+    expect(result.current.status).toBe("confirmed");
+  });
+
+  it("a plan confirmed before the delete is rejected stays confirmed", async () => {
+    let reject!: (err: Error) => void;
+    vi.mocked(deleteTomorrowPlan).mockReturnValue(
+      new Promise<void>((_resolve, rej) => {
+        reject = rej;
+      }),
+    );
+    const { result } = renderHook(() => useTomorrowPlanState("child-1", DATE, settings));
+    act(() => deliver.snapshot(savedPlan));
+
+    let cleared!: Promise<void>;
+    act(() => {
+      cleared = result.current.clear();
+    });
+    act(() => deliver.snapshot(null));
+
+    act(() => result.current.setWakeTime(DEFAULT_WAKE + 30));
+    await act(() => result.current.confirm());
+    expect(result.current.status).toBe("confirmed");
+
+    await act(async () => {
+      reject(new Error("permission-denied"));
+      await expect(cleared).rejects.toThrow("permission-denied");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    const statuses = vi.mocked(saveTomorrowPlan).mock.calls.map(([, , plan]) => plan.status);
+    expect(statuses, "no draft written over the confirmed plan").toEqual(["confirmed"]);
+    expect(result.current.status).toBe("confirmed");
+  });
+
+  it.each([
+    ["no extras", []],
+    ["one extra", [extra]],
+  ])("a confirmed plan with %s stays confirmed", async (_name, extras) => {
+    const { result } = renderHook(() => useTomorrowPlanState("child-1", DATE, settings));
+    act(() => deliver.snapshot({ ...savedPlan, extras }));
+
+    await act(() => result.current.confirm());
+    expect(result.current.status).toBe("confirmed");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    const statuses = vi.mocked(saveTomorrowPlan).mock.calls.map(([, , plan]) => plan.status);
+    expect(statuses).toEqual(["confirmed"]);
+    expect(result.current.status).toBe("confirmed");
   });
 });

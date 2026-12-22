@@ -100,7 +100,7 @@ export function useTomorrowPlanState(
     try {
       await deleteTomorrowPlan(db, childId, date);
     } catch (err) {
-      // The plan still exists, so put its values back and let autosave run again.
+      // The plan still exists, so put its values back unless the user has started a new one.
       setDeletedPlan(null);
       form.restore({ wakeTime, templateId, extras, ownerOverrides });
       throw err;
