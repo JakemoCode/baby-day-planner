@@ -9,11 +9,14 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
 
-export type UseTomorrowPlanFormResult = {
+export type TomorrowPlanFormValues = {
   wakeTime: TimeMin;
   templateId: string | undefined;
   extras: Event[];
   ownerOverrides: Record<string, OwnerRef | null>;
+};
+
+export type UseTomorrowPlanFormResult = TomorrowPlanFormValues & {
   setWakeTime: (wakeTime: TimeMin) => void;
   setTemplateId: (templateId: string | undefined) => void;
   upsertExtra: (event: Event) => void;
@@ -29,6 +32,8 @@ export type UseTomorrowPlanFormResult = {
    * and autosave would resurrect the doc.
    */
   reset: () => void;
+  /** Undo a reset(). A field the user has edited since keeps the edit. */
+  restore: (values: TomorrowPlanFormValues) => void;
 };
 
 export function useTomorrowPlanForm(
@@ -92,6 +97,13 @@ export function useTomorrowPlanForm(
     setHydrated(true);
   };
 
+  const restore = (values: TomorrowPlanFormValues) => {
+    setWakeTime((now) => (now === defaultWakeTime ? values.wakeTime : now));
+    setTemplateId((now) => now ?? values.templateId);
+    setExtras((now) => (now.length === 0 ? values.extras : now));
+    setOwnerOverrides((now) => (Object.keys(now).length === 0 ? values.ownerOverrides : now));
+  };
+
   return {
     wakeTime,
     templateId,
@@ -105,5 +117,6 @@ export function useTomorrowPlanForm(
     hasEdits,
     hydrated,
     reset,
+    restore,
   };
 }

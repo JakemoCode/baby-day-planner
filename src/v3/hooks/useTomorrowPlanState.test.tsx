@@ -115,6 +115,51 @@ describe("useTomorrowPlanState: clear() against autosave", () => {
     await act(async () => ack.resolve());
   });
 
+  it("does not write the blanked form over a plan whose deletion has not shown up yet", async () => {
+    vi.mocked(deleteTomorrowPlan).mockReturnValue(deferred().promise);
+    const { result } = renderWithSavedPlan();
+    act(() => void result.current.clear());
+    act(() => vi.advanceTimersByTime(DEBOUNCE_MS * 4));
+    expect(saveTomorrowPlan).not.toHaveBeenCalled();
+  });
+
+  it("autosaves edits again after a delete that failed outright", async () => {
+    vi.mocked(deleteTomorrowPlan).mockRejectedValue(new Error("permission-denied"));
+    const { result } = renderWithSavedPlan();
+    await act(() => expect(result.current.clear()).rejects.toThrow("permission-denied"));
+
+    act(() => result.current.setWakeTime(DEFAULT_WAKE + 5));
+    act(() => vi.advanceTimersByTime(DEBOUNCE_MS));
+    expect(vi.mocked(saveTomorrowPlan).mock.calls[0]?.[2]).toMatchObject({
+      wakeTime: DEFAULT_WAKE + 5,
+      ownerOverrides: savedPlan.ownerOverrides,
+    });
+  });
+
+  it("puts the plan back when the server rejects the delete", async () => {
+    const ack = deferred();
+    vi.mocked(deleteTomorrowPlan).mockReturnValue(ack.promise);
+    const { result } = renderWithSavedPlan();
+    let cleared!: Promise<void>;
+    act(() => {
+      cleared = result.current.clear();
+    });
+    expect(result.current.hasEdits).toBe(false);
+    act(() => deliver.snapshot(null));
+
+    // Firestore rolls the snapshot back, then rejects.
+    await act(async () => {
+      deliver.snapshot(structuredClone(savedPlan));
+      ack.reject(new Error("permission-denied"));
+      await expect(cleared).rejects.toThrow("permission-denied");
+    });
+    act(() => vi.advanceTimersByTime(DEBOUNCE_MS * 4));
+
+    expect(result.current.wakeTime).toBe(DEFAULT_WAKE + 90);
+    expect(result.current.ownerOverrides).toEqual({ nap_1: { slot: "parent1" } });
+    expect(saveTomorrowPlan).not.toHaveBeenCalled();
+  });
+
   it("autosaves a new edit once the clear has settled", async () => {
     const { result } = renderWithSavedPlan();
     await act(async () => {

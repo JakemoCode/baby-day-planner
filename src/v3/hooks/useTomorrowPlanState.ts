@@ -55,9 +55,10 @@ export function useTomorrowPlanState(
   const form = useTomorrowPlanForm(plan, loading, settings.defaultWakeTime);
   const { wakeTime, templateId, extras, ownerOverrides, hasEdits, hydrated } = form;
 
-  // Suppresses autosave until clear()'s delete settles. The plan going null is too early:
-  // Firestore delivers that before the server acks, while the form still holds the old values.
-  const [clearing, setClearing] = useState(false);
+  // clear() blanks the form at once, so autosave must not write those blanks over the plan being
+  // deleted. Only that exact snapshot is ignored: edits made before the server acks still save.
+  const [deletedPlan, setDeletedPlan] = useState<TomorrowPlan | null>(null);
+  const clearing = plan !== null && plan === deletedPlan;
 
   // null until hydrated, while clearing, or when the form is at defaults with no existing plan.
   const autosaveInput: TomorrowPlanInput | null = useMemo(() => {
@@ -94,13 +95,15 @@ export function useTomorrowPlanState(
 
   const clear = async () => {
     cancelPendingAutosave();
-    setClearing(true);
+    setDeletedPlan(plan);
+    form.reset();
     try {
       await deleteTomorrowPlan(db, childId, date);
-      // Same batch as lowering the flag, so autosave never sees the old values.
-      form.reset();
-    } finally {
-      setClearing(false);
+    } catch (err) {
+      // The plan still exists, so put its values back and let autosave run again.
+      setDeletedPlan(null);
+      form.restore({ wakeTime, templateId, extras, ownerOverrides });
+      throw err;
     }
   };
 
