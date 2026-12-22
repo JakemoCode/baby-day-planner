@@ -278,6 +278,8 @@ export type StartNewDayInput = {
    * Written under the active day being archived; no-op when there's no active day.
    */
   freezeForecast?: Event[];
+  /** Plan extras, written with the day: the new day never exists without them. */
+  extras?: Event[];
 };
 
 /** Deterministic day id — prevents concurrent rollover calls from creating duplicate docs. */
@@ -368,6 +370,12 @@ export async function startNewDay(
       ...(input.ownerOverrides !== undefined ? { ownerOverrides: input.ownerOverrides } : {}),
     };
     tx.set(dayRef(db, childId, newDayId), newDay);
+    for (const extra of input.extras ?? []) {
+      tx.set(
+        doc(db, eventsCollectionPath(childId, newDayId), extra.id).withConverter(v3EventConverter),
+        { ...extra, dayId: newDayId },
+      );
+    }
     return {
       archivedDayId: activeDoc?.id ?? null,
       newDayId,
@@ -381,8 +389,7 @@ export async function startNewDay(
 
 /**
  * Promote a TomorrowPlan into an active Day for `plan.date`. Facade over `startNewDay`.
- * Extras are written after the Day transaction (non-atomic — Firestore can't span
- * Day + N event writes); failures are logged and the Day still exists.
+ * Rejects if the day or any extra cannot be written; nothing is written then.
  */
 export async function promoteFromPlan(
   db: Firestore,
@@ -396,30 +403,11 @@ export async function promoteFromPlan(
       "promoteFromPlan: plan has no wakeTime and no defaultWakeTime fallback supplied",
     );
   }
-  const result = await startNewDay(db, childId, {
+  return startNewDay(db, childId, {
     newDate: plan.date,
     newWakeTime: wakeTime,
     ...(plan.startTemplateId !== undefined ? { templateId: plan.startTemplateId } : {}),
     ownerOverrides: plan.ownerOverrides,
+    extras: plan.extras,
   });
-
-  for (const extra of plan.extras) {
-    const eventForDay: Event = { ...extra, dayId: result.newDayId };
-    try {
-      await setDoc(
-        doc(db, eventsCollectionPath(childId, result.newDayId), extra.id).withConverter(
-          v3EventConverter,
-        ),
-        eventForDay,
-      );
-    } catch (err) {
-      console.error("[promoteFromPlan] failed to persist extra event", {
-        eventId: extra.id,
-        dayId: result.newDayId,
-        err,
-      });
-    }
-  }
-
-  return result;
 }
