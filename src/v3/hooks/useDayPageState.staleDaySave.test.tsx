@@ -94,7 +94,8 @@ describe("the next morning, before the rollover lands", () => {
     expect(result.current.projected.map((e) => e.dayId)).not.toContain("day-19");
   });
 
-  it("shows no timeline while the first day is being opened", () => {
+  it.each([false, true])("shows no timeline before the first day arrives, done: %s", (done) => {
+    rollover.result = { done };
     stored.day = null;
     renderWithAuth(<TimelinePage />);
     expect(screen.getByRole("status")).toHaveTextContent(/loading timeline/i);

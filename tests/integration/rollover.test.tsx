@@ -271,19 +271,23 @@ describe("rolling over to today (emulator-backed)", () => {
     });
   });
 
-  it("reopens a closed today with what was on it", async () => {
-    await createDay(testDb, aDay());
-    await createDay(
-      testDb,
-      aDay({ id: TODAY_ID, date: TODAY, status: "archived", wakeTime: 6 * 60 + 42 }),
-    );
+  it("opens today from its plan after a phone with a fast clock opened it early", async () => {
+    const twoDaysAgo = addDays(TODAY, -2);
+    await rollover();
+    await rollover({ today: twoDaysAgo });
+    expect((await getDay(testDb, CHILD, TODAY_ID))?.status).toBe("archived");
+    await saveTomorrowPlan(testDb, CHILD, aPlan());
 
     await rollover();
 
     expect(await getDay(testDb, CHILD, TODAY_ID)).toMatchObject({
       status: "active",
-      wakeTime: 6 * 60 + 42,
+      wakeTime: 7 * 60 + 15,
+      ownerOverrides: { nap_1: { slot: "parent1" } },
     });
+    expect((await listEvents(testDb, CHILD, TODAY_ID)).map((e) => e.label)).toEqual([
+      "Pediatrician",
+    ]);
   });
 
   it("ends a bedtime the other phone logs while this one rolls over", async () => {
