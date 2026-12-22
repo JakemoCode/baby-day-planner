@@ -101,7 +101,7 @@ export function useDrawer({
     setDrawer({ open: false });
   };
 
-  // R5.14: the one site that sets or clears `realizedForecast`.
+  // The one site that sets `realizedForecast` (R5.14) or `pumpEntry` (R9.4).
   const realize = (mode: "create" | "edit", source: Event, saved: Event): Event =>
     withRealizeTag({
       mode,

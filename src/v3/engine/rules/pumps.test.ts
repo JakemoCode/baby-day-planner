@@ -231,7 +231,7 @@ describe("R9.4 — reality wins: a projected pump never lands on a manually-ente
 
 describe("R9.4: pumps stored before entries were stamped", () => {
   const SCHEDULE = [{ time: 6 * 60 }, { time: 11 * 60 }, { time: 16 * 60 }];
-  const starts = (wakeTime: number, actuals: Event[]) =>
+  const pumps = (wakeTime: number, actuals: Event[]) =>
     projectDay(
       {
         day: aDay({ wakeTime }),
@@ -240,9 +240,11 @@ describe("R9.4: pumps stored before entries were stamped", () => {
         nowMinutes: 12 * 60,
       },
       { rules: ALL },
-    )
-      .filter((e) => e.type === "pump")
-      .map((p) => p.startTime);
+    ).filter((e) => e.type === "pump");
+  const starts = (wakeTime: number, actuals: Event[]) =>
+    pumps(wakeTime, actuals).map((p) => p.startTime);
+  const entries = (wakeTime: number, actuals: Event[]) =>
+    pumps(wakeTime, actuals).map((p) => p.pumpEntry);
 
   it("a key that matches no entry is the first pump, however far wake has moved", () => {
     expect(starts(10 * 60, [aRecordedPump(415, "pump_06:55")])).toEqual([415, 660, 960]);
@@ -259,12 +261,14 @@ describe("R9.4: pumps stored before entries were stamped", () => {
     expect(starts(420, [aRecordedPump(660 - gap, "pump_uuid")])).toEqual(expected);
   });
 
-  it("unkeyed pumps take entries in start-time order, after the keyed ones", () => {
+  it("each entry goes to one pump: stamped, then keyed, then the earliest unkeyed", () => {
     const late = aRecordedPump(650, "pump_uuid_b");
     const early = aRecordedPump(600, "pump_uuid_a");
-    expect(starts(420, [late, early])).toEqual([420, 600, 650, 960]);
     const keyed = aRecordedPump(660, "pump_11:00");
-    expect(starts(420, [late, keyed])).toEqual([420, 650, 660, 960]);
+    const stamped: Event = { ...aRecordedPump(660, "pump_uuid_c"), pumpEntry: 1 };
+    expect(entries(420, [late, early])).toEqual([0, 1, null, 2]);
+    expect(entries(420, [late, keyed])).toEqual([0, null, 1, 2]);
+    expect(entries(420, [late, stamped])).toEqual([0, null, 1, 2]);
   });
 
   it("a stored stamp wins over the key and the time", () => {

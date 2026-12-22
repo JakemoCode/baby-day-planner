@@ -97,4 +97,16 @@ describe("createEventOnCalendarDay — midnight routing (DOMAIN §2)", () => {
     const events = await listEvents(database, CHILD, "day-today");
     expect(events.find((e) => e.id === "b-2am")?.dayId).toBe("day-today");
   });
+
+  it("drops a pump's entry, which was measured against the day it was opened on", async () => {
+    const database = db();
+    await createDay(database, aDay({ id: "day-today", date: "2026-05-11", status: "active" }));
+    const extraYesterday: Event = { ...bottleAt2am("stale"), type: "pump", pumpEntry: null };
+
+    await createEventOnCalendarDay(database, CHILD, extraYesterday, "2026-05-11", 7 * 60);
+
+    const [stored] = await listEvents(database, CHILD, "day-today");
+    expect(stored).toMatchObject({ type: "pump" });
+    expect(stored).not.toHaveProperty("pumpEntry");
+  });
 });

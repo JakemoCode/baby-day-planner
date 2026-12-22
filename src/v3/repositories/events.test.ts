@@ -11,6 +11,8 @@ import {
   seedAllowedUser,
   startTestEnv,
 } from "../../../tests/integration/firestore-test-utils";
+import { aDay, aSettings } from "../__tests__/factories";
+import { projectDay } from "../engine/projectDay";
 import type { Event } from "../schemas";
 import { NO_OWNER } from "../schemas";
 import {
@@ -54,6 +56,31 @@ describe("v3 events repository", () => {
     const ctx = env.authenticatedContext(ALLOWED_USER.uid, { email: ALLOWED_USER.email });
     return ctx.firestore() as unknown as Firestore;
   }
+
+  it("a saved pump keeps its entry, so a 60 min wake move forecasts no second one", async () => {
+    const database = db();
+    const settings = aSettings({ pumpTimes: [{ time: 360 }, { time: 660 }] });
+    const project = (wakeTime: number, actuals: Event[]) =>
+      projectDay({ day: aDay({ wakeTime }), settings, actuals, nowMinutes: 420 }).filter(
+        (e) => e.type === "pump",
+      );
+    const forecast = project(415, [])[0]!;
+    const extra = { ...forecast, id: "pump_x", eventKey: "pump_x", startTime: 540, endTime: 565 };
+    await createEvent(database, "child-1", {
+      ...forecast,
+      id: "recorded_pump_06:55",
+      dayId: "day-1",
+      lifecycle: { state: "recorded", annotatedAt: 415 },
+    });
+    await createEvent(database, "child-1", { ...extra, dayId: "day-1", pumpEntry: null });
+    await updateEvent(database, "child-1", "day-1", "recorded_pump_06:55", {
+      pumpVolumeOz: { left: 5, right: 7 },
+    });
+
+    const stored = await listEvents(database, "child-1", "day-1");
+    expect(stored.map((e) => e.pumpEntry)).toEqual([0, null]);
+    expect(project(475, stored).map((e) => e.startTime)).toEqual([415, 540, 660]);
+  });
 
   it("creates, lists, updates, and deletes events with V3 shape", async () => {
     const database = db();

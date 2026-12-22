@@ -25,5 +25,7 @@ export async function createEventOnCalendarDay(
   defaultWakeTime: TimeMin,
 ): Promise<void> {
   const target = await getOrCreatePlannedDay(db, childId, calendarDate, defaultWakeTime);
-  await createEvent(db, childId, { ...event, dayId: target.id });
+  // `pumpEntry` was measured against the day on screen; without it, the read maps it here (R9.4).
+  const { pumpEntry: _otherDay, ...moved } = event;
+  await createEvent(db, childId, { ...moved, dayId: target.id });
 }

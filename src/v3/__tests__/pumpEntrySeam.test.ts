@@ -30,12 +30,15 @@ const settings = aSettings({
 /** One phone's day: saves go through the drawer and come back through the converter. */
 class PumpDay {
   stored: Event[] = [];
-  constructor(public wake: number) {}
+  constructor(
+    public wake: number,
+    public pumpTimes = settings.pumpTimes,
+  ) {}
 
   pumps(now = at(12)): Event[] {
     return projectDay({
       day: aDay({ wakeTime: this.wake }),
-      settings,
+      settings: { ...settings, pumpTimes: this.pumpTimes },
       actuals: this.stored,
       nowMinutes: now,
     }).filter((e) => e.type === "pump");
@@ -110,6 +113,7 @@ describe("seam: a pump logged before wake is corrected stays the only morning pu
   it("a tapped pump saved far from its forecast still fills it", async () => {
     const day = new PumpDay(at(5));
     await day.tap(at(5), at(7, 5), at(7));
+    day.wake = at(5, 30);
     expect(day.starts()).toEqual([at(7), at(11), at(16), at(20, 30)]);
   });
 });
@@ -146,5 +150,34 @@ describe("seam: which entry a + pump fills is decided once, at save", () => {
     await day.plus(at(10, 40));
     await day.plus(at(11, 30));
     expect(day.starts()).toEqual([at(7), at(10, 40), at(11, 30), at(16), at(20, 30)]);
+    expect(day.stored.map((p) => p.pumpEntry)).toEqual([1, null]);
+  });
+});
+
+describe("seam: two entries at one time", () => {
+  it("wake moved onto the 11:00 entry forecasts one pump, and saving it overwrites nothing", async () => {
+    const day = new PumpDay(at(11));
+    expect(day.starts()).toEqual([at(11), at(16), at(20, 30)]);
+    await day.tap(at(11), at(11));
+    expect(day.starts()).toEqual([at(11), at(16), at(20, 30)]);
+    expect(day.stored).toHaveLength(1);
+  });
+});
+
+describe("seam: known limit, the pump schedule is edited after a pump is logged", () => {
+  const without11 = settings.pumpTimes.filter((s) => s.time !== at(11));
+
+  it("a tapped 16:00 pump then hides the 20:30 forecast for the day", async () => {
+    const day = new PumpDay(at(7));
+    await day.tap(at(16), at(16));
+    day.pumpTimes = without11;
+    expect(day.starts()).toEqual([at(7), at(16)]);
+  });
+
+  it("a + pump at 16:10 also lets the 16:00 forecast back", async () => {
+    const day = new PumpDay(at(7));
+    await day.plus(at(16, 10));
+    day.pumpTimes = without11;
+    expect(day.starts()).toEqual([at(7), at(16), at(16, 10)]);
   });
 });

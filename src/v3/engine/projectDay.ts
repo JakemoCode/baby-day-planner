@@ -1,5 +1,6 @@
 /** Projects a day into a sorted Event list. */
 
+import { withLegacyPumpEntries } from "../lib/pumpEntry";
 import type { Context, Event, ProjectInput } from "../schemas";
 import { MINUTES_PER_DAY } from "../ui/time";
 import { evaluate, type Rule } from "./evaluator";
@@ -17,7 +18,7 @@ export function projectDay(input: ProjectInput, options: ProjectDayOptions = {})
   const ctx: Context = {
     day: input.day,
     settings: input.settings,
-    actuals: input.actuals,
+    actuals: withLegacyPumpEntries(input.actuals, input.day, input.settings),
     nowMinutes: input.nowMinutes ?? DEFAULT_NOW,
     ...(input.template !== undefined ? { template: input.template } : {}),
   };
