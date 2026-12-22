@@ -3,7 +3,7 @@
  * onSave payload shape, validation. Lifecycle math covered in formToEvent.test.ts.
  */
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -1481,6 +1481,37 @@ describe("Past-threshold prompt when editing a nap (physiology cascade)", () => 
     expect(screen.queryByText(/change to bedtime\?/i)).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
     expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("Escape closes only the prompt; a second Escape closes the drawer", async () => {
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <EventEditDrawerV3
+          open={open}
+          mode="edit"
+          event={recordedNap(9 * 60, 10 * 60)}
+          owners={owners}
+          nowMinutes={NOW}
+          bedtimeThreshold={THRESHOLD}
+          defaultWakeTime={DEFAULT_WAKE_TIME}
+          onSave={() => {}}
+          onCancel={() => setOpen(false)}
+        />
+      );
+    }
+    render(<Harness />);
+    const startInput = screen.getByLabelText("Start time");
+    await userEvent.clear(startInput);
+    await userEvent.type(startInput, "20:00");
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: /change to bedtime\?/i })).toBeNull();
+    expect(screen.getByRole("dialog", { name: /edit nap/i })).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("does not prompt when nap was already past threshold (owner-only edit)", async () => {
