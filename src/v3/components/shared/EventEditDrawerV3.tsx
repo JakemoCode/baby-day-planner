@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import styles from "./EventEditDrawer.module.css";
 
 const OZ_STEP = 0.25;
@@ -23,6 +23,7 @@ import {
   isSkippableNap,
   recordedIdFor,
 } from "../../lib/eventConventions";
+import { useEscapeKey } from "../../ui/useEscapeKey";
 import { formatHM24, formatTimeForDisplay, nextDayAt, parseHM24 } from "../../ui/time";
 import { OwnerPickerV3 } from "./OwnerPickerV3";
 import { formToEvent, type FormState } from "./formToEvent";
@@ -293,14 +294,7 @@ export function EventEditDrawerV3({
   const startTimeId = useId();
   const endTimeId = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, [open, onCancel]);
+  useEscapeKey(open, onCancel);
 
   if (!open) return null;
   if (!sourceEvent) return null;
