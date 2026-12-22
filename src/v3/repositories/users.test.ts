@@ -8,6 +8,7 @@ import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type { Firestore } from "firebase/firestore";
 import { ALLOWED_USER, startTestEnv } from "../../../tests/integration/firestore-test-utils";
 import type { User } from "../schemas";
+import { createChild } from "./children";
 import { addChildToUser, createUser, loadUser } from "./users";
 
 const aUser = (overrides: Partial<User> = {}): User => ({
@@ -34,6 +35,19 @@ describe("v3 users repository", () => {
     return ctx.firestore() as unknown as Firestore;
   }
 
+  /** The users rule only lets a user add a child they created or were invited to. */
+  async function createKids(...ids: string[]): Promise<void> {
+    for (const id of ids) {
+      await createChild(db(), {
+        id,
+        displayName: id,
+        dateOfBirth: "2025-04-10",
+        createdAt: 0,
+        createdBy: ALLOWED_USER.uid,
+      });
+    }
+  }
+
   it("returns null when no user doc exists yet for the current uid", async () => {
     const got = await loadUser(db(), ALLOWED_USER.uid);
     expect(got).toBeNull();
@@ -47,6 +61,7 @@ describe("v3 users repository", () => {
   });
 
   it("addChildToUser appends a childId", async () => {
+    await createKids("kid-1");
     await createUser(db(), aUser());
     await addChildToUser(db(), ALLOWED_USER.uid, "kid-1");
     const got = await loadUser(db(), ALLOWED_USER.uid);
@@ -54,6 +69,7 @@ describe("v3 users repository", () => {
   });
 
   it("addChildToUser is idempotent — adding same id twice yields one entry", async () => {
+    await createKids("kid-1");
     await createUser(db(), aUser({ childIds: ["kid-1"] }));
     await addChildToUser(db(), ALLOWED_USER.uid, "kid-1");
     const got = await loadUser(db(), ALLOWED_USER.uid);
@@ -61,6 +77,7 @@ describe("v3 users repository", () => {
   });
 
   it("addChildToUser preserves existing childIds when adding a new one", async () => {
+    await createKids("kid-1", "kid-2");
     await createUser(db(), aUser({ childIds: ["kid-1"] }));
     await addChildToUser(db(), ALLOWED_USER.uid, "kid-2");
     const got = await loadUser(db(), ALLOWED_USER.uid);
