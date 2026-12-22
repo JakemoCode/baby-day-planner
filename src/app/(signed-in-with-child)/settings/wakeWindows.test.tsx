@@ -43,18 +43,24 @@ describe("Settings: wake windows", () => {
     expect(input).toHaveValue(null);
     await userEvent.type(input, "85");
     expect(input).toHaveValue(85);
-    expect(savedWindows()).toEqual([[95, 85]]);
+    expect(savedWindows()).toEqual([
+      [95, MIN_WAKE_WINDOW_MINUTES],
+      [95, 85],
+    ]);
   });
 
-  it.each(["0", "-20", "5"])("raises %s to the floor when the parent leaves the field", (typed) => {
-    renderWithAuth(<SettingsPage />);
-    const input = screen.getByLabelText("After nap 1");
-    fireEvent.change(input, { target: { value: typed } });
-    expect(savedWindows()).toEqual([]);
-    fireEvent.blur(input);
-    expect(savedWindows()).toEqual([[95, MIN_WAKE_WINDOW_MINUTES]]);
-    expect(input).toHaveValue(MIN_WAKE_WINDOW_MINUTES);
-  });
+  it.each(["0", "-20", "5"])(
+    "saves %s as the floor and shows it once the parent leaves the field",
+    (typed) => {
+      renderWithAuth(<SettingsPage />);
+      const input = screen.getByLabelText("After nap 1");
+      fireEvent.change(input, { target: { value: typed } });
+      expect(input).toHaveValue(Number(typed));
+      fireEvent.blur(input);
+      expect(savedWindows()).toEqual([[95, MIN_WAKE_WINDOW_MINUTES]]);
+      expect(input).toHaveValue(MIN_WAKE_WINDOW_MINUTES);
+    },
+  );
 
   it("puts the saved value back when the field is left empty", async () => {
     renderWithAuth(<SettingsPage />);
