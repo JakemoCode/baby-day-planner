@@ -154,7 +154,7 @@ delete.
 | Logging a bottle free-standing (the FAB) with a time already past | The fact stands in for the nearest forecast by distance: if that one is before the fact and within one interval, it yields; if it is ahead, it yields instead. The chain carries on from the fact. |
 | Logging a bottle free-standing with a time still ahead | A new `logged` slot, an extra. Forecasts re-flow around it and no earlier forecast is removed. |
 | Logging a sleep free-standing | The fact takes the first forecast nap slot (never bedtime) whose end is after the nap's start, past or ahead of now; a nap starting at or after the end of every forecast slot is a new slot after them. The chain re-flows from its end. |
-| Logging a pump free-standing | A new `logged` slot at its time, an extra pump. |
+| Logging a pump free-standing | A `logged` pump with no entry id. It fills the scheduled pump nearest its start when that is within 90 minutes and not already filled; otherwise it is an extra pump (P1). |
 | Ending a `logged` sleep | `done`. |
 | Editing a fact's time or amount | Still a fact, at the new values. The chain after it re-flows. A bottle moved later than its old time stands in for the forecast it left behind. |
 | Deleting a fact that took a forecast's place | The slot returns to `forecast`; the chain refills it. This is "Reset". |
@@ -209,8 +209,10 @@ is no longer read.
 
 A scheduled slot's identity is its settings entry: the recurring entry's
 id, the pump entry's index, the daycare pair. A fact logged onto a
-scheduled slot carries that entry id. A free-standing pump is an extra
-pump, with a uuid and no entry.
+scheduled slot carries that entry id. A free-standing pump carries no
+entry: which scheduled pump it stands for is a guess from its time, and
+a stored guess goes stale when the wake time or another pump moves, so
+P1 matches it at each projection.
 
 Day membership follows the midnight rule for bottles: the day's bottles
 are the ones whose clock time falls in the calendar day. Bedtime is one
@@ -415,12 +417,17 @@ Each enabled settings entry (a pump time, a recurring entry, the daycare
 pair on its weekdays) is one slot at its configured time, the first pump
 moved to wake when the day has a wake time; a fact logged onto an entry
 fills it, a dismissal removes it for the day, and none of this needs the
-wake anchor except the first pump.
+wake anchor except the first pump. A free-standing pump fills the entry
+nearest its start when that is within 90 minutes and not already filled,
+the earlier entry on a tie, and is an extra otherwise. A forecast is
+never drawn over a logged pump's block, whichever entry that pump fills,
+because a forecast cannot be deleted.
 
 Example. Pump times [10:30, 14:30], wake 07:15, 20 minutes each: pumps
 at 07:15 and 14:30. The parent logs the first by editing its chip to
 07:40: entry 1 is filled and the 07:15 projection is gone, overlap or
-not. A FAB pump at 12:00 is an extra with its own id. "Cook dinner" at
+not. A FAB pump at 12:00 is 150 minutes from the nearest entry, so it
+is an extra; one at 13:45 would fill the 14:30 entry. "Cook dinner" at
 17:00, dismissed today: back tomorrow. Daycare Monday to Friday at 08:30
 and 17:30: both present on a Wednesday, both absent on a no-daycare day,
 and a dropoff logged at 08:42 replaces the 08:30 slot.
@@ -546,9 +553,9 @@ row that changes what the user sees ends with "approve or restore".
 | R7.10 | IMPLIED | settings | A default value, not a rule. |
 | R7.11 | IMPLIED | S3 | Bedtime starts at max(earliest bedtime, the substituted sleep's start), per ADR-0002. |
 | R9.1 | IMPLIED | §1 scheduled; P1 | |
-| R9.2 | PATCH | DROPPED | `pump_HH:MM` keys exist so the pump dedupe can match by time. Primitive: a scheduled slot's identity is its settings entry (§2). No user-visible change; stored keys are mapped at read (§7). |
+| R9.2 | PATCH | P1; §2 | `pump_HH:MM` was the pump's identity, so a wake change gave the same pump a new one. It stays as the forecast's key and the doc id a tapped pump is saved under, and no longer says which entry a logged pump fills: the stored entry does, or the time match for a pump without one. |
 | R9.3 | REAL | §1 "the first pump of the day sits at wake"; P1 | From DOMAIN section 6. |
-| R9.4 | IMPLIED, PATCH | §2 "a fact logged onto a scheduled slot carries that entry id" | The same-key path is implied. The block-overlap path patches the time-encoded key and the wake anchor (a key that encodes a moving wake time) and goes with the key; the residual in f76 disappears. |
+| R9.4 | IMPLIED, REAL | §2 "a fact logged onto a scheduled slot carries that entry id"; P1 | A tapped pump fills the entry it stores, wherever the pump or the wake time later moves, which closes f76. A pump with no stored entry is matched by time at each projection. The block-overlap check stays as its own rule: a forecast is never drawn over a logged pump, because a forecast cannot be deleted. |
 | R9.5 | DROPPED | §1 "pumps have a duration" | DOMAIN section 6 counts pump minutes. The code already projects blocks; no change in behaviour. |
 | R10.1 | RENDER | §4 legacy reads | |
 | R10.2 | RENDER | §4 labels | |
@@ -713,7 +720,7 @@ pinned outcome, or the case is outside the engine and untouched.
 | EC-PU2 | reproduced | P1. |
 | EC-PU3 | reproduced | P1: a day with no wake time has nothing to move the first pump to, so it stays at 10:30. |
 | EC-PU4 | reproduced | A fact on entry k fills entry k. |
-| EC-PU5 | changed | A pump slot's identity is its settings entry, not `pump_10:30`. No user-visible change; stored keys map at read. Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
+| EC-PU5 | changed | A tapped pump fills the settings entry it stores, not whichever forecast shares its `pump_10:30` key. A pump stored without an entry (the + button, or any pump from before the field) is matched to the nearest entry within 90 minutes at each projection. Model choice, not forced by DOMAIN. Needs Jake's sign-off. |
 | EC-EX1 | reproduced | Read seam. |
 | EC-EX2 | reproduced | Read seam. |
 | EC-EX3 | reproduced | Render. |
@@ -848,8 +855,9 @@ Model choices, not forced by DOMAIN:
   `eventKey`, facts get uuids, labels are assigned at render. The chips
   on screen are the same.
 - EC-N18: a stored wake window doc contributes its owner, not its label.
-- EC-PU5: pump slot identity is the settings entry, not `pump_HH:MM`;
-  the time-encoded key was the cause of f76.
+- EC-PU5: a tapped pump fills the settings entry it stores, and a pump
+  without one is matched by time; the time-encoded key as identity was
+  the cause of f76.
 - EC-DR7 (drawer): an owner-only edit on a forecast leaves it a
   forecast and writes no doc.
 
@@ -926,11 +934,11 @@ evaluator, `topoSort`, the fixed-point loop and `checkRealityWins` go
 with them; one walk has nothing to order and no rule that could mutate
 a fact, and reality-wins becomes a property test on `projectDay`.
 
-Scheduled slots are last and smallest. Pumps key off the settings entry
-index: a stored `pump_HH:MM` key maps to the entry with that time at
-read, and one matching no entry is an extra. The block-overlap
-suppression in `pumps.ts` goes, which closes f76. Recurring and daycare
-already key off their entries and lose only the nap-shift rule.
+Scheduled slots are last and smallest. A tapped pump stores its settings
+entry index, and a pump without one is matched by time at each
+projection (P1), which closes f76; the block-overlap check in `pumps.ts`
+stays. Nothing stored is rewritten. Recurring and daycare already key
+off their entries and lose only the nap-shift rule.
 
 The wrong guess that would cost the most is EC-B6's near-edge outcome,
 which reverts by letting the promotion pass run before F3 instead of
