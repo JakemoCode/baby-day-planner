@@ -33,7 +33,7 @@ already carries the running length (R16.10).
 When block height < 50px, render owner inline with the label, drop the
 range row.
 
-- **Why**: the `(N min)` suffix on the label already conveys duration.
+- **Why**: the length in the label already conveys duration.
   A separate range row at this height clips visually.
 
 ---
@@ -132,7 +132,8 @@ block, drop the wake instant. (Rendering both = visual redundancy.)
 ### R16.9 Filled is logged, dashed or hollow is planned
 
 Keyed off `lifecycle.state`: `projected` is planned, anything else is
-logged. Planned blocks get a faint fill and a dashed edge; planned
+logged, unless it starts after now. An event scheduled for later is stored
+as `recorded` and still draws as planned. Planned blocks get a faint fill and a dashed edge; planned
 instants get a hollow dot. The sleep in progress is filled down to the now
 line. The engine promotes a planned event to `recorded` when its time
 passes (ADR-0006), so filled does not prove that someone tapped. Tomorrow
@@ -163,7 +164,7 @@ from `zOrder()` breaks ties.
 
 ### R16.13 Labels never land on each other
 
-`layoutLane` moves a lane label below any pump or recurring block over it,
+`layoutLane` moves a lane label clear of any pump or recurring block over it,
 and keeps the now line, its status, the putdown and the next sleep's label
 apart. A label that finds no room below a pump stays under it. One that
 finds no room beside the now line drops to one row, then hides; only a

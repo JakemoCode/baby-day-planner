@@ -180,6 +180,13 @@
   color: var(--color-fg-soft);
 }
 
+/* Narrow blocks, so the time and caregiver wrap instead of being cut off. */
+.block[data-type="extra"] .range,
+.block[data-type="daily_recurring"] .range {
+  max-width: 100%;
+  white-space: normal;
+}
+
 .aside {
   margin-left: var(--space-1);
   font-size: var(--text-xs);
@@ -187,7 +194,8 @@
   color: var(--color-muted);
 }
 
-.block[data-type="nap"] .aside {
+.block[data-type="nap"] .aside,
+.block[data-type="bedtime"] .aside {
   color: var(--color-fg-soft);
 }
 

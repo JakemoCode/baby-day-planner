@@ -61,37 +61,40 @@ export function EditWakeTimeDrawer({ wakeTime, onSave, onCancel }: EditWakeTimeD
         <h2 id={titleId} className={styles.title}>
           Edit wake-up
         </h2>
-        <div className={styles.field}>
-          <label className={styles.label} htmlFor={inputId}>
-            Wake time
-          </label>
-          <input
-            id={inputId}
-            type="time"
-            className={styles.input}
-            value={value}
-            disabled={saving}
-            onChange={(e) => setValue(e.target.value)}
-          />
-        </div>
-        {failed && (
-          <p className={styles.error} role="alert">
-            That didn&apos;t save. Check your connection and try again.
-          </p>
-        )}
-        <div className={styles.actions}>
-          <button type="button" className={styles.cancel} onClick={onCancel} disabled={saving}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className={styles.save}
-            onClick={() => void save()}
-            disabled={time === undefined || saving}
-          >
-            Save
-          </button>
-        </div>
+        <form
+          className={styles.form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <div className={styles.field}>
+            <label className={styles.label} htmlFor={inputId}>
+              Wake time
+            </label>
+            <input
+              id={inputId}
+              type="time"
+              className={styles.input}
+              value={value}
+              disabled={saving}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </div>
+          {failed && (
+            <p className={styles.error} role="alert">
+              That didn&apos;t save. Check your connection and try again.
+            </p>
+          )}
+          <div className={styles.actions}>
+            <button type="button" className={styles.cancel} onClick={onCancel} disabled={saving}>
+              Cancel
+            </button>
+            <button type="submit" className={styles.save} disabled={time === undefined || saving}>
+              Save
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

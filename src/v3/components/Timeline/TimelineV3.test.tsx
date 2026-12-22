@@ -444,4 +444,10 @@ describe("TimelineV3", () => {
     expect(screen.getByTestId("timeline-block")).toHaveAttribute("data-planned", "true");
     expect(screen.getByTestId("instant-row")).toHaveAttribute("data-planned", "true");
   });
+
+  it("keeps logged events filled just after midnight, when the clock restarts at 0", () => {
+    const nap = ev({ id: "n", lifecycle: { state: "completed", committedAt: 640 } });
+    render(<TimelineV3 events={[nap]} owners={owners} nowMinutes={5} />);
+    expect(screen.getByTestId("timeline-block")).toHaveAttribute("data-planned", "false");
+  });
 });

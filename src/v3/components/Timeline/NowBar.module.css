@@ -39,7 +39,7 @@
   font-weight: 700;
   line-height: 1.2;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--color-danger) 85%, var(--color-fg));
+  color: color-mix(in srgb, var(--color-danger) 70%, var(--color-fg));
   z-index: 10;
   pointer-events: none;
 }

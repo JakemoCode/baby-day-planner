@@ -10,7 +10,7 @@ export type InstantGroup = {
   items: Event[];
 };
 
-/** Groups instants by startTime; same-time events fan horizontally, never stack vertically. Blocks excluded. */
+/** Groups instants by startTime. Blocks excluded. */
 export function groupInstants(events: Event[]): InstantGroup[] {
   const buckets = new Map<TimeMin, Event[]>();
   for (const e of events) {

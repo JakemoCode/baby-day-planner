@@ -32,7 +32,8 @@ export default function TimelinePage() {
     onSave,
     onDelete,
   } = useDayPageState(db, CHILD_ID);
-  const [editingWake, setEditingWake] = useState(false);
+  // The day and time as they were on opening. Either can change while the drawer is up.
+  const [editingWake, setEditingWake] = useState<{ dayId: string; wakeTime: TimeMin } | null>(null);
 
   if (dayLoading || settingsLoading) {
     return (
@@ -52,8 +53,10 @@ export default function TimelinePage() {
 
   const { wakeTime } = day;
   const saveWakeTime = async (next: TimeMin) => {
-    if (next !== wakeTime) await editWakeTime(db, CHILD_ID, day.id, next);
-    setEditingWake(false);
+    if (editingWake && next !== editingWake.wakeTime) {
+      await editWakeTime(db, CHILD_ID, editingWake.dayId, next);
+    }
+    setEditingWake(null);
   };
 
   return (
@@ -68,7 +71,7 @@ export default function TimelinePage() {
         viewportPaddingMin={12}
         onEventTap={openEdit}
         {...(wakeTime !== undefined
-          ? { wake: { time: wakeTime, onEdit: () => setEditingWake(true) } }
+          ? { wake: { time: wakeTime, onEdit: () => setEditingWake({ dayId: day.id, wakeTime }) } }
           : {})}
       />
 
@@ -92,11 +95,11 @@ export default function TimelinePage() {
         onCancel={close}
       />
 
-      {editingWake && wakeTime !== undefined && (
+      {editingWake && (
         <EditWakeTimeDrawer
-          wakeTime={wakeTime}
+          wakeTime={editingWake.wakeTime}
           onSave={saveWakeTime}
-          onCancel={() => setEditingWake(false)}
+          onCancel={() => setEditingWake(null)}
         />
       )}
     </div>

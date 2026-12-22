@@ -9,8 +9,9 @@ import { GroupedEventsSheet } from "./GroupedEventsSheet";
 import { NowBar } from "./NowBar";
 import { PUTDOWN_KIND_TAG } from "./expandPutdown";
 import { groupInstants, mergeNearbyGroups, type InstantGroup } from "./groupInstants";
-import { laneStatus, layoutLane } from "./laneLayout";
-import { formatHoursMinutes, formatTimeForDisplay, formatTimeShort } from "../../ui/time";
+import { annotationTime } from "../../lib/annotationTime";
+import { laneStatus, layoutLane, MIN_BLOCK_PX } from "./laneLayout";
+import { formatHoursMinutes, formatTimeShort } from "../../ui/time";
 import styles from "./TimelineV2.module.css";
 
 export type TimelineV3Props = {
@@ -134,6 +135,14 @@ function zOrder(e: Event): number {
   return 1;
 }
 
+/**
+ * Stored as recorded or completed, but not here yet. The clock restarts at 0 at midnight,
+ * while the day before can still be showing, so the time it was entered has to agree.
+ */
+function isScheduledForLater(e: Event, now: TimeMin): boolean {
+  return e.startTime > now && annotationTime(e) < e.startTime;
+}
+
 export function TimelineV3({
   events: sourceEvents,
   owners,
@@ -149,10 +158,12 @@ export function TimelineV3({
 }: TimelineV3Props) {
   const events = useMemo<Event[]>(
     () =>
-      allPlanned
-        ? sourceEvents.map((e) => ({ ...e, lifecycle: { state: "projected" } }))
-        : sourceEvents,
-    [sourceEvents, allPlanned],
+      sourceEvents.map((e) =>
+        allPlanned || (nowMinutes !== undefined && isScheduledForLater(e, nowMinutes))
+          ? { ...e, lifecycle: { state: "projected" } }
+          : e,
+      ),
+    [sourceEvents, allPlanned, nowMinutes],
   );
   // The planned look is only for drawing, so a tap hands back the event as it came in.
   const onEventTap =
@@ -289,7 +300,7 @@ export function TimelineV3({
             // Clamp bottom edge to viewport — overnight blocks otherwise bleed past midnight axis.
             const clampedEnd = Math.min(end, endMinutes);
             const naturalH = (clampedEnd - event.startTime) * pxPerMin;
-            const minH = isPutdown ? 20 : 24;
+            const minH = isPutdown ? 20 : MIN_BLOCK_PX;
             const heightPxBlock = Math.max(minH, naturalH);
             const label = lane.labels.get(event.id);
             const elapsedPx =
@@ -374,7 +385,7 @@ export function TimelineV3({
               height: `${WAKE_MARKER_H}px`,
             }}
             onClick={wake.onEdit}
-            aria-label={`Woke at ${formatTimeForDisplay(wake.time)}`}
+            aria-label={`Woke ${formatTimeShort(wake.time)}, edit`}
           >
             <span className={styles.wakePill}>
               <svg className={styles.wakeSun} viewBox="0 0 16 16" aria-hidden="true">

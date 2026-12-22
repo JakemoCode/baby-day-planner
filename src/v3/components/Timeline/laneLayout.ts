@@ -13,8 +13,8 @@ const GAP_PX = 3;
 const LABEL_INSET_PX = 5;
 // Below this height a sleep shows one row, with the owner beside the name (R3.13).
 const TWO_ROW_MIN_PX = 50;
-// TimelineV3 never draws a tappable block shorter than this.
-const MIN_BLOCK_PX = 24;
+/** No tappable block is drawn shorter than this. */
+export const MIN_BLOCK_PX = 24;
 // Text moved further than this no longer reads as belonging to its time.
 const MAX_SHIFT_PX = 96;
 
@@ -54,17 +54,36 @@ export function clearOf(top: number, height: number, obstacles: Band[]): number 
     .reduce((at, o) => (overlaps(band(at, height), o) ? o.bottom + GAP_PX : at), top);
 }
 
-function layoutStatus(line: Band, covers: Band[], putdowns: Band[], marker?: Band): number {
+/** Last position at or above `top` where a row of `height` touches no obstacle. */
+function clearAbove(top: number, height: number, obstacles: Band[]): number {
+  return obstacles
+    .slice()
+    .sort((a, b) => b.bottom - a.bottom)
+    .reduce((at, o) => (overlaps(band(at, height), o) ? o.top - GAP_PX - height : at), top);
+}
+
+function layoutStatus(
+  line: Band,
+  covers: Band[],
+  sleepEdges: Band[],
+  putdowns: Band[],
+  marker?: Band,
+): number {
   const below = line.bottom + 2;
   const above = line.top - 2 - ROW_PX;
+  const obstacles = [...covers, ...sleepEdges];
   const isFree = (top: number, bands: Band[]) =>
     top >= 0 && !bands.some((b) => overlaps(b, band(top, ROW_PX)));
   // A putdown about to start, or one the line runs through, needs the room below more.
   const crowded = putdowns.some((p) => overlaps(p, { top: line.top, bottom: below + ROW_PX }));
-  if (!crowded && isFree(below, covers)) return below;
-  if (isFree(above, marker ? [...covers, marker] : covers)) return above;
+  if (!crowded && isFree(below, obstacles)) return below;
+  if (isFree(above, marker ? [...obstacles, marker] : obstacles)) return above;
   const cleared = clearOf(below, ROW_PX, covers);
-  return cleared - below <= MAX_SHIFT_PX ? cleared : below;
+  // Past a sleep's edge it would describe the wrong stretch.
+  const sameStretch = !sleepEdges.some((e) =>
+    overlaps(e, { top: line.bottom, bottom: cleared + ROW_PX }),
+  );
+  return sameStretch && cleared - below <= MAX_SHIFT_PX ? cleared : below;
 }
 
 export function layoutLane(
@@ -81,6 +100,11 @@ export function layoutLane(
       const top = yOf(e.startTime);
       return { top, bottom: Math.max(top + MIN_BLOCK_PX, yOf(e.endTime ?? e.startTime)) };
     });
+  const sleeps: Band[] = events.filter(isSleep).map((e) => {
+    const top = yOf(e.startTime);
+    return { top, bottom: Math.max(top + MIN_BLOCK_PX, yOf(e.endTime ?? e.startTime)) };
+  });
+  const sleepEdges = sleeps.flatMap((s) => [band(s.top - 1, 2), band(s.bottom - 1, 2)]);
   const putdowns = events.filter(isRenderSynthetic);
   const labels = new Map<string, LaneLabel>();
 
@@ -92,6 +116,7 @@ export function layoutLane(
     statusTop = layoutStatus(
       line,
       covers,
+      sleepEdges,
       putdowns.map((p) => band(yOf(p.startTime), ROW_PX)),
       marker,
     );
@@ -100,7 +125,17 @@ export function layoutLane(
 
   for (const p of putdowns) {
     const start = yOf(p.startTime);
-    const top = clearOf(start, ROW_PX, placed);
+    const obstacles = [...covers, ...placed];
+    let top = clearOf(start, ROW_PX, obstacles);
+    // Below its lead time is the sleep itself, so try above before landing there.
+    if (top + ROW_PX > yOf(p.endTime ?? p.startTime)) {
+      const above = clearAbove(start, ROW_PX, [
+        ...obstacles,
+        ...sleeps,
+        ...(marker ? [marker] : []),
+      ]);
+      top = above >= 0 && start - above <= MAX_SHIFT_PX ? above : clearOf(start, ROW_PX, placed);
+    }
     labels.set(p.id, { top: top - start, rows: 1 });
     placed.push(band(top, ROW_PX));
   }
@@ -108,9 +143,12 @@ export function layoutLane(
   for (const e of events) {
     if (e.type !== "wake_window" && !isSleep(e)) continue;
     const start = yOf(e.startTime);
-    const height = Math.max(MIN_BLOCK_PX, yOf(e.endTime ?? e.startTime) - start);
+    const natural = yOf(e.endTime ?? e.startTime) - start;
+    // Sleep paints over awake time, so an awake label needs room that is really its own.
+    const height = isSleep(e) ? Math.max(MIN_BLOCK_PX, natural) : natural;
+    const fixed = isSleep(e) ? placed : [...placed, ...sleeps];
     const choices: { rows: 1 | 2; obstacles: Band[] }[] = [];
-    for (const obstacles of [[...covers, ...placed], placed]) {
+    for (const obstacles of [[...covers, ...fixed], fixed]) {
       if (isSleep(e) && height >= TWO_ROW_MIN_PX) choices.push({ rows: 2, obstacles });
       choices.push({ rows: 1, obstacles });
     }

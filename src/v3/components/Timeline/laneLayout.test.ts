@@ -129,8 +129,8 @@ describe("layoutLane", () => {
         }
         if (label.rows === 0) hidden++;
       }
-      // Only while a short nap has no free row at all.
-      expect(hidden).toBeLessThanOrEqual(length === 30 ? 5 : 0);
+      // Only while a short nap has no free row left beside "Asleep 15m".
+      expect(hidden).toBeLessThanOrEqual(length === 30 ? 8 : 0);
     },
   );
 
@@ -191,5 +191,24 @@ describe("layoutLane", () => {
       undefined,
     );
     expect(yOf(420) + offset(overrun, "ww-420")).toBeGreaterThanOrEqual(yOf(440));
+  });
+
+  it("never pushes an awake status down into the next sleep", () => {
+    const bath = ev({ id: "bath", type: "daily_recurring", startTime: 540, endTime: 590 });
+    const nap = ev({ id: "nap", startTime: 620, endTime: 665 });
+    const { statusTop } = layoutLane([wake(460, 620), bath, pump(600), nap], yOf, 590);
+    expect(statusTop! + 18).toBeLessThanOrEqual(yOf(620));
+  });
+
+  it("leaves a putdown in place rather than moving it onto the nap before", () => {
+    const bath = ev({ id: "bath", type: "daily_recurring", startTime: 573, endTime: 615 });
+    const nap1 = ev({ id: "nap1", startTime: 500, endTime: 570 });
+    const nap2 = ev({ id: "nap2", startTime: 615, endTime: 700 });
+    const layout = layoutLane(
+      [nap1, wake(570, 615), bath, putdown(600, 615), nap2],
+      yOf,
+      undefined,
+    );
+    expect(yOf(600) + offset(layout, "putdown")).toBeGreaterThanOrEqual(yOf(570));
   });
 });

@@ -4,6 +4,8 @@
   align-items: center;
   gap: 5px;
   max-width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
   text-align: left;
 }
 
@@ -23,7 +25,8 @@
   --kind: var(--owner-color, var(--color-muted));
 }
 
-/* Filled is logged, hollow is planned. */
+/* The page color on .row masks an hour line or an extra's text behind it.
+ * Filled is logged, hollow is planned. */
 .dot {
   flex: none;
   width: 12px;
@@ -36,8 +39,7 @@
   background: var(--color-bg);
 }
 
-/* The time and initial wrap under a long name as a pair. The page color masks
- * the hour line, which would otherwise strike through anything on the hour. */
+/* The time and initial wrap under a long name as a pair. */
 .text {
   display: flex;
   flex-wrap: wrap;
@@ -45,7 +47,6 @@
   column-gap: 4px;
   min-width: 0;
   padding-right: 2px;
-  background: var(--color-bg);
 }
 
 .row[data-one-line="true"] .text {
