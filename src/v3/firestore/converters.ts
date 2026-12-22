@@ -23,6 +23,7 @@ import type {
   TomorrowPlan,
   User,
 } from "../schemas";
+import { MIN_WAKE_WINDOW_MINUTES } from "../schemas";
 import { withV3DayDefaults } from "./dayDefaults";
 import { withV3EventDefaults } from "./eventDefaults";
 import { normalizeSettingsDoc } from "./settingsDefaults";
@@ -49,11 +50,17 @@ export const v3InviteConverter = passthrough<Invite>();
 /**
  * Settings converter applies `normalizeSettingsDoc` on read so partial/legacy
  * docs become engine-safe across every read path, including one-shot
- * `getSettings` callers that bypass `useV3Settings`. On write it refuses an inverted
- * bottle interval rule.
+ * `getSettings` callers that bypass `useV3Settings`. On write it refuses values that
+ * break the forecast: a wake window under the floor, or an inverted bottle interval rule.
  */
 export const v3SettingsConverter: FirestoreDataConverter<Settings> = {
   toFirestore: (data) => {
+    const windows = data.wakeWindowsMinutes as number[] | undefined;
+    if (windows?.some((minutes) => !(minutes >= MIN_WAKE_WINDOW_MINUTES))) {
+      throw new Error(
+        `Refusing to save a wake window under ${MIN_WAKE_WINDOW_MINUTES} min: ${windows.join(", ")}`,
+      );
+    }
     const rules = data.bottleIntervalRules as BottleIntervalRule[] | undefined;
     const inverted = rules?.find(isInvertedRange);
     if (inverted) {

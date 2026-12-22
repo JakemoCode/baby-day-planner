@@ -3,7 +3,7 @@
  * onSave payload shape, validation. Lifecycle math covered in formToEvent.test.ts.
  */
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -831,6 +831,52 @@ describe("EventEditDrawerV3", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 3/);
   });
 
+  describe("a projected bottle beside recorded bottles that share its eventKey (§F77)", () => {
+    const source = projectedBottle({
+      id: "proj_bottle_t480",
+      eventKey: "bottle_3",
+      label: "Bottle 3",
+      startTime: 8 * 60,
+    });
+    const recordedAt = (startTime: TimeMin, eventKey = "bottle_3") =>
+      recordedBottleNeighbor({ id: `recorded_bottle_t${startTime}`, eventKey, startTime });
+
+    const editTimeBeside = async (neighbour: Event) => {
+      render(
+        <EventEditDrawerV3
+          open
+          mode="edit"
+          event={source}
+          owners={owners}
+          nowMinutes={NOW}
+          bedtimeThreshold={THRESHOLD}
+          defaultWakeTime={DEFAULT_WAKE_TIME}
+          existingEvents={[neighbour]}
+          onSave={() => {}}
+          onCancel={() => {}}
+        />,
+      );
+      const start = screen.getByLabelText("Start time");
+      await userEvent.clear(start);
+      await userEvent.type(start, "08:05");
+    };
+
+    it("treats the doc the save writes as itself", async () => {
+      await editTimeBeside(recordedAt(8 * 60 + 5));
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("flags a different recorded bottle within 10 min", async () => {
+      await editTimeBeside(recordedAt(8 * 60 + 8));
+      expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
+    });
+
+    it("flags another slot's bottle already stored under that doc id", async () => {
+      await editTimeBeside(recordedAt(8 * 60 + 5, "bottle_2"));
+      expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
+    });
+  });
+
   it("shows no validation and locks the form while a save is in flight", async () => {
     let finishSave: () => void = () => {};
     const onSave = vi.fn(
@@ -1481,6 +1527,37 @@ describe("Past-threshold prompt when editing a nap (physiology cascade)", () => 
     expect(screen.queryByText(/change to bedtime\?/i)).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
     expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("Escape closes only the prompt; a second Escape closes the drawer", async () => {
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <EventEditDrawerV3
+          open={open}
+          mode="edit"
+          event={recordedNap(9 * 60, 10 * 60)}
+          owners={owners}
+          nowMinutes={NOW}
+          bedtimeThreshold={THRESHOLD}
+          defaultWakeTime={DEFAULT_WAKE_TIME}
+          onSave={() => {}}
+          onCancel={() => setOpen(false)}
+        />
+      );
+    }
+    render(<Harness />);
+    const startInput = screen.getByLabelText("Start time");
+    await userEvent.clear(startInput);
+    await userEvent.type(startInput, "20:00");
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: /change to bedtime\?/i })).toBeNull();
+    expect(screen.getByRole("dialog", { name: /edit nap/i })).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("does not prompt when nap was already past threshold (owner-only edit)", async () => {

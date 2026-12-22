@@ -320,6 +320,9 @@ WW1's startTime = the wake event's startTime = `day.wakeTime`.
 
 Subject to short-nap adjustment (R3.7) and cascade clamping (R3.5, R3.6).
 
+Each configured value is at least `MIN_WAKE_WINDOW_MINUTES` (30). Settings
+will not save a lower one, and a lower stored value is raised to it on read.
+
 ---
 
 ## §5 Bottles

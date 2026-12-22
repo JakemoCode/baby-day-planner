@@ -54,6 +54,20 @@ const projectedBedtime = (startTime: TimeMin): Event => ({
 });
 
 describe("NextSleepPanel", () => {
+  it("R6.2: a sleep just after midnight puts down the evening before", () => {
+    render(
+      <NextSleepPanel
+        nextSleep={projectedNap(5)}
+        bedtime={undefined}
+        actuals={[]}
+        nowMinutes={0}
+        putdownLeadMinutes={15}
+        owners={owners}
+      />,
+    );
+    expect(screen.getByText("Putdown 11:50 PM")).toBeVisible();
+  });
+
   it("renders putdown→nap pair with leadMinutes offset", () => {
     render(
       <NextSleepPanel

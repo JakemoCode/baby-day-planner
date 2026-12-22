@@ -1,5 +1,6 @@
 import type { Event, OwnersConfig, TimeMin } from "@/v3/schemas";
 import { formatStartDelta, formatTimeForDisplay } from "@/v3/ui/time";
+import { putdownStartFor } from "@/v3/lib/putdownStart";
 import { OwnerPill } from "./OwnerPill";
 import styles from "./NextEventCard.module.css";
 
@@ -26,7 +27,7 @@ export function NextEventCard({
 
   const delta = formatStartDelta(event.startTime - nowMinutes);
   const showPutdown = event.type === "nap" || event.type === "bedtime";
-  const putdownTime = Math.max(0, event.startTime - putdownLeadMinutes) as TimeMin;
+  const putdownTime = putdownStartFor(event, putdownLeadMinutes);
 
   return (
     <article className={styles.card} aria-label="Next event">

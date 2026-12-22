@@ -6,7 +6,7 @@
  * Knows nothing about Firestore — composed by useTomorrowPlanState.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
 
 export type UseTomorrowPlanFormResult = {
@@ -27,8 +27,11 @@ export type UseTomorrowPlanFormResult = {
    * Blank fields to defaults. Leaves `hydrated` TRUE: re-arming would
    * let the still-in-flight plan snapshot re-hydrate the deleted values
    * and autosave would resurrect the doc.
+   * Returns an undo, which does nothing once a later edit, reset or touch() has happened.
    */
-  reset: () => void;
+  reset: () => () => void;
+  /** Mark the current values as the user's choice, as an edit would. */
+  touch: () => void;
 };
 
 export function useTomorrowPlanForm(
@@ -42,6 +45,11 @@ export function useTomorrowPlanForm(
   const [ownerOverrides, setOwnerOverrides] = useState<Record<string, OwnerRef | null>>({});
   // Runs once; prevents late snapshots from overwriting user edits.
   const [hydrated, setHydrated] = useState(false);
+
+  const revision = useRef(0);
+  const touch = () => {
+    revision.current += 1;
+  };
 
   // One-shot hydration; multiple setState calls are intentional (each field is independent).
   // setState-in-effect is the canonical exception for async-loaded server state.
@@ -58,7 +66,18 @@ export function useTomorrowPlanForm(
   }, [loading, hydrated, plan, defaultWakeTime]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  const editWakeTime = (next: TimeMin) => {
+    touch();
+    setWakeTime(next);
+  };
+
+  const editTemplateId = (next: string | undefined) => {
+    touch();
+    setTemplateId(next);
+  };
+
   const upsertExtra = (event: Event) => {
+    touch();
     setExtras((prev) => {
       if (prev.some((e) => e.id === event.id)) {
         return prev.map((e) => (e.id === event.id ? event : e));
@@ -68,10 +87,12 @@ export function useTomorrowPlanForm(
   };
 
   const removeExtra = (eventId: string) => {
+    touch();
     setExtras((prev) => prev.filter((e) => e.id !== eventId));
   };
 
   const setOwnerOverride = (eventKey: string, owner: OwnerRef | null) => {
+    touch();
     setOwnerOverrides((prev) => ({ ...prev, [eventKey]: owner }));
   };
 
@@ -84,12 +105,21 @@ export function useTomorrowPlanForm(
   }, [wakeTime, templateId, extras, ownerOverrides, defaultWakeTime]);
 
   const reset = () => {
+    touch();
+    const resetRevision = revision.current;
     setWakeTime(defaultWakeTime);
     setTemplateId(undefined);
     setExtras([]);
     setOwnerOverrides({});
     // Stay hydrated — re-arming would re-hydrate from the stale plan and autosave would resurrect the doc.
     setHydrated(true);
+    return () => {
+      if (revision.current !== resetRevision) return;
+      setWakeTime(wakeTime);
+      setTemplateId(templateId);
+      setExtras(extras);
+      setOwnerOverrides(ownerOverrides);
+    };
   };
 
   return {
@@ -97,13 +127,14 @@ export function useTomorrowPlanForm(
     templateId,
     extras,
     ownerOverrides,
-    setWakeTime,
-    setTemplateId,
+    setWakeTime: editWakeTime,
+    setTemplateId: editTemplateId,
     upsertExtra,
     removeExtra,
     setOwnerOverride,
     hasEdits,
     hydrated,
     reset,
+    touch,
   };
 }

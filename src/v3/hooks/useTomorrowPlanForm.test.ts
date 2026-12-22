@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useTomorrowPlanForm } from "./useTomorrowPlanForm";
+import { useTomorrowPlanForm, type UseTomorrowPlanFormResult } from "./useTomorrowPlanForm";
 import { NO_OWNER, type Event, type TomorrowPlan } from "../schemas";
 
 const DWT = 7 * 60; // default wake time, 7:00
@@ -136,5 +136,36 @@ describe("useTomorrowPlanForm", () => {
     rerender({ p: aPlan({ wakeTime: 6 * 60 }), l: false });
     expect(result.current.wakeTime).toBe(DWT);
     expect(result.current.hasEdits).toBe(false);
+  });
+
+  it("reset() returns an undo that puts the values back", () => {
+    const { result } = setup(aPlan({ wakeTime: 6 * 60 }), false);
+    let undo!: () => void;
+    act(() => {
+      undo = result.current.reset();
+    });
+    expect(result.current.wakeTime).toBe(DWT);
+    act(() => undo());
+    expect(result.current.wakeTime).toBe(6 * 60);
+  });
+
+  const extra = { id: "extra_1" } as Event;
+  it.each<[string, (form: UseTomorrowPlanFormResult) => void]>([
+    ["setWakeTime", (form) => form.setWakeTime(DWT)],
+    ["setTemplateId", (form) => form.setTemplateId(undefined)],
+    ["upsertExtra", (form) => form.upsertExtra(extra)],
+    ["removeExtra", (form) => form.removeExtra("extra_1")],
+    ["setOwnerOverride", (form) => form.setOwnerOverride("nap_1", null)],
+    ["touch", (form) => form.touch()],
+    ["a second reset", (form) => form.reset()],
+  ])("the undo does nothing after %s", (_name, change) => {
+    const { result } = setup(aPlan({ wakeTime: 6 * 60 }), false);
+    let undo!: () => void;
+    act(() => {
+      undo = result.current.reset();
+    });
+    act(() => change(result.current));
+    act(() => undo());
+    expect(result.current.wakeTime).toBe(DWT);
   });
 });
