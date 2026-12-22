@@ -6,6 +6,7 @@
  * Defaults are conservative: daycare disabled, owners have empty displayNames.
  */
 
+import { normalizeBottleIntervalRule } from "../engine/bottleIntervalRules";
 import type { PumpSession, Settings } from "../schemas";
 
 /** Schema fallback for `Settings.defaultWakeTime` — 7:00 AM as TimeMin.
@@ -151,6 +152,10 @@ export function normalizeSettingsDoc(raw: unknown): Settings {
       parent2: { ...baseline.owners.parent2, ...input.owners?.parent2 },
       other: input.owners?.other ?? baseline.owners.other,
     },
+    // Settings used to save a rule whose min had been raised past its max.
+    bottleIntervalRules: (input.bottleIntervalRules ?? baseline.bottleIntervalRules).map((rule) =>
+      normalizeBottleIntervalRule(rule, {}),
+    ),
   };
 
   // One-time migration: rewrite the cutover-era 80 px/hour stub to 120.

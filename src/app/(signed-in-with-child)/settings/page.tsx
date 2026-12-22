@@ -5,6 +5,10 @@ import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
 import { InviteCoParentSection } from "@/v3/components/Settings/InviteCoParentSection";
 import { OwnersConfigEditor } from "@/v3/components/Settings/OwnersConfigEditor";
+import {
+  normalizeBottleIntervalRule,
+  type BottleIntervalRulePatch,
+} from "@/v3/engine/bottleIntervalRules";
 import { makeDefaultSettings } from "@/v3/firestore/settingsDefaults";
 import { useLocalStorageString } from "@/v3/hooks/useLocalStorageString";
 import { useV3Settings } from "@/v3/hooks/useV3Settings";
@@ -512,9 +516,8 @@ function BottleIntervalRulesRow({
   value: BottleIntervalRule[];
   onChange: (next: BottleIntervalRule[]) => void;
 }) {
-  const update = (i: number, patch: Partial<BottleIntervalRule>) => {
-    const next = value.map((r, j) => (j === i ? { ...r, ...patch } : r));
-    onChange(next);
+  const update = (i: number, patch: BottleIntervalRulePatch) => {
+    onChange(value.map((r, j) => (j === i ? normalizeBottleIntervalRule(r, patch) : r)));
   };
   return (
     <div className={styles.repeater}>
@@ -530,7 +533,7 @@ function BottleIntervalRulesRow({
             step={0.5}
             min={0}
             value={rule.minOz}
-            onChange={(e) => update(i, { minOz: Math.max(0, Number(e.target.value)) })}
+            onChange={(e) => update(i, { minOz: Number(e.target.value) })}
             aria-label={`Rule ${i + 1} min oz`}
             className={styles.repeaterInputSm}
           />
@@ -543,17 +546,7 @@ function BottleIntervalRulesRow({
             value={rule.maxOz ?? ""}
             onChange={(e) => {
               const raw = e.target.value;
-              if (raw === "") {
-                onChange(
-                  value.map((r, j) =>
-                    j === i ? { minOz: rule.minOz, intervalMinutes: rule.intervalMinutes } : r,
-                  ),
-                );
-                return;
-              }
-              // Clamp maxOz ≥ minOz so inverted-range rules can't be created.
-              const next = Math.max(rule.minOz, Number(raw));
-              onChange(value.map((r, j) => (j === i ? { ...rule, maxOz: next } : r)));
+              update(i, { maxOz: raw === "" ? undefined : Number(raw) });
             }}
             aria-label={`Rule ${i + 1} max oz`}
             className={styles.repeaterInputMd}
