@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { useState } from "react";
-import { renderWithAuth, screen } from "@/test-utils";
+import { renderWithAuth, screen, userEvent } from "@/test-utils";
 import { aSettings } from "@/v3/__tests__/factories";
 import type { Settings } from "@/v3/schemas";
 import SettingsPage from "./page";
@@ -40,23 +40,61 @@ describe("Settings: bottle interval rules", () => {
     localStorage.setItem("bdp.settings.accordion.openSlug", "bottles");
   });
 
-  it("raising min above max lifts max with it, and shows it", () => {
+  it.each([
+    ["min above max", "Rule 1 min oz", "6", 2],
+    ["max below min", "Rule 1 max oz", "1", 4],
+  ])("never saves a %s, and shows the saved value on blur", (_name, label, typed, savedOz) => {
     renderWithAuth(<SettingsPage />);
+    change(label, typed);
+    expect(screen.getByLabelText(label)).toHaveValue(Number(typed));
+    fireEvent.blur(screen.getByLabelText(label));
+    expect(screen.getByLabelText(label)).toHaveValue(savedOz);
+    expect(saved).toEqual([]);
+  });
+
+  it("keeps max when min passes through a larger number", async () => {
+    renderWithAuth(<SettingsPage />);
+    await userEvent.type(screen.getByLabelText("Rule 1 min oz"), "3{ArrowLeft}{Backspace}");
+    expect(screen.getByLabelText("Rule 1 min oz")).toHaveValue(3);
+    expect(lastRule()).toEqual({ minOz: 3, maxOz: 4, intervalMinutes: 120 });
+  });
+
+  it("lets a parent type a two-digit max", async () => {
+    renderWithAuth(<SettingsPage />);
+    const max = screen.getByLabelText("Rule 1 max oz");
+    await userEvent.clear(max);
+    await userEvent.type(max, "10");
+    expect(max).toHaveValue(10);
+    expect(lastRule()).toEqual({ minOz: 2, maxOz: 10, intervalMinutes: 120 });
+  });
+
+  it("drops a half-typed min when its rule is removed without a blur", () => {
+    renderWithAuth(<SettingsPage />);
+    const next = { minOz: 2, maxOz: 9, intervalMinutes: 200 };
+    act(() =>
+      publish(
+        aSettings({ bottleIntervalRules: [{ minOz: 2, maxOz: 4, intervalMinutes: 120 }, next] }),
+      ),
+    );
     change("Rule 1 min oz", "6");
-    expect(lastRule()).toEqual({ minOz: 6, maxOz: 6, intervalMinutes: 120 });
-    expect(screen.getByLabelText("Rule 1 max oz")).toHaveValue(6);
+    fireEvent.click(screen.getByRole("button", { name: "Remove rule 1" }));
+    expect(screen.getByLabelText("Rule 1 min oz")).toHaveValue(2);
+    expect(saved.at(-1)?.bottleIntervalRules).toEqual([next]);
+  });
+
+  it("puts the saved min back when the field is left empty", () => {
+    renderWithAuth(<SettingsPage />);
+    const min = screen.getByLabelText("Rule 1 min oz");
+    change("Rule 1 min oz", "");
+    fireEvent.blur(min);
+    expect(min).toHaveValue(2);
+    expect(saved).toEqual([]);
   });
 
   it("raising min inside the range keeps max", () => {
     renderWithAuth(<SettingsPage />);
     change("Rule 1 min oz", "3");
     expect(lastRule()).toEqual({ minOz: 3, maxOz: 4, intervalMinutes: 120 });
-  });
-
-  it("typing max below min saves max at min", () => {
-    renderWithAuth(<SettingsPage />);
-    change("Rule 1 max oz", "1");
-    expect(lastRule()).toEqual({ minOz: 2, maxOz: 2, intervalMinutes: 120 });
   });
 
   it("clearing max saves an open-ended rule with no maxOz key", () => {
