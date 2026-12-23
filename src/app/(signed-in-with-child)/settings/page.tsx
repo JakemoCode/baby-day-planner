@@ -115,12 +115,14 @@ export default function SettingsPage() {
       <Section title="Naps" isOpen={openSlug === "naps"} onToggle={handleToggle}>
         <NumberRow
           id="defaultNapLengthMinutes"
+          wholeMinutes
           label="Default nap length (min)"
           value={value.defaultNapLengthMinutes}
           onChange={(v) => set("defaultNapLengthMinutes", v)}
         />
         <NumberRow
           id="shortNapThresholdMinutes"
+          wholeMinutes
           label="Short nap threshold (min)"
           value={value.shortNapThresholdMinutes}
           onChange={(v) => set("shortNapThresholdMinutes", v)}
@@ -128,6 +130,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="shortNapAdjustmentMinutes"
+          wholeMinutes
           label="Short nap adjustment (min)"
           value={value.shortNapAdjustmentMinutes}
           onChange={(v) => set("shortNapAdjustmentMinutes", v)}
@@ -135,6 +138,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="putdownLeadMinutes"
+          wholeMinutes
           label="Putdown lead (min)"
           value={value.putdownLeadMinutes}
           onChange={(v) => set("putdownLeadMinutes", v)}
@@ -142,6 +146,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="napDurationMin"
+          wholeMinutes
           label="Min nap duration (min)"
           value={value.napDurationMin}
           onChange={(v) => set("napDurationMin", v)}
@@ -149,6 +154,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="napDurationMax"
+          wholeMinutes
           label="Max nap duration (min)"
           value={value.napDurationMax}
           onChange={(v) => set("napDurationMax", v)}
@@ -177,18 +183,21 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="defaultBottleIntervalMinutes"
+          wholeMinutes
           label="Default interval (min)"
           value={value.defaultBottleIntervalMinutes}
           onChange={(v) => set("defaultBottleIntervalMinutes", v)}
         />
         <NumberRow
           id="minBottleIntervalMinutes"
+          wholeMinutes
           label="Min interval (min)"
           value={value.minBottleIntervalMinutes}
           onChange={(v) => set("minBottleIntervalMinutes", v)}
         />
         <NumberRow
           id="bufferAfterWakeMinutes"
+          wholeMinutes
           label="Buffer after wake (min)"
           value={value.bottleChain.bufferAfterWakeMinutes}
           onChange={(v) => set("bottleChain", { ...value.bottleChain, bufferAfterWakeMinutes: v })}
@@ -210,6 +219,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="defaultPumpDurationMinutes"
+          wholeMinutes
           label="Default pump duration (min)"
           value={value.defaultPumpDurationMinutes}
           onChange={(v) => set("defaultPumpDurationMinutes", v)}
@@ -354,12 +364,14 @@ function NumberRow({
   onChange,
   step,
   help,
+  wholeMinutes,
 }: {
   id: string;
   label: string;
   value: number;
   onChange: (next: number) => void;
   step?: number;
+  wholeMinutes?: boolean;
   help?: string;
 }) {
   return (
@@ -375,7 +387,7 @@ function NumberRow({
         min={0}
         onChange={(e) => {
           const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange(n);
+          if (Number.isFinite(n)) onChange(wholeMinutes === true ? Math.round(n) : n);
         }}
         className={styles.input}
       />

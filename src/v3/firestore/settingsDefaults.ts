@@ -94,6 +94,37 @@ function normalizePumpTimes(raw: unknown): PumpSession[] {
     .filter((p): p is PumpSession => p !== null);
 }
 
+const MINUTE_FIELDS = [
+  "defaultNapLengthMinutes",
+  "shortNapThresholdMinutes",
+  "shortNapAdjustmentMinutes",
+  "napDurationMin",
+  "napDurationMax",
+  "defaultBottleIntervalMinutes",
+  "minBottleIntervalMinutes",
+  "putdownLeadMinutes",
+  "defaultPumpDurationMinutes",
+] as const;
+
+/** `firestore.rules` refuses a forecast event whose start time is not a whole minute. */
+function roundStoredMinutes(settings: Settings): void {
+  for (const field of MINUTE_FIELDS) settings[field] = Math.round(settings[field]);
+  const roundDuration = <T extends { durationMinutes?: number }>(item: T): T =>
+    item.durationMinutes === undefined
+      ? item
+      : { ...item, durationMinutes: Math.round(item.durationMinutes) };
+  settings.wakeWindowsMinutes = settings.wakeWindowsMinutes.map(Math.round);
+  settings.bottleChain.bufferAfterWakeMinutes = Math.round(
+    settings.bottleChain.bufferAfterWakeMinutes,
+  );
+  settings.bottleIntervalRules = settings.bottleIntervalRules.map((rule) => ({
+    ...rule,
+    intervalMinutes: Math.round(rule.intervalMinutes),
+  }));
+  settings.pumpTimes = settings.pumpTimes.map(roundDuration);
+  settings.dailyRecurring = settings.dailyRecurring.map(roundDuration);
+}
+
 /**
  * Pure construction seam — builds fully-shaped Settings from scratch.
  * No legacy migration. Used on first run (no doc yet) and during onboarding.
@@ -129,6 +160,7 @@ export function makeDefaultSettings(childId: string): Settings {
  *    deliberate 80 values are preserved)
  * 3. wakeWindowsMinutes below MIN_WAKE_WINDOW_MINUTES are raised to it
  * 4. bottleIntervalRules with maxOz below minOz get maxOz raised to it
+ * 5. decimal minute values are rounded to whole minutes
  */
 export function normalizeSettingsDoc(raw: unknown): Settings {
   const input = raw as Partial<Settings>;
@@ -163,6 +195,8 @@ export function normalizeSettingsDoc(raw: unknown): Settings {
       normalizeBottleIntervalRule(rule, {}),
     ),
   };
+
+  roundStoredMinutes(merged);
 
   // One-time migration: rewrite the cutover-era 80 px/hour stub to 120.
   // Gated on timelineColorMode==null so deliberate 80 values (set alongside
