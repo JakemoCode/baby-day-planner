@@ -10,6 +10,7 @@ import { useState } from "react";
 import type { Event } from "../schemas";
 import { docIdForSave, isEngineEmittedId, ownerOverrideKeyFor } from "../lib/eventConventions";
 import { withRealizeTag } from "../lib/realizeForecast";
+import { withoutDreamFeedLabel } from "../ui/dreamFeedLabel";
 import { currentLocalMinutes } from "../ui/time";
 
 // ---------------------------------------------------------------------------
@@ -108,7 +109,7 @@ export function useDrawer({
     withRealizeTag({
       mode,
       source,
-      saved,
+      saved: withoutDreamFeedLabel(saved),
       nowMinutes: currentLocalMinutes(),
       projection: forecast.projection,
       intervalMinutes: forecast.intervalMinutes,
