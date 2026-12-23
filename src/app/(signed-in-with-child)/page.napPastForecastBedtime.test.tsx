@@ -114,4 +114,36 @@ describe("a logged nap in progress, app default settings", () => {
     expect.soft(state, `state line while ${running.eventKey} (17:20-18:05) runs`).toBe("Napping");
     expect(screen.queryByRole("button", { name: "End nap" }), "End nap button").not.toBeNull();
   });
+
+  it("still reads as a nap when a nap with no end time runs past the forecast bedtime", () => {
+    // 17:20 with no end counts as 45 minutes, so the forecast bedtime is 18:05 + 120 = 20:05.
+    const running: Event = {
+      id: "recorded_nap_5",
+      dayId: day.id,
+      eventKey: "nap_5",
+      type: "nap",
+      kind: "block",
+      label: "Nap 5",
+      startTime: 17 * 60 + 20,
+      hasPutdown: false,
+      owner: { slot: "none" },
+      lifecycle: { state: "recorded", annotatedAt: 17 * 60 + 20 },
+    };
+    const now = 20 * 60 + 6;
+    const bedtime = projectDay({ day, settings, actuals: [running], nowMinutes: now }).find(
+      (e) => e.type === "bedtime",
+    );
+    expect(bedtime?.startTime).toBe(20 * 60 + 5);
+
+    nowMock.mockReturnValue(now);
+    useV3EventsMock.mockReturnValue({
+      events: [running],
+      loading: false,
+      saveEvent: vi.fn(),
+      deleteOptimistic: vi.fn(),
+    });
+    renderWithAuth(<DashboardPage />);
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Napping");
+    expect(screen.queryByRole("button", { name: "End nap" })).not.toBeNull();
+  });
 });

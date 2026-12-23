@@ -100,6 +100,15 @@ at which point the next sleep IS bedtime.
   — when N exceeds the configured array, the **last value repeats**.
 - Slot-keyed real naps (`nap_N` eventKey) anchor slot N regardless of
   N vs `wakeWindowsMinutes.length` — reality wins per DOMAIN.md §1.
+- A forecast bedtime comes after every logged nap (DOMAIN.md §3: the
+  cascade carries on from whenever he next actually sleeps). When the
+  next forecast nap would cross the threshold but a later slot holds a
+  logged nap that ends after the current wake window starts, the
+  cascade emits no forecast nap, the wake window runs on to the logged
+  nap (as in R3.11), and bedtime counts from the latest logged nap's
+  end, with the short-nap cut (R3.7) read from that same nap. A nap
+  logged with no end counts as `defaultNapLengthMinutes` until it is
+  ended. A logged bedtime still ends the day where it was logged (R7.7).
 - **Why**: physiology, not configuration, ends the day. A baby who
   takes more naps than the configured array describes simply gets more
   cadence-extended projections; bedtime emerges when the threshold is
@@ -150,9 +159,10 @@ Always clamp `ww.endTime = nap_N.startTime`.
 
 ### R3.6 Inverted nap data collapses the wake window to zero
 
-If actual `nap_N.startTime < cursor` (cursor = previous nap's
-endTime), clamp `ww_N.endTime = cursor` so the WW is zero-length
-rather than rendering inverted.
+If actual `nap_N.startTime < cursor` (cursor = the end of the last
+sleep before it; a logged nap that ended before `day.wakeTime` leaves
+it at the wake time), clamp `ww_N.endTime = cursor` so the WW is
+zero-length rather than rendering inverted.
 
 - **Why**: defensive. User-edited times can be inconsistent; the engine
   must stay monotonic visually.
