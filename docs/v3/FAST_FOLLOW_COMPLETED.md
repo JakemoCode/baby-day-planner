@@ -73,3 +73,4 @@
 - [§F85](./fast-follow/completed/f85-settings-saves-decimal-minutes.md)
 - [§F88](./fast-follow/completed/f88-abandoned-save-closes-next-drawer.md)
 - [§F90](./fast-follow/completed/f90-forecast-bedtime-inside-a-running-nap.md)
+- [§F93](./fast-follow/completed/f93-wake-window-across-a-logged-nap.md)
