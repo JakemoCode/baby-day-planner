@@ -321,6 +321,12 @@ The better we know our baby, the more accurate the guesses.
 prediction, the prediction adjusts. The engine never "fixes"
 reality.
 
+**Any forecast the clock has passed can be deleted.** A passed
+forecast counts as having happened until someone says
+otherwise. A parent can delete it, whatever it is: a bottle, a
+nap, a pump, a bedtime. Then it did not happen. A day that has
+closed into History is left as it is.
+
 **Owners are metadata, not biology.** Deciding in advance
 who might give baby a bottle, or who watches baby while
 they're awake, or who puts baby down for a nap, in

@@ -28,14 +28,14 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F29](./fast-follow/now/f29-color-audit-terracotta-sage.md)
 - [§F49](./fast-follow/now/f49-sync-button-refresh-animation.md)
 - [§F73](./fast-follow/now/f73-realize-absorb-identity.md)
-- [§F97](./fast-follow/now/f97-feed-after-bedtime-cannot-replace-the-forecast.md)
+- [§F97](./fast-follow/now/f97-zombie-forecast-beside-its-feed.md)
+- [§F99](./fast-follow/now/f99-one-feed-erases-two-forecasts.md)
 
 ## grill/
 
 - [§F14](./fast-follow/grill/f14-settings-defaults-audit.md)
 - [§F35](./fast-follow/grill/f35-named-multi-templates.md)
 - [§F41](./fast-follow/grill/f41-onboarding-tutorial.md)
-- [§F75](./fast-follow/grill/f75-bedtime-confirm-future-recorded.md)
 - [§F83](./fast-follow/grill/f83-tomorrow-autosave-on-user-edit.md)
 - [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
 - [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)

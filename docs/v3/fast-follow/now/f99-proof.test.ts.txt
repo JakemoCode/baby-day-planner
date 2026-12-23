@@ -1,0 +1,80 @@
+/**
+ * PROOF, red on main 032f827 and on PR #353: one saved feed erases two passed forecasts (F99,
+ * DOMAIN.md section 2, R5.14). The absorb takes the first forecast within one interval before the
+ * feed, not the nearest, then jumps to the feed and drops the rest. A nap that pulls a forecast
+ * closer to the one before it puts two inside that window. REAL useDrawer, projectDay and
+ * renderProjection on makeDefaultSettings. Run from src/v3/__tests__/ with the .test.ts suffix.
+ */
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { projectDay } from "../engine/projectDay";
+import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
+import { makeDefaultSettings } from "../firestore/settingsDefaults";
+import { renderProjection } from "../ui/renderProjection";
+import { useDrawer } from "../hooks/useDrawer";
+import { aDay, aRecordedNap } from "./factories";
+import type { Event } from "../schemas";
+
+const at = (h: number, m: number) => h * 60 + m;
+const NOW = at(16, 30);
+const DAY = aDay({ wakeTime: at(7, 0) });
+const SETTINGS = makeDefaultSettings("child_test");
+const stored = new Map<string, Event>();
+const lifecycle = { state: "completed", committedAt: NOW } as const;
+
+const project = (actuals: Event[]) =>
+  renderProjection(projectDay({ day: DAY, settings: SETTINGS, actuals, nowMinutes: NOW }), SETTINGS, NOW);
+const bottles = () => project([...stored.values()]).filter((e) => e.type === "bottle");
+const clock = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+const upTo = (t: number) =>
+  bottles()
+    .filter((e) => e.startTime <= t)
+    .map((e) => `${clock(e.startTime)} ${e.id.startsWith("proj_") ? "forecast" : "logged"}`);
+const bottleAt = (t: number) => bottles().find((e) => e.startTime === t)!;
+const drawer = () =>
+  renderHook(() =>
+    useDrawer({
+      saveEvent: (e) => void stored.set(e.id, { ...stored.get(e.id), ...e }),
+      deleteOptimistic: (id) => void stored.delete(id),
+      forecast: {
+        projection: project([...stored.values()]),
+        intervalMinutes: forecastIntervalMinutes(SETTINGS),
+        projectWithout: (id) => project([...stored.values()].filter((e) => e.id !== id)),
+      },
+    }),
+  ).result;
+
+let added = 0;
+async function plusButton(startTime: number) {
+  const feed = { ...bottles()[0]!, id: `bottle_fab${added++}`, eventKey: "bottle_99", startTime, lifecycle } as Event;
+  const d = drawer();
+  act(() => d.current.openCreate(feed));
+  await act(() => d.current.onSave(feed));
+}
+const logNap = (start: number, end: number) => {
+  const nap = aRecordedNap({ id: "recorded_nap_1", eventKey: "nap_1", start, end });
+  stored.set(nap.id, nap);
+};
+
+beforeEach(() => {
+  stored.clear();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 5, 16, 30));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("nap at 9:40, feed logged at 9:45: only the 9:40 forecast gives way", async () => {
+  logNap(at(9, 40), at(10, 40));
+  expect(upTo(at(10, 0))).toEqual(["7:10 forecast", "9:40 forecast"]);
+  await plusButton(at(9, 45));
+  expect(upTo(at(10, 0))).toEqual(["7:10 forecast", "9:45 logged"]);
+});
+
+it("nap at 10:10, feed logged at 12:55: only the 12:50 forecast gives way", async () => {
+  logNap(at(10, 10), at(11, 10));
+  expect(upTo(at(13, 0))).toEqual(["7:10 forecast", "10:10 forecast", "12:50 forecast"]);
+  await plusButton(at(12, 55));
+  expect(upTo(at(13, 0))).toEqual(["7:10 forecast", "10:10 forecast", "12:55 logged"]);
+});

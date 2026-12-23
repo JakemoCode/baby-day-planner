@@ -1,0 +1,186 @@
+/**
+ * PROOF, red on main dc7528b and on fix/bottle-save-id-collision: a forecast bottle just before
+ * bedtime cannot be replaced by a feed at or after bedtime (DOMAIN.md section 2, R5.14).
+ * REAL useDrawer, projectDay, renderProjection and rolloverToToday, on makeDefaultSettings.
+ * Run from src/v3/__tests__/ with the .test.ts suffix.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { projectDay } from "../engine/projectDay";
+import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
+import { makeDefaultSettings } from "../firestore/settingsDefaults";
+import { renderProjection } from "../ui/renderProjection";
+import { useDrawer } from "../hooks/useDrawer";
+import { rolloverToToday } from "../repositories/days";
+import { aDay, aRecordedBedtime } from "./factories";
+import type { Event } from "../schemas";
+import type { Firestore } from "firebase/firestore";
+
+type Ref = { id: string; path: string; withConverter: () => Ref };
+type Filter = { field: string; op: string; value: unknown };
+
+const docs = vi.hoisted(() => new Map<string, Record<string, unknown>>());
+
+vi.mock("@/lib/firebase/client", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("firebase/firestore", async (importOriginal) => {
+  const ref = (path: string): Ref => {
+    const self: Ref = { id: path.split("/").at(-1)!, path, withConverter: () => self };
+    return self;
+  };
+  const snapOf = (path: string) => ({
+    id: path.split("/").at(-1)!,
+    ref: ref(path),
+    exists: () => docs.has(path),
+    data: () => docs.get(path),
+  });
+  const list = async (q: Ref & { filters?: Filter[] }) => {
+    const found = [...docs.keys()]
+      .filter((p) => p.slice(0, p.lastIndexOf("/")) === q.path)
+      .filter((p) =>
+        (q.filters ?? []).every(
+          ({ field, op, value }) =>
+            op !== "in" || (value as unknown[]).includes(docs.get(p)![field]),
+        ),
+      )
+      .map(snapOf);
+    return { docs: found, empty: found.length === 0, size: found.length };
+  };
+  return {
+    ...(await importOriginal<object>()),
+    doc: (_db: unknown, path: string) => ref(path),
+    collection: (_db: unknown, path: string) => ref(path),
+    query: (r: Ref, ...filters: (Filter | undefined)[]) => ({
+      ...r,
+      filters: filters.filter(Boolean),
+    }),
+    where: (field: string, op: string, value: unknown) => ({ field, op, value }),
+    getDocs: list,
+    getDocsFromServer: list,
+    runTransaction: async (_db: unknown, run: (tx: unknown) => Promise<unknown>) =>
+      run({
+        get: async (r: Ref) => snapOf(r.path),
+        set: (r: Ref, data: Record<string, unknown>) => void docs.set(r.path, data),
+        update: (r: Ref, patch: object) => void docs.set(r.path, { ...docs.get(r.path), ...patch }),
+      }),
+  };
+});
+
+const CHILD = "child_test";
+const NOW = 20 * 60 + 30;
+const SLOT = 19 * 60 + 10; // forecast: 7:10, 10:10, 13:10, 16:10, 19:10
+const BEDTIME = 19 * 60 + 15;
+const DAY = aDay({ id: "day-1", date: "2026-11-05", wakeTime: 7 * 60 });
+const SETTINGS = makeDefaultSettings(CHILD);
+const EVENTS = `children/${CHILD}/days/${DAY.id}/events`;
+
+const stored = () =>
+  [...docs].filter(([p]) => p.startsWith(`${EVENTS}/`)).map(([, e]) => e as unknown as Event);
+const project = (actuals: Event[]) =>
+  renderProjection(
+    projectDay({ day: DAY, settings: SETTINGS, actuals, nowMinutes: NOW }),
+    SETTINGS,
+    NOW,
+  );
+const evening = (events = project(stored())) =>
+  events
+    .filter((e) => e.type === "bottle" && e.startTime > 18 * 60 && e.startTime < 21 * 60)
+    .map((e) => `${e.startTime} ${e.id.startsWith("proj_") ? "forecast" : "logged"}`)
+    .sort();
+const at = (t: number, kind: string) => `${t} ${kind}`;
+
+const drawer = () =>
+  renderHook(() =>
+    useDrawer({
+      saveEvent: (e) => void docs.set(`${EVENTS}/${e.id}`, { ...e }),
+      deleteOptimistic: (id) => void docs.delete(`${EVENTS}/${id}`),
+      forecast: {
+        projection: project(stored()),
+        intervalMinutes: forecastIntervalMinutes(SETTINGS),
+        projectWithout: (id) => project(stored().filter((e) => e.id !== id)),
+      },
+    }),
+  ).result;
+const real = (e: Event, startTime: number): Event => ({
+  ...e,
+  startTime,
+  amountOz: 5,
+  lifecycle: { state: "completed", committedAt: NOW },
+});
+const bottleAt = (t: number) => project(stored()).find((e) => e.type === "bottle" && e.startTime === t)!;
+
+async function plusButton(t: number) {
+  const template = { ...bottleAt(SLOT), id: "bottle_fab", eventKey: "bottle_99", startTime: NOW };
+  const d = drawer();
+  act(() => d.current.openCreate(template));
+  await act(() => d.current.onSave(real(template, t)));
+}
+async function record(t: number) {
+  const slot = bottleAt(SLOT);
+  const d = drawer();
+  act(() => d.current.openEdit(slot));
+  await act(() => d.current.onSave(real(slot, t)));
+}
+async function remove(t: number) {
+  const feed = bottleAt(t);
+  const d = drawer();
+  act(() => d.current.openEdit(feed));
+  await act(() => d.current.onDelete(feed));
+}
+const logBedtime = (start = BEDTIME) => {
+  const bedtime = aRecordedBedtime({ id: "recorded_bedtime", dayId: DAY.id, eventKey: "bedtime", start, end: 31 * 60 });
+  docs.set(`${EVENTS}/${bedtime.id}`, { ...bedtime });
+};
+
+beforeEach(() => {
+  docs.clear();
+  docs.set(`children/${CHILD}/days/${DAY.id}`, { ...DAY });
+  docs.set(`children/${CHILD}/settings/current`, { ...SETTINGS });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 5, 20, 30));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe.each([
+  ["the + button", plusButton],
+  ["Record", record],
+])("bedtime 7:15 PM, forecast bottle 7:10 PM, feed logged with %s", (_via, log) => {
+  it.each([-15, -10, 10, 15])("%i minutes from the forecast", async (delta) => {
+    const fed = SLOT + delta;
+    logBedtime();
+    expect(evening()).toEqual([at(SLOT, "forecast")]);
+
+    await log(fed);
+    const afterLog = evening();
+    await remove(fed);
+    expect(evening()).toEqual([at(SLOT, "forecast")]);
+    await record(fed);
+    const afterEdit = evening();
+    await remove(fed);
+    await record(fed);
+
+    expect({ afterLog, afterEdit, again: evening(), tags: stored().filter((e) => e.type === "bottle").map((e) => e.realizedForecast) }).toMatchObject({
+      afterLog: [at(fed, "logged")],
+      afterEdit: [at(fed, "logged")],
+      again: [at(fed, "logged")],
+    });
+  });
+});
+
+it("correcting bedtime from 7:45 to 7:15 PM does not bring back a forecast the 7:20 PM feed replaced", async () => {
+  logBedtime(19 * 60 + 45);
+  await record(SLOT + 10);
+  expect(evening()).toEqual([at(SLOT + 10, "logged")]);
+  logBedtime();
+  expect(evening()).toEqual([at(SLOT + 10, "logged")]);
+});
+
+it("History holds the 7:20 PM feed once", async () => {
+  logBedtime();
+  await record(SLOT + 10);
+  await rolloverToToday({} as Firestore, CHILD, { today: "2026-11-06", defaultWakeTime: 7 * 60 });
+  const history = stored().filter((e) => e.type === "bottle" && e.startTime > 18 * 60);
+  expect(history.map((e) => e.startTime).sort()).toEqual([SLOT + 10]);
+});
