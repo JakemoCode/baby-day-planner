@@ -1,6 +1,7 @@
 "use client";
 
 import { db } from "@/lib/firebase/client";
+import { useRef } from "react";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
 import { DraftNumberInput } from "@/v3/components/Settings/DraftNumberInput";
@@ -12,7 +13,7 @@ import {
   type BottleIntervalRulePatch,
   type OzRange,
 } from "@/v3/engine/bottleIntervalRules";
-import { makeDefaultSettings } from "@/v3/firestore/settingsDefaults";
+import { makeDefaultSettings, POSITIVE_FIELDS } from "@/v3/firestore/settingsDefaults";
 import { useLocalStorageString } from "@/v3/hooks/useLocalStorageString";
 import { useV3Settings } from "@/v3/hooks/useV3Settings";
 import { saveSettings } from "@/v3/repositories/settings";
@@ -375,6 +376,9 @@ function NumberRow({
   wholeMinutes?: boolean;
   help?: string;
 }) {
+  // Every keystroke saves, so this is what an edit that ends on no number puts back.
+  const undoTo = useRef<number>(undefined);
+  const refusesZero = (POSITIVE_FIELDS as readonly string[]).includes(id);
   return (
     <div className={styles.field}>
       <label htmlFor={id} className={styles.fieldLabel}>
@@ -385,9 +389,17 @@ function NumberRow({
         value={value}
         step={step ?? 1}
         min={0}
+        onFocus={() => (undoTo.current = undefined)}
         onText={(text) => {
-          const n = Number(text);
-          if (Number.isFinite(n)) onChange(wholeMinutes === true ? toWholeMinutes(n) : n);
+          const n = text === "" ? NaN : Number(text);
+          if (!Number.isFinite(n) || (refusesZero && n <= 0)) {
+            if (undoTo.current !== undefined) onChange(undoTo.current);
+            undoTo.current = undefined;
+            return;
+          }
+          // Read at the first save, not at focus: a co-parent may have changed it since.
+          undoTo.current ??= value;
+          onChange(wholeMinutes === true ? toWholeMinutes(n) : n);
         }}
         className={styles.input}
       />
