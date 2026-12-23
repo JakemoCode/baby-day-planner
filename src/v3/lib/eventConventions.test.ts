@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   docIdForSave,
   DREAM_FEED_EVENT_KEY,
-  frozenIdOf,
   isRecordedBottleId,
   ownerOverrideKeyFor,
   recordedIdForEvent,
@@ -48,39 +47,35 @@ describe("recordedIdForEvent — durable doc id by create-mode (ADR-0007)", () =
 });
 
 describe("docIdForSave: a save never takes an id another feed can hold (R5.9, ADR-0007)", () => {
-  const forecast = { id: "proj_bottle_t470", type: "bottle", eventKey: "bottle_1", startTime: 470 };
+  const forecastAt8 = {
+    id: "proj_bottle_t470",
+    type: "bottle",
+    eventKey: "bottle_1",
+    startTime: 480,
+  };
 
-  it("gives each save of a forecast bottle its own id, naming the forecast's time", () => {
-    const saved = { ...forecast, startTime: 480 };
-    const first = docIdForSave(forecast, saved);
-    const second = docIdForSave(forecast, saved);
+  it("gives each save of a forecast bottle its own id, recognised as a recorded bottle", () => {
+    const first = docIdForSave("proj_bottle_t470", forecastAt8);
+    const second = docIdForSave("proj_bottle_t470", forecastAt8);
     expect(first).not.toBe(second);
-    expect([frozenIdOf(first), frozenIdOf(second)]).toEqual([
-      "recorded_bottle_t470",
-      "recorded_bottle_t470",
-    ]);
-  });
-
-  it("names a half-minute forecast by the whole minute it is frozen at", () => {
-    const half = { ...forecast, id: "proj_bottle_t617.5", startTime: 617.5 };
-    expect(frozenIdOf(docIdForSave(half, half))).toBe("recorded_bottle_t618");
+    expect(isRecordedBottleId(first)).toBe(true);
   });
 
   it("a stored feed keeps its own id wherever it is moved", () => {
-    const feed = { ...forecast, id: "recorded_bottle_t480", startTime: 480 };
-    expect(docIdForSave(feed, { ...feed, startTime: 500 })).toBe("recorded_bottle_t480");
+    const feed = { ...forecastAt8, id: "recorded_bottle_t480", startTime: 500 };
+    expect(docIdForSave(feed.id, feed)).toBe("recorded_bottle_t480");
   });
 
   it("a nap and the dream feed save over their own slot's doc, at any time", () => {
     const nap = { id: "proj_nap_1", type: "nap", eventKey: "nap_1", startTime: 540 };
-    expect(docIdForSave(nap, { ...nap, startTime: 555 })).toBe("recorded_nap_1");
+    expect(docIdForSave("proj_nap_1", nap)).toBe("recorded_nap_1");
     const dream = {
       id: "proj_bottle_dream",
       type: "bottle",
       eventKey: DREAM_FEED_EVENT_KEY,
       startTime: 1330,
     };
-    expect(docIdForSave(dream, dream)).toBe("recorded_bottle_dream");
+    expect(docIdForSave("proj_bottle_dream", dream)).toBe("recorded_bottle_dream");
   });
 
   it("a FAB bottle's id is not a recorded forecast's", () => {

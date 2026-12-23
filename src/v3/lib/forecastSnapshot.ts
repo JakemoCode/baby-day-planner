@@ -20,10 +20,9 @@ import { recordedLifecycle } from "../lifecycle";
  * recorded events (deterministic id, recorded lifecycle, re-homed to the closing day).
  */
 export function forecastSnapshotDocs(projected: Event[], closingDayId: string): Event[] {
-  // A feed replaces the forecast it was saved from (DOMAIN.md §2). One after the feed was
-  // forecast from it (R5.1), so it is another feed even at the same time.
-  const isReplaced = (frozen: Event) =>
-    projected.some((e) => frozenIdOf(e.id) === frozen.id && e.startTime >= frozen.startTime);
+  // A forecast at the time a feed was first saved at counts as that feed, wherever the feed
+  // was moved to. It can be another feed's forecast (BOTTLE_SPEC §7, known gap).
+  const logged = new Set(projected.map((e) => frozenIdOf(e.id)));
   return (
     projected
       .filter((e) => e.type === "bottle" && isEngineEmittedId(e.id) && !isDreamFeed(e))
@@ -35,6 +34,6 @@ export function forecastSnapshotDocs(projected: Event[], closingDayId: string): 
         dayId: closingDayId,
         lifecycle: recordedLifecycle(e.startTime),
       }))
-      .filter((e) => !isReplaced(e))
+      .filter((e) => !logged.has(e.id))
   );
 }

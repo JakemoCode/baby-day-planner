@@ -20,15 +20,15 @@ Firestore doc use *divergent* id-resolution, and one constructs lifecycle inline
 
 | Caller | Doc id written | Note |
 |---|---|---|
-| `useDrawer.onSave` (drawer edits on projected) | `docIdForSave(...)` | authoritative since §F81 (BOTTLE_SPEC §7) |
-| `handleEndNap` (`page.tsx`) | `docIdForSave(...)` | done (§F81) |
+| `useDrawer.onSave` (drawer edits on projected) | `recordedIdForEvent(event)` | authoritative — bottles key off `startTime` (ADR-0007) |
+| `handleEndNap` (`page.tsx`, contextual button) | `recordedIdFor(event.eventKey)` | **wrong sibling** — safe only because it fires for nap/bedtime (non-renumbering) |
 | `EventEditDrawerV3` change-to-bedtime confirm | `recordedIdFor("bedtime")` + hand-built `lifecycle` | bypasses `reduceLifecycle` (a 3rd lifecycle author) |
 
 PR #232 hides duplicate docs at the render layer; this fast-follow still wants to
 eliminate the orphan write at the source.
 
 **Direction (corrected)**: all commit-as-recorded sites resolve their durable id
-through the single `docIdForSave` (ADR-0007, BOTTLE_SPEC §7), and lifecycle is authored only
+through the single `recordedIdForEvent` (ADR-0007), and lifecycle is authored only
 by `reduceLifecycle` / the `recordedLifecycle` factory — never hand-constructed.
 Fewer breaking changes for existing data than flipping the drawer to bare-eventKey.
 
@@ -37,7 +37,7 @@ Fewer breaking changes for existing data than flipping the drawer to bare-eventK
 ## Implementation plan (design-locked 2026-06-03, realization-seam grill)
 
 Shape **A — primitives-first + carve-out** (no new module): the shared kernel is
-already single-sourced (`docIdForSave`), so this is mechanical fixes plus two
+already single-sourced (`recordedIdForEvent`), so this is mechanical fixes plus two
 enforcement moves, not a new abstraction. The verb for the whole operation is
 **realize** (see [CONTEXT.md](../../../../CONTEXT.md) glossary). Each row carries its
 traceability anchor so the code can cite §F59 and §F59 cites the guiding doc.
@@ -46,7 +46,7 @@ traceability anchor so the code can cite §F59 and §F59 cites the guiding doc.
 |---|---|---|---|
 | 1 | Canonicalize the "is-projected" check on `isEngineEmittedId`; `useDrawer.isActual` → `!isEngineEmittedId(event.id)` | `useDrawer.ts`, `eventConventions.ts` | provably ⇔ `!actuals.some(id)` **under** BOTTLE_SPEC §3.1 (ephemeral projections) |
 | 2 | **Write-seam guard**: `v3EventConverter.toFirestore` throws on any `proj_` id ("refuse to persist an unrealized projection") | `firestore/converters.ts` | enforces BOTTLE_SPEC §3.1; makes #1 ground-truth, not heuristic; regression net for the zombie/flicker class (BOTTLE_SPEC §2) |
-| 3 | **Done (§F81).** `handleEndNap` uses `docIdForSave`, not `recordedIdFor(event.eventKey)` | `page.tsx` | ADR-0007 (one durable-id resolver). **No data change** — identical `recorded_nap_N` for non-renumbering slots |
+| 3 | `handleEndNap` uses `recordedIdForEvent`, not `recordedIdFor(event.eventKey)` | `page.tsx` | ADR-0007 (one durable-id resolver). **No data change** — identical `recorded_nap_N` for non-renumbering slots |
 | 4 | Add `recordedLifecycle(annotatedAt)` (+ `projectedLifecycle`/`completedLifecycle`) returning the strict `Lifecycle` union; replace **all three** inline `recorded` authors | `lifecycle.ts`; callers `EventEditDrawerV3.tsx`, `forecastSnapshot.ts`, `evaluator.ts` | DATA_MODEL R2.1; shape = type-enforced by the discriminated union, authorship = convention (no branded type — disproportionate churn into the pure engine/tests) |
 | 5 | bedtime-confirm uses `recordedLifecycle(now)` — **behavior-preserving** (same value it hand-builds today) | `EventEditDrawerV3.tsx` | future-recorded edge deferred to [§F75](../grill/f75-bedtime-confirm-future-recorded.md) |
 

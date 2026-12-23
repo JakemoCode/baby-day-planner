@@ -141,7 +141,7 @@ export function useDrawer({
       if (!isActual) {
         await saveEvent({
           ...realize("edit", source, event),
-          id: docIdForSave(source, event),
+          id: docIdForSave(originalId, event),
         });
       } else {
         await saveEvent(realize("edit", source, event));

@@ -305,7 +305,7 @@ describe("useDrawer", () => {
     });
 
     expect(saveEvent).toHaveBeenCalledTimes(1);
-    expect(saveEvent.mock.calls[0]![0].id).toMatch(/^recorded_bottle_t600_[\da-f-]{36}$/);
+    expect(saveEvent.mock.calls[0]![0].id).toMatch(/^recorded_bottle_t630_[\da-f-]{36}$/);
   });
 
   it("R5.14: a recorded bottle's time-edit is decided against the projection without it", async () => {
