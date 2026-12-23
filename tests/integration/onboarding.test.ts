@@ -5,13 +5,20 @@
  * real repos. Does NOT mount React — that layer is covered by component tests.
  */
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, type Firestore } from "firebase/firestore";
+import {
+  collection,
+  disableNetwork,
+  doc,
+  enableNetwork,
+  writeBatch,
+  type Firestore,
+} from "firebase/firestore";
 import { ALLOWED_USER, startTestEnv } from "./firestore-test-utils";
-import { CHILDREN } from "../../src/lib/firestore/paths";
+import { CHILDREN, childPath, userPath } from "../../src/lib/firestore/paths";
 import { createChild, loadChild } from "../../src/v3/repositories/children";
-import { createUser, loadUser } from "../../src/v3/repositories/users";
+import { createUser, loadUser, watchUser } from "../../src/v3/repositories/users";
 import { saveSettings, getSettings } from "../../src/v3/repositories/settings";
 import { withV3SettingsDefaults } from "../../src/v3/firestore/settingsDefaults";
 
@@ -114,5 +121,28 @@ describe("onboarding seam (data layer)", () => {
     const childDoc = await loadChild(conn, newId);
     expect(childDoc).not.toBeNull();
     expect(childDoc!.createdBy).toBe(ALLOWED_USER.uid);
+  });
+
+  it("watchUser: a new childId arrives only once the server has the onboarding batch", async () => {
+    const conn = db();
+    const { uid } = ALLOWED_USER;
+    const newId = doc(collection(conn, CHILDREN)).id;
+    const seen: string[][] = [];
+    const unsub = watchUser(conn, uid, (u) => seen.push(u?.childIds ?? []));
+    await vi.waitFor(() => expect(seen).toEqual([[]]));
+
+    // Offline holds the batch in the gap between the local echo and the commit.
+    await disableNetwork(conn);
+    const batch = writeBatch(conn);
+    batch.set(doc(conn, childPath(newId)), { id: newId, createdBy: uid });
+    batch.set(doc(conn, userPath(uid)), { uid, childIds: [newId], createdAt: 0 });
+    const committed = batch.commit();
+    await loadUser(conn, uid);
+    expect(seen.flat()).toEqual([]);
+
+    await enableNetwork(conn);
+    await committed;
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual([newId]));
+    unsub();
   });
 });

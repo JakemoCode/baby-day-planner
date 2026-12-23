@@ -59,7 +59,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F78](./fast-follow/backlog/f78-undefined-font-size-tokens.md)
 - [§F79](./fast-follow/backlog/f79-day-accent-text-contrast.md)
 - [§F80](./fast-follow/backlog/f80-wake-change-recalculates-past.md)
-- [§F82](./fast-follow/backlog/f82-onboarding-listener-before-child-exists.md)
 - [§F84](./fast-follow/backlog/f84-settings-draft-number-input-twice.md)
 - [§F85](./fast-follow/backlog/f85-settings-saves-decimal-minutes.md)
 
