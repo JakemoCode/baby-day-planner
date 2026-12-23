@@ -159,9 +159,10 @@ Always clamp `ww.endTime = nap_N.startTime`.
 
 ### R3.6 Inverted nap data collapses the wake window to zero
 
-If actual `nap_N.startTime < cursor` (cursor = previous nap's
-endTime), clamp `ww_N.endTime = cursor` so the WW is zero-length
-rather than rendering inverted.
+If actual `nap_N.startTime < cursor` (cursor = the end of the last
+sleep before it; a logged nap that ended before `day.wakeTime` leaves
+it at the wake time), clamp `ww_N.endTime = cursor` so the WW is
+zero-length rather than rendering inverted.
 
 - **Why**: defensive. User-edited times can be inconsistent; the engine
   must stay monotonic visually.

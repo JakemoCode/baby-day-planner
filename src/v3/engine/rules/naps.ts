@@ -51,8 +51,9 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
 
   const projected: Event[] = [];
   let cursor = wakeTime;
-  // Slots can be logged out of clock order, so a later slot may end before an earlier one.
-  let lastLogged: Event | undefined;
+  // The latest-ending real sleep, the night first. Slots can be logged out of clock order,
+  // so the previous slot may not hold it.
+  let lastSleep = { end: wakeTime, short: false };
   // R3.11: set while slots that emit no nap are open. The emitted wake window keeps the real
   // previous sleep's end and slot number; `cursor` still advances through the
   // skipped nap's span so later naps keep their times, while bedtime anchors to ww.start.
@@ -65,8 +66,7 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
     // Repeat the last configured WW beyond wws.length — physiology ends the day, not config.
     const baseWw = wws[Math.min(n - 1, wws.length - 1)]!;
     // Short-nap adjustment: completed (measured) nap, not recorded annotation.
-    const prevRecordedShort =
-      existingNapByKey.has(`nap_${n - 1}`) && isShortRecordedNap(lastLogged, ctx);
+    const prevRecordedShort = existingNapByKey.has(`nap_${n - 1}`) && lastSleep.short;
     const wwMinutes = prevRecordedShort
       ? Math.max(0, baseWw - ctx.settings.shortNapAdjustmentMinutes)
       : baseWw;
@@ -120,10 +120,9 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
 
     if (existingNap) {
       // Use raw endTime (not render-time effectiveEndOf) so past naps don't stretch future WWs.
-      if (!lastLogged || endOfLogged(existingNap) > endOfLogged(lastLogged)) {
-        lastLogged = existingNap;
-      }
-      cursor = Math.max(wakeTime, endOfLogged(lastLogged));
+      const end = endOfLogged(existingNap);
+      if (end > lastSleep.end) lastSleep = { end, short: isShortRecordedNap(existingNap, ctx) };
+      cursor = lastSleep.end;
     } else {
       const napEnd = napStart + napLen;
       projected.push(
@@ -192,8 +191,7 @@ function buildProjectedBedtime(ctx: Context, start: number, settings: Settings):
   });
 }
 
-function isShortRecordedNap(nap: Event | undefined, ctx: Context): boolean {
-  if (!nap) return false;
+function isShortRecordedNap(nap: Event, ctx: Context): boolean {
   if (nap.lifecycle.state !== "completed") return false;
   if (nap.endTime === undefined) return false;
   const duration = nap.endTime - nap.startTime;
