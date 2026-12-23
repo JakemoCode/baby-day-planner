@@ -20,8 +20,8 @@ import { recordedLifecycle } from "../lifecycle";
  * recorded events (deterministic id, recorded lifecycle, re-homed to the closing day).
  */
 export function forecastSnapshotDocs(projected: Event[], closingDayId: string): Event[] {
-  // A forecast at the time a feed was first saved at counts as that feed, wherever the feed
-  // was moved to. It can be another feed's forecast (BOTTLE_SPEC §7, known gap).
+  // A forecast at the time a forecast bottle was first saved at counts as that feed, wherever
+  // the feed was moved to. It can be another feed's forecast (BOTTLE_SPEC §7, known gap).
   const logged = new Set(projected.map((e) => frozenIdOf(e.id)));
   return (
     projected

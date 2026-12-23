@@ -192,9 +192,10 @@ What #303 delivered, against the planned steps:
   another feed, and a check for that fails on a phone that has not synced. `docIdForSave`
   (`eventConventions.ts`) is the one rule for the id a drawer or End nap save writes. The
   day-close freeze still writes `recorded_bottle_t<T>`, so phones closing a day converge,
-  and it skips a forecast time that some feed on the day was first saved at. Known gap,
-  older than §F81: that time is not always the feed's own forecast, so a corrected feed can
-  be in History twice, or a forecast nobody logged can be missing from it.
+  and it skips a forecast time that a saved forecast bottle on the day was first saved at.
+  Known gap, older than §F81: that time is not always the feed's own forecast, and a FAB
+  bottle's id has no time, so a corrected feed can be in History twice, or a forecast nobody
+  logged can be missing from it.
   The cost is a feed stored twice, where one copy used to replace the other, in two cases:
   two phones save the same forecast before either hears from the other, or a phone saves a
   forecast at its own time and that save reaches the server after another phone closed the
