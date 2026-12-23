@@ -179,6 +179,50 @@ describe("normalizeSettingsDoc", () => {
     ]);
   });
 
+  it("rounds stored decimal minutes to whole minutes and keeps quarter ounces", () => {
+    const s = normalizeSettingsDoc({
+      childId: "child-1",
+      defaultNapLengthMinutes: 45.5,
+      shortNapThresholdMinutes: 25.4,
+      shortNapAdjustmentMinutes: 10.5,
+      wakeWindowsMinutes: [95.5, 100],
+      napDurationMin: 20.5,
+      napDurationMax: 180.4,
+      defaultBottleAmountOz: 4.25,
+      defaultBottleIntervalMinutes: 187.5,
+      minBottleIntervalMinutes: 90.5,
+      bottleChain: { bufferAfterWakeMinutes: 10.5 },
+      bottleIntervalRules: [{ minOz: 2.25, maxOz: 4.75, intervalMinutes: 150.5 }],
+      putdownLeadMinutes: 15.5,
+      pumpTimes: [{ time: 480, durationMinutes: 20.5 }, { time: 720 }],
+      defaultPumpDurationMinutes: 25.5,
+      dailyRecurring: [
+        { id: "walk", label: "Walk", time: 600, durationMinutes: 30.5, enabled: true },
+        { id: "vitamin", label: "Vitamin", time: 540, enabled: true },
+      ],
+    });
+    expect(s).toMatchObject({
+      defaultNapLengthMinutes: 46,
+      shortNapThresholdMinutes: 25,
+      shortNapAdjustmentMinutes: 11,
+      napDurationMin: 21,
+      napDurationMax: 180,
+      defaultBottleAmountOz: 4.25,
+      defaultBottleIntervalMinutes: 188,
+      minBottleIntervalMinutes: 91,
+      putdownLeadMinutes: 16,
+      defaultPumpDurationMinutes: 26,
+    });
+    expect(s.wakeWindowsMinutes).toEqual([96, 100]);
+    expect(s.bottleChain.bufferAfterWakeMinutes).toBe(11);
+    expect(s.bottleIntervalRules).toEqual([{ minOz: 2.25, maxOz: 4.75, intervalMinutes: 151 }]);
+    expect(s.pumpTimes).toStrictEqual([{ time: 480, durationMinutes: 21 }, { time: 720 }]);
+    expect(s.dailyRecurring).toStrictEqual([
+      { id: "walk", label: "Walk", time: 600, durationMinutes: 31, enabled: true },
+      { id: "vitamin", label: "Vitamin", time: 540, enabled: true },
+    ]);
+  });
+
   it("keeps a stored empty wake-window list empty", () => {
     const s = normalizeSettingsDoc({ childId: "child-1", wakeWindowsMinutes: [] });
     expect(s.wakeWindowsMinutes).toEqual([]);
