@@ -2,8 +2,8 @@
 
 **Source**: Jake, 2026-12-23 ("zombie bottles that repopulate after
 being deleted"). Reproduced the same day by the F81 session on main
-(dc7528b) and on PR #353 alike. Two triggers are known, one at bedtime
-and one at midday.
+(dc7528b) and on PR #353 alike. Three triggers are known: one at bedtime
+and two at midday.
 
 **Status**: `pending`. Do not patch alone: see "Why not a patch".
 
@@ -21,10 +21,17 @@ into History, so the day's total is too high.
 involved): a feed is logged at 3:59 PM and replaces the 4:10 forecast.
 Then a forgotten 9:48 AM feed is added. The chain restarts from 9:48,
 and a 3:48 PM forecast appears 11 minutes before the 3:59 feed and
-counts as given. If the 3:59 feed had been logged twice (3:53 and 3:59,
-two phones), the repeat is exactly Jake's: delete 3:59, edit the 3:48
+counts as given. If the 3:59 feed had been logged twice (3:49 and 3:59,
+two phones; the drawer refuses two bottles under 10 minutes apart), the repeat is exactly Jake's: delete 3:59, edit the 3:48
 forecast to 3:59, and the forecast stays while a new bottle appears,
 every round.
+
+**What a parent sees, typing a few minutes ahead**: at 1:05 PM the +
+button is used to log a feed at 1:20. At 1:10 the forecast counts as
+given, and by 1:30 the day has both. This is the simplest of the three.
+The code treats a feed typed for later as an extra, on purpose
+(`BOTTLE_SPEC.md` section 4), so whether it should replace the forecast
+is a question the scope doc puts to Jake.
 
 **How sure**: on `makeDefaultSettings`, wake 7:00, a feed 10 or 15
 minutes after the forecast is wrong through the + button and through
@@ -57,10 +64,12 @@ be deleted. The code never stores which forecast a feed stands in for.
 Five places work it out again: the save-time tag, the cascade's
 anchors, the cascade's absorb, the day-close freeze, and the delete
 policy. F73, F92 and this are the same gap, and PR #320, PR #332 and
-PR #353 each fixed one more consequence of it. Next step is a scope
-doc against `DOMAIN.md` §2, then code.
+PR #353 each fixed one more consequence of it. The scope doc is
+`docs/v3/BOTTLE_IDENTITY_SCOPE.md` (PR #356); code follows Jake's
+answers to it.
 
 **Proof**: beside this note, both red on main. `f97-proof-bedtime.test.ts.txt`
-(6 of 10 cases red) and `f97-proof-midday.test.ts.txt` (2 of 2 red).
+(6 of 10 cases red), `f97-proof-midday.test.ts.txt` (2 of 2 red) and
+`f97-proof-typed-ahead.test.ts.txt`.
 Each runs from `src/v3/__tests__/` with the `.txt` dropped. See F99 for
 a third effect of the same absorb.
