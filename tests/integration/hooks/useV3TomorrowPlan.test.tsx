@@ -6,7 +6,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type { Firestore } from "firebase/firestore";
 import { ALLOWED_USER, seedAllowedUser, startTestEnv } from "../firestore-test-utils";
-import { saveTomorrowPlan, confirmTomorrowPlan } from "../../../src/v3/repositories/tomorrowPlans";
+import { saveTomorrowPlan } from "../../../src/v3/repositories/tomorrowPlans";
 import type { TomorrowPlan } from "../../../src/v3/schemas";
 import { useV3TomorrowPlan } from "../../../src/v3/hooks/useV3TomorrowPlan";
 
@@ -72,7 +72,7 @@ describe("useV3TomorrowPlan (emulator-backed)", () => {
       expect(result.current.plan?.status).toBe("draft");
     });
 
-    await confirmTomorrowPlan(testDb, "child-1", DATE, 19 * 60);
+    await saveTomorrowPlan(testDb, "child-1", aPlan({ status: "confirmed", confirmedAt: 19 * 60 }));
 
     await waitFor(() => {
       expect(result.current.plan?.status).toBe("confirmed");

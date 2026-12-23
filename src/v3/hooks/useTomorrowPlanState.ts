@@ -1,49 +1,51 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { db } from "@/lib/firebase/client";
+import {
+  planStatus,
+  savedContent,
+  shownContent,
+  type TomorrowPlanStatus,
+} from "../lib/tomorrowPlan";
 import { promoteFromPlan } from "../repositories/days";
-import { deleteTomorrowPlan, saveTomorrowPlan } from "../repositories/tomorrowPlans";
-import type { Event, OwnerRef, Settings, TimeMin, TomorrowPlan } from "../schemas";
+import {
+  deleteTomorrowPlan,
+  discardPlanEdits,
+  savePlanEdits,
+  saveTomorrowPlan,
+} from "../repositories/tomorrowPlans";
+import type { Event, OwnerRef, Settings, TimeMin, TomorrowPlanContent } from "../schemas";
 import { currentLocalDate, currentLocalMinutes } from "../ui/time";
 import { useV3TomorrowPlan } from "./useV3TomorrowPlan";
-import { useTomorrowPlanForm } from "./useTomorrowPlanForm";
-import { useAutosaveTomorrowPlan, type TomorrowPlanInput } from "./useAutosaveTomorrowPlan";
-
-export type TomorrowPlanStatus = "no-plan" | "draft" | "confirmed";
 
 export type UseTomorrowPlanStateResult = {
-  /** Persisted plan from Firestore, or null if no doc exists. */
-  plan: TomorrowPlan | null;
   loading: boolean;
-  status: TomorrowPlanStatus;
-  /** Form fields (mirrored to Firestore via autosave). */
+  /** `no-plan` also covers a plan being cleared. */
+  status: TomorrowPlanStatus | "no-plan";
+  /** What the last failed write means for the parent, or null. */
+  error: string | null;
   wakeTime: TimeMin;
   templateId: string | undefined;
   extras: Event[];
   ownerOverrides: Record<string, OwnerRef | null>;
-  setWakeTime: (wakeTime: TimeMin) => void;
-  setTemplateId: (templateId: string | undefined) => void;
+  setWakeAndTemplate: (next: { wakeTime: TimeMin; templateId?: string }) => void;
   upsertExtra: (event: Event) => void;
   removeExtra: (eventId: string) => void;
   setOwnerOverride: (eventKey: string, owner: OwnerRef | null) => void;
-  /** Promote `confirmed` (or current draft) into Firestore eligibility. */
+  /** Make what is shown the plan that applies tomorrow. */
   confirm: () => Promise<void>;
-  /** Delete the plan doc; reset form to settings defaults. */
+  /** Drop the edits made since the last confirm. */
+  discard: () => Promise<void>;
+  /** Delete the plan, confirmed or not. */
   clear: () => Promise<void>;
-  /** Immediately apply this plan to today's date (overrides). */
+  /** Dev only: open today from what is shown. */
   promoteNow: () => Promise<void>;
-  /**
-   * True when the local form has any value different from the
-   * settings-derived defaults baseline. Used to gate the Confirm
-   * button (no point confirming defaults).
-   */
-  hasEdits: boolean;
 };
 
 /**
- * Central state machine for /tomorrow. Loads the persisted TomorrowPlan,
- * mirrors it into form state, autosaves as draft, and provides confirm/clear/promote-now actions.
+ * State for /tomorrow. The page shows the stored plan, and only a parent's action writes: an edit
+ * goes beside a confirmed plan (`pendingEdits`) and never replaces it.
  */
 export function useTomorrowPlanState(
   childId: string,
@@ -51,88 +53,99 @@ export function useTomorrowPlanState(
   settings: Settings,
 ): UseTomorrowPlanStateResult {
   const { plan, loading } = useV3TomorrowPlan(childId, date);
+  // Shown in place of the stored plan until the server answers, so a snapshot of an earlier
+  // write cannot flash old values under a parent who is still typing.
+  const [writing, setWriting] = useState<{ content: TomorrowPlanContent | null } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const form = useTomorrowPlanForm(plan, loading, settings.defaultWakeTime);
-  const { wakeTime, templateId, extras, ownerOverrides, hasEdits, hydrated } = form;
+  const shown = writing ? writing.content : plan && shownContent(plan);
+  const wakeTime = shown?.wakeTime ?? settings.defaultWakeTime;
+  const content: TomorrowPlanContent = { ownerOverrides: {}, extras: [], ...shown, wakeTime };
 
-  // clear() blanks the form at once, so autosave must not write those blanks over the plan being
-  // deleted. Only that exact snapshot is ignored: edits made before the server acks still save.
-  const [deletedPlan, setDeletedPlan] = useState<TomorrowPlan | null>(null);
-  const clearing = plan !== null && plan === deletedPlan;
-
-  // null until hydrated, while clearing, or when the form is at defaults with no existing plan.
-  const autosaveInput: TomorrowPlanInput | null = useMemo(() => {
-    if (!hydrated || clearing) return null;
-    if (!hasEdits && plan === null) return null;
-    return {
-      wakeTime,
-      ownerOverrides,
-      extras,
-      ...(templateId !== undefined ? { startTemplateId: templateId } : {}),
-    };
-  }, [hydrated, clearing, hasEdits, plan, wakeTime, ownerOverrides, extras, templateId]);
-
-  const cancelPendingAutosave = useAutosaveTomorrowPlan(childId, date, autosaveInput, plan);
-
-  const status: TomorrowPlanStatus = !plan ? "no-plan" : plan.status;
-
-  const confirm = async () => {
-    // A write still waiting on the debounce would put status=draft over the confirmed plan.
-    cancelPendingAutosave();
-    // A clear() that fails later must not put its old values over the plan confirmed here.
-    form.touch();
-    // Write every field, since the cancelled autosave may have held the latest edit.
-    const plan: TomorrowPlan = {
-      childId,
-      date,
-      status: "confirmed",
-      confirmedAt: currentLocalMinutes(),
-      ownerOverrides,
-      extras,
-      ...(wakeTime !== undefined ? { wakeTime } : {}),
-      ...(templateId !== undefined ? { startTemplateId: templateId } : {}),
-    };
-    await saveTomorrowPlan(db, childId, plan);
-  };
-
-  const clear = async () => {
-    cancelPendingAutosave();
-    setDeletedPlan(plan);
-    const undoReset = form.reset();
+  const write = async (
+    next: TomorrowPlanContent | null,
+    send: () => Promise<void>,
+    onFailure: { message: string; keepShown: boolean },
+  ) => {
+    const mine = { content: next };
+    const release = () => setWriting((current) => (current === mine ? null : current));
+    setWriting(mine);
+    setError(null);
     try {
-      await deleteTomorrowPlan(db, childId, date);
+      await send();
+      release();
     } catch (err) {
-      // The plan still exists, so put its values back unless the user has started a new one.
-      setDeletedPlan(null);
-      undoReset();
-      throw err;
+      console.error("[useTomorrowPlanState] write failed", err);
+      if (!onFailure.keepShown) release();
+      setError(onFailure.message);
     }
   };
 
-  const promoteNow = async () => {
-    if (!plan) return;
-    // Clone with today's date so promoteFromPlan targets today's Day doc.
-    // The tomorrow-dated plan is left in place.
-    const todayPlan: TomorrowPlan = { ...plan, date: currentLocalDate() };
-    await promoteFromPlan(db, childId, todayPlan, settings.defaultWakeTime);
-  };
+  const edit = (next: TomorrowPlanContent) =>
+    void write(next, () => savePlanEdits(db, childId, date, next), {
+      message: "That change was not saved. Try it again.",
+      keepShown: true,
+    });
 
   return {
-    plan,
     loading,
-    status,
+    status: !shown ? "no-plan" : plan ? planStatus(plan, shown) : "draft",
+    error,
     wakeTime,
-    templateId,
-    extras,
-    ownerOverrides,
-    setWakeTime: form.setWakeTime,
-    setTemplateId: form.setTemplateId,
-    upsertExtra: form.upsertExtra,
-    removeExtra: form.removeExtra,
-    setOwnerOverride: form.setOwnerOverride,
-    confirm,
-    clear,
-    promoteNow,
-    hasEdits,
+    templateId: content.startTemplateId,
+    extras: content.extras,
+    ownerOverrides: content.ownerOverrides,
+
+    setWakeAndTemplate: ({ wakeTime, templateId }) => {
+      const { startTemplateId: _replaced, ...rest } = content;
+      edit({
+        ...rest,
+        wakeTime,
+        ...(templateId !== undefined ? { startTemplateId: templateId } : {}),
+      });
+    },
+    upsertExtra: (event) =>
+      edit({
+        ...content,
+        extras: content.extras.some((e) => e.id === event.id)
+          ? content.extras.map((e) => (e.id === event.id ? event : e))
+          : [...content.extras, event],
+      }),
+    removeExtra: (eventId) =>
+      edit({ ...content, extras: content.extras.filter((e) => e.id !== eventId) }),
+    setOwnerOverride: (eventKey, owner) =>
+      edit({ ...content, ownerOverrides: { ...content.ownerOverrides, [eventKey]: owner } }),
+
+    confirm: () =>
+      write(
+        content,
+        () =>
+          saveTomorrowPlan(db, childId, {
+            ...content,
+            childId,
+            date,
+            status: "confirmed",
+            confirmedAt: currentLocalMinutes(),
+          }),
+        { message: "The plan was not confirmed. Try again.", keepShown: true },
+      ),
+    discard: () =>
+      write(plan && savedContent(plan), () => discardPlanEdits(db, childId, date), {
+        message: "Your changes were not discarded. Try again.",
+        keepShown: false,
+      }),
+    clear: () =>
+      write(null, () => deleteTomorrowPlan(db, childId, date), {
+        message: "The plan was not cleared. Try again.",
+        keepShown: false,
+      }),
+    promoteNow: async () => {
+      await promoteFromPlan(db, childId, {
+        ...content,
+        childId,
+        date: currentLocalDate(),
+        status: "confirmed",
+      });
+    },
   };
 }

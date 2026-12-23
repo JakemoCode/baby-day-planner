@@ -46,3 +46,12 @@
   /* Cream by day, near-black at night: passes 4.5:1 on both danger fills. */
   color: var(--color-surface);
 }
+
+/* Last, so it also covers the variants. */
+.button:disabled {
+  background: var(--color-border-strong);
+  color: var(--color-muted);
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+}

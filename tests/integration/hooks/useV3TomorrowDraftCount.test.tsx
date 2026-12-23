@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
-/** Emulator-backed test for useV3TomorrowDraftCount: draft plans count, confirmed don't. */
+/** Emulator-backed test for useV3TomorrowDraftCount: a coming plan with something to confirm counts. */
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type { Firestore } from "firebase/firestore";
 import { ALLOWED_USER, seedAllowedUser, startTestEnv } from "../firestore-test-utils";
-import { confirmTomorrowPlan, saveTomorrowPlan } from "../../../src/v3/repositories/tomorrowPlans";
+import { savePlanEdits, saveTomorrowPlan } from "../../../src/v3/repositories/tomorrowPlans";
+import { shownContent } from "../../../src/v3/lib/tomorrowPlan";
+import { addDays } from "../../../src/v3/lib/history/series";
+import type { TomorrowPlan } from "../../../src/v3/schemas";
+import { currentLocalDate } from "../../../src/v3/ui/time";
 import { useV3TomorrowDraftCount } from "../../../src/v3/hooks/useV3TomorrowDraftCount";
 
 let testDb: Firestore;
@@ -42,52 +46,34 @@ describe("useV3TomorrowDraftCount (emulator-backed)", () => {
     });
   });
 
-  it("reports 1 when a single draft plan exists", async () => {
-    await saveTomorrowPlan(testDb, "child-1", {
-      childId: "child-1",
-      date: "2026-05-22",
-      status: "draft",
-      wakeTime: 7 * 60,
-      ownerOverrides: {},
-      extras: [],
-    });
-    const { result } = renderHook(() => useV3TomorrowDraftCount("child-1"));
-    await waitFor(() => {
-      expect(result.current).toBe(1);
-    });
+  const TOMORROW = addDays(currentLocalDate(), 1);
+  const aPlan = (overrides: Partial<TomorrowPlan> = {}): TomorrowPlan => ({
+    childId: "child-1",
+    date: TOMORROW,
+    status: "draft",
+    wakeTime: 7 * 60,
+    ownerOverrides: {},
+    extras: [],
+    ...overrides,
   });
 
-  it("does NOT count confirmed plans", async () => {
-    await saveTomorrowPlan(testDb, "child-1", {
-      childId: "child-1",
-      date: "2026-05-22",
-      status: "draft",
-      wakeTime: 7 * 60,
-      ownerOverrides: {},
-      extras: [],
-    });
-    await confirmTomorrowPlan(testDb, "child-1", "2026-05-22", 19 * 60);
-
-    const { result } = renderHook(() => useV3TomorrowDraftCount("child-1"));
-    await waitFor(() => {
-      expect(result.current).toBe(0);
-    });
-  });
-
-  it("drops back to 0 when the only draft is confirmed live", async () => {
-    await saveTomorrowPlan(testDb, "child-1", {
-      childId: "child-1",
-      date: "2026-05-22",
-      status: "draft",
-      wakeTime: 7 * 60,
-      ownerOverrides: {},
-      extras: [],
-    });
+  it("goes out when the draft is confirmed, and back on for a later edit", async () => {
+    await saveTomorrowPlan(testDb, "child-1", aPlan());
     const { result } = renderHook(() => useV3TomorrowDraftCount("child-1"));
     await waitFor(() => expect(result.current).toBe(1));
 
-    await confirmTomorrowPlan(testDb, "child-1", "2026-05-22", 19 * 60);
-
+    await saveTomorrowPlan(testDb, "child-1", aPlan({ status: "confirmed" }));
     await waitFor(() => expect(result.current).toBe(0));
+
+    const { wakeTime: _changed, ...rest } = shownContent(aPlan());
+    await savePlanEdits(testDb, "child-1", TOMORROW, { ...rest, wakeTime: 8 * 60 });
+    await waitFor(() => expect(result.current).toBe(1));
+  });
+
+  it("ignores a draft for today, which no screen shows", async () => {
+    await saveTomorrowPlan(testDb, "child-1", aPlan({ date: currentLocalDate() }));
+    await saveTomorrowPlan(testDb, "child-1", aPlan());
+    const { result } = renderHook(() => useV3TomorrowDraftCount("child-1"));
+    await waitFor(() => expect(result.current).toBe(1));
   });
 });

@@ -408,18 +408,25 @@ export type ProjectInput = {
  * TomorrowPlan — user's per-date plan for "tomorrow". Persisted only on first edit.
  * Auto-promoted on calendar rollover when `status === "confirmed"` (docs/v3/F17_F12_SCOPE.md).
  *
- * - `status`: `"draft"` autosaves but does NOT auto-promote; `"confirmed"` is eligible; any edit reverts to draft.
+ * - `status`: once `"confirmed"`, the fields here are the plan that applies, whatever is edited after.
+ *   `"draft"` was never confirmed and does not apply.
+ * - `pendingEdits`: every edit since the last Confirm, as a whole plan. Applies only once confirmed.
  * - `ownerOverrides`: keyed by eventKey; `null` = explicit None; missing key = no override (cascade default).
  * - `extras`: FAB-added custom events, land as projected events at promote time.
  * - `startTemplateId`: one-shot prefill template, stored for traceability. Template edits do NOT propagate.
  */
-export type TomorrowPlan = {
+export type TomorrowPlan = TomorrowPlanContent & {
   childId: string;
-  /** ISO "YYYY-MM-DD" — matches `Day.date`. */
+  /** ISO "YYYY-MM-DD", matches `Day.date`. */
   date: string;
   status: "draft" | "confirmed";
-  wakeTime?: TimeMin;
   confirmedAt?: TimeMin;
+  pendingEdits?: TomorrowPlanContent;
+};
+
+/** The part of a plan a parent edits. */
+export type TomorrowPlanContent = {
+  wakeTime?: TimeMin;
   ownerOverrides: Record<string, OwnerRef | null>;
   extras: Event[];
   startTemplateId?: string;

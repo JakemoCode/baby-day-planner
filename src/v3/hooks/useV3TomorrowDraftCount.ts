@@ -3,17 +3,17 @@
 import { useEffect, useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { watchTomorrowDraftCount } from "../repositories/tomorrowPlans";
+import { useCurrentLocalDate } from "./useCurrentLocalDate";
 
-/**
- * Count of draft TomorrowPlan docs — drives the Tomorrow tab notification dot.
- * Only drafts dot; confirmed plans are dot-free. Stale plans GC'd on rollover.
- */
+/** Plans with something left to confirm. Drives the dot on the Tomorrow tab. */
 export function useV3TomorrowDraftCount(childId: string): number {
   const [count, setCount] = useState(0);
 
+  const today = useCurrentLocalDate();
+
   useEffect(() => {
-    return watchTomorrowDraftCount(db, childId, setCount);
-  }, [childId]);
+    return watchTomorrowDraftCount(db, childId, today, setCount);
+  }, [childId, today]);
 
   return count;
 }
