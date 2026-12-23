@@ -81,7 +81,8 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
 
     const wwStart = cursor;
     const occupied = logged[0]?.slot === n;
-    // R3.4: the window before a logged nap carries that nap's number.
+    // R3.4: the window before a logged nap carries that nap's number, unless it opened at a
+    // slot that emitted no nap (R3.1, R3.11).
     const ww = openWw ?? { n: occupied ? slotOf(logged[0]!.nap) : n, start: wwStart };
 
     // R7.7: a logged bedtime ends the walk. The window still open closes at it, though a nap
@@ -108,14 +109,14 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
       const crowdsManualBedtime =
         manualBedtime !== undefined && manualBedtime.startTime - napEnd < followingWw;
       const endsDay = napEnd > threshold || crowdsManualBedtime;
-      // R3.1: awake time stops at the next logged nap, so a forecast that would start after it,
-      // or end the day before it, gives way. A nap over before this window opened, or logged
+      // R3.1: the next logged nap is the sleep that happened, so a forecast that would run into
+      // it, or end the day before it, gives way. A nap over before this window opened, or logged
       // after a logged bedtime, does not count.
       const next = logged.find(({ nap }) => endOfLogged(nap) > ww.start);
       const loggedNapFirst =
         next !== undefined &&
         !bedtimeReached(next.nap.startTime) &&
-        (endsDay || napStart > next.nap.startTime);
+        (endsDay || napEnd > next.nap.startTime);
 
       if (!loggedNapFirst) {
         if (endsDay) {
