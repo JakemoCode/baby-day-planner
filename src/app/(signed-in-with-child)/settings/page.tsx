@@ -376,9 +376,8 @@ function NumberRow({
   wholeMinutes?: boolean;
   help?: string;
 }) {
-  const beforeEdit = useRef(value);
-  // What this edit has saved. `value` is no guide: it lags the save and moves for a co-parent too.
-  const sent = useRef<number>(undefined);
+  // Every keystroke saves, so this is what an edit that ends on no number puts back.
+  const undoTo = useRef<number>(undefined);
   const refusesZero = (POSITIVE_FIELDS as readonly string[]).includes(id);
   return (
     <div className={styles.field}>
@@ -390,21 +389,17 @@ function NumberRow({
         value={value}
         step={step ?? 1}
         min={0}
-        onFocus={() => {
-          beforeEdit.current = value;
-          sent.current = undefined;
-        }}
+        onFocus={() => (undoTo.current = undefined)}
         onText={(text) => {
-          // Backspacing "180" saves 18 then 1 on the way, so empty puts back the earlier value.
-          if (text === "") {
-            if (sent.current !== undefined) onChange(beforeEdit.current);
-            sent.current = undefined;
+          const n = text === "" ? NaN : Number(text);
+          if (!Number.isFinite(n) || (refusesZero && n <= 0)) {
+            if (undoTo.current !== undefined) onChange(undoTo.current);
+            undoTo.current = undefined;
             return;
           }
-          const n = Number(text);
-          if (!Number.isFinite(n) || (refusesZero && n <= 0)) return;
-          sent.current = wholeMinutes === true ? toWholeMinutes(n) : n;
-          onChange(sent.current);
+          // Read at the first save, not at focus: a co-parent may have changed it since.
+          undoTo.current ??= value;
+          onChange(wholeMinutes === true ? toWholeMinutes(n) : n);
         }}
         className={styles.input}
       />
