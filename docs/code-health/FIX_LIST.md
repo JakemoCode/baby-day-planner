@@ -35,8 +35,55 @@ The spec's checks measure structure. They found five real bugs along the
 way (B1 to B5). Jake's own reports added four more (B6 to B9), two of
 which are whole features that never worked in production: the tomorrow
 plan and history. A pr-grade run over every prod surface then added
-seven (B10 to B16) and fifteen P3s, each P2 with a failing test. The
-list is 16 bugs, two of them decisions, and the structural work.
+seven (B10 to B16) and fifteen P3s, each P2 with a failing test. Two
+more came from daily use in November (B17, B18). The list is 18 bugs,
+two of them decisions, and the structural work.
+
+## Where it stands (2026-12-23, `origin/main` 98bcfca)
+
+Every item was re-checked against the code on main, not against PR
+titles. Of 45 items: 16 shipped, 3 moot, 4 partly done, 22 open. Every
+bug is closed except B11, which waits on a decision. What is left is
+structure, lint, tests and docs.
+
+| Group | Shipped or moot | Partly | Open |
+|---|---|---|---|
+| Bugs (B1 to B18) | B1, B2, B3, B4, B6, B7, B8, B9, B10, B12, B14, B15, B16, B17, B18; B5 and B13 moot | B11 | none |
+| Structure (S, H) | S6; S7 moot | S1 (step 1 of 6) | S2, S3, S4, S5, H1 |
+| Layering (L) | none | none | L1, L2, L3, L5, L6, L7 |
+| Lint and tests (E, T) | none | none | E1, E3, T1, T2, T3, T4, T5, T6 |
+| Process and docs (P, D) | none | P4 (6 of 15 rows), D1 (1 of 11 sections) | P1, P2, P3 |
+
+Two shipped items still need something outside the code:
+
+- **B10.** The rules change is merged, not deployed. Production runs the
+  old rules until Jake runs the Firestore rules deploy by hand. Child
+  ids a user granted themselves before the fix are not removed.
+- **B8.** Fixed by filtering in the client, so no index is needed.
+  Nobody has opened `/history` in production to confirm.
+
+### Bugs found after this list was written
+
+The December sweep and its grades filed these as follow-ups. They live
+in `docs/v3/fast-follow/`, not here. This table tracks who is on each.
+
+| Item | What a parent sees | State on 2026-12-23 |
+|---|---|---|
+| F81 | Saving a forecast bottle silently replaces a different logged feed | session `bdp-f81-bottle-save-id` |
+| F88 | A slow save that was cancelled closes the next drawer and drops what was typed | session `bdp-f88-drawer-own-save` |
+| F82 | A new sign-up logs a permission error, and one time in four the page fails to load | session `bdp-f82-onboarding-listener` |
+| F90 | The Timeline draws the forecast bedtime on top of a logged late nap | session `bdp-f90-bedtime-after-nap` (may come back as a question) |
+| F85 | A bottle interval like 187.5 is saved, and logging a forecast event can then be refused | session `bdp-settings-minutes` |
+| F84 | Nothing (two copies of one input) | same session, second PR |
+| F78 | Four screens render text at the wrong size | session `bdp-f78-font-tokens` |
+| F83 | A tomorrow plan autosaves back to draft and does not apply (the B11 decision) | waits on Jake |
+| F89 | "Record bottle" on a bottle hours away changes nothing visible | waits on Jake |
+| F86 | A bedtime first logged after midnight empties today | waits on a design talk; unlikely in this household |
+| F87 | The day shifts when a phone changes time zone | waits on a design talk |
+| F80 | Changing wake time recalculates events that already passed | Jake chose not to fix |
+
+Items filed in May and June (F54, F57, F62, F64, F73, F75) have not been
+re-checked against main. Session `bdp-fast-follow-triage` is doing that.
 
 ## Verdict summary
 
@@ -121,8 +168,11 @@ section from `AGENTS.md`.
 
 ## XL
 
-### S1. Split `EventEditDrawerV3` (god object, brain method, hotspot #1)
+### S1. Split `EventEditDrawerV3` (god object, brain method, hotspot #1) (step 1 shipped, PR #334)
 
+- Status 2026-12-23: Steps 2 to 6 are open. `validateForm` and the
+  inline bedtime `Event` are still in the component, which has grown to
+  about 500 lines (268-772), and no scope doc exists.
 - Where: `src/v3/components/shared/EventEditDrawerV3.tsx` (574 code
   lines, component body 239-688, cognitive complexity 84, 13 props).
   Sibling test: 1,601 code lines.
@@ -221,8 +271,11 @@ section from `AGENTS.md`.
   hook. Component becomes a template.
 - pr-grade: in-thread (render only), L4 on `expandPutdownBlocks` callers.
 
-### B9. The morning wake confirm throws the tomorrow plan away
+### B9. The morning wake confirm throws the tomorrow plan away (shipped, PR #339)
 
+- Status 2026-12-23: `rolloverToToday` in `days.ts` replaced the wake
+  confirm. `PromoteTomorrowButton.tsx` is still in the tree with no
+  caller.
 - Where: `src/app/(signed-in-with-child)/page.tsx:97-108`
   (`handleConfirmWake`), `src/v3/hooks/useReconcileActiveDay.ts:52-66`,
   `src/v3/repositories/days.ts:264` (`startNewDay`).
@@ -407,8 +460,13 @@ Original analysis follows.
   gate, L9 on days already created at 7:00 (EditableWakeTime fixes
   today; past days are history and stay).
 
-### B11. A saved tomorrow plan never promotes unless it was also confirmed (decision)
+### B11. A saved tomorrow plan never promotes unless it was also confirmed (decision) (race fixed, PR #337; decision open)
 
+- Status 2026-12-23: The autosave-over-confirm race is fixed. The
+  decision is not made: `tomorrowPlans.ts` still applies only a
+  `confirmed` plan, and any later edit autosaves it back to `draft`. F83
+  holds the open question and two more ways an unwanted draft gets
+  written.
 - Where: `src/v3/hooks/useAutosaveTomorrowPlan.ts:43` (every autosave
   writes `status: "draft"`), `useReconcileActiveDay.ts:59` (promotes
   only `status === "confirmed"`), `tomorrow/page.tsx:164-171` (Confirm
@@ -431,7 +489,7 @@ Original analysis follows.
 - pr-grade: subagent (schema plus hook). L9 on plans written with a
   status, L7 on the autosave debounce.
 
-### B14. Clear plan is resurrected by autosave
+### B14. Clear plan is resurrected by autosave (shipped, PR #337)
 
 - Where: `src/v3/hooks/useTomorrowPlanState.ts:64` (the `clearing`
   guard lifts when the plan snapshot goes null), `:104` (the awaited
@@ -448,7 +506,7 @@ Original analysis follows.
   and fake timers (the grader's proof shape).
 - pr-grade: in-thread. L7.
 
-### B15. A rollover that fails once is never retried
+### B15. A rollover that fails once is never retried (shipped, PR #339)
 
 - Where: `src/v3/hooks/useReconcileActiveDay.ts:71` (catch logs, sets
   `error` and `done`), effect deps `[childId, today]`,
@@ -463,7 +521,7 @@ Original analysis follows.
   and surface `error` on the dashboard. Part of `rolloverToToday`.
 - pr-grade: subagent. L1.
 
-### B12. Zero wake window plus daycare crashes the projection
+### B12. Zero wake window plus daycare crashes the projection (shipped, PR #335)
 
 - Where: `src/v3/engine/rules/daycare.ts:109` (R21.2 shifts a daycare
   event out of a nap one hop per pass), `evaluator.ts:230` (throws
@@ -482,8 +540,12 @@ Original analysis follows.
   message instead of a blank page.
 - pr-grade: subagent (engine and schema). L8.
 
-### B13. The engine emits a dream-feed bottle the domain says does not exist (decision)
+### B13. The engine emits a dream-feed bottle the domain says does not exist (decision) (decided: keep, PR #340)
 
+- Status 2026-12-23: Jake kept the scheduled dream feed and `DOMAIN.md`
+  §5 now says so. Left over: `ENGINE_SPEC.md` still says no engine
+  logic, the rule still uses id R5.5, and a `dreamFeedTime` before
+  bedtime still emits a bottle labelled "Dream Feed".
 - Where: `src/v3/engine/rules/bottles.ts:354` (`RuleDreamFeedEmit`, id
   R5.5), its eventKey, cascade exclusion, renumber and recorded-id
   paths; `src/v3/ui/dreamFeedLabel.ts:2` ("zero engine logic").
@@ -503,8 +565,11 @@ Original analysis follows.
   UI). L4 on every `isDreamFeed` caller, L9 on recorded
   `bottle_dream` docs.
 
-### B10. Any signed-in user can grant themselves access to any child id
+### B10. Any signed-in user can grant themselves access to any child id (shipped, PR #333; deploy pending)
 
+- Status 2026-12-23: Merged, not deployed. Production runs the old
+  rules until Jake runs the Firestore rules deploy by hand against the
+  production project. Ids self-granted before the fix are not removed.
 - Where: `firestore.rules:52` (`allow read, write` on `users/{uid}` with
   no field constraints), `:41-44` (`isLinkedToChild` trusts
   `childIds`), `:82` (invites readable by any signed-in user by token).
@@ -522,7 +587,7 @@ Original analysis follows.
   creator path.
 - pr-grade: subagent (rules are silent-failure code). L3, L9.
 
-### B16. Events from the previous day are served as today's actuals until the first snapshot
+### B16. Events from the previous day are served as today's actuals until the first snapshot (shipped, PR #330)
 
 - Where: `src/v3/hooks/useV3Events.ts:33`.
 - Evidence (proven by the hooks grader): the subscription swaps when
@@ -533,7 +598,7 @@ Original analysis follows.
 - Fix: reset `events` to `[]` and `loading` to true on `dayId` change.
 - pr-grade: in-thread. L5.
 
-### B4. `promoteFromPlan` swallows failed extra-event writes
+### B4. `promoteFromPlan` swallows failed extra-event writes (shipped, PR #339)
 
 - Where: `src/v3/repositories/days.ts:367-383`.
 - Evidence: each extra is written in its own `setDoc` inside a `try`
@@ -546,8 +611,10 @@ Original analysis follows.
   with that statement.
 - pr-grade: subagent. L8 and L1 are the lenses.
 
-### B5. Verify: `NextSleepPanel` reads `actuals`, `NextBottlePanel` reads the projection
+### B5. Verify: `NextSleepPanel` reads `actuals`, `NextBottlePanel` reads the projection (moot, PR #344)
 
+- Status 2026-12-23: PR #344 deleted both panels. Nap and bottle totals
+  now read the projection.
 - Where: `NextBottlePanel.tsx:20` (`events: Event[]`, with a JSDoc on why
   the projection), `NextSleepPanel.tsx:15` (`actuals: Event[]`).
 - Evidence: PR #315 moved bottle totals to the projection so forecast
@@ -571,8 +638,9 @@ Original analysis follows.
   `ownerOverrideKeyFor`. Three call sites.
 - pr-grade: in-thread. L4 on `ownerOverrideKeyFor` callers.
 
-### S7. `NextBottlePanel` and `NextSleepPanel` share a card by copy
+### S7. `NextBottlePanel` and `NextSleepPanel` share a card by copy (moot, PR #344)
 
+- Status 2026-12-23: PR #344 deleted both panels.
 - Where: both TSX files (23-55 and 25-75) and both `.module.css` files.
 - Evidence: 7 shared commits out of 10 and 11. Commit 6ec0cae made the
   same "ago" edit in both; 6c57438 added the same `.timeRow/.time/.delta/.footer`
@@ -599,6 +667,8 @@ Original analysis follows.
 
 ### T1. a11y tests copy their fixtures from the sibling test
 
+- Status 2026-12-23: PR #344 deleted four of the ten (both panels,
+  NowBanner, ContextualActionButton). Six remain.
 - Where: 10 components, 260 lines. `NextBottlePanel.a11y.test.tsx:5-43`
   is a byte-for-byte copy of `NextBottlePanel.test.tsx:4-42`; same for
   NextSleepPanel, ArchivedDayView, TemplateOwnerPicker, NowBanner,
@@ -686,31 +756,36 @@ Original analysis follows.
 - pr-grade: passes 1 and 2 are reports, 3 to 6 are tests only
   (in-thread).
 
-### P4. The pr-grade P3 bundle
+### P4. The pr-grade P3 bundle (6 of 15 closed)
 
 Fifteen P3s from the surface run. None blocks on its own; each is one
 small PR or rides along with the item named.
 
-| Where | Defect | Ride with |
-|---|---|---|
-| `EventEditDrawerV3.tsx:425` | nap-to-bedtime is delete then save, not atomic; a failed save leaves no nap and no bedtime | S1 step 3 |
-| `EventEditDrawerV3.tsx:322` | validation reads live events during the save window (the race form of B6) | B6 |
-| `useAutosaveTomorrowPlan.ts:51` | pending debounce dropped on unmount; `void saveTomorrowPlan` never catches | B11 |
-| `useV3Templates.ts:19` | `.then` with no catch leaves `loading` true forever | own PR |
-| `days.ts:223` and every `watch*` | `onSnapshot` with no error callback; a denied listener is a spinner forever | own PR |
-| `page.tsx:52`, `settings/page.tsx:64`, day-templates, tomorrow confirm | `void` writes with no catch and no UI signal | own PR |
-| `days.ts:269` | single-active-day invariant not enforced in the transaction | B9 |
-| `days.ts:210` | archived-day dedupe prefers the rollover stub over the real day | B9 |
-| `days.ts:44` `getDayByDate` | unordered `limit(1)` over any status | B9 |
-| `projectDay.ts:9` | `TomorrowPreview` omits `nowMinutes`, so the preview's bottle snaps differ from the real day | own PR |
-| `expandPutdown.ts:43` and four siblings | putdown start in five places, two clamp and three do not | B3 |
-| `NowBanner.tsx:60` | elapsed clamps to 0 after the clock wraps, while `decideMode` treats the state as valid | B9 |
-| `schemas.ts:274` vs `bottleIntervalRules.ts:17` | range documented half-open, matched closed | B1 |
-| `settings/page.tsx:405-411` | wake windows accept 0 and negatives | B12 |
-| `schemas.ts:109` vs `evaluator.ts:240` | wake windows documented as always projected, auto-promote makes them recorded | D1 |
+| Where | Defect | Ride with | State 2026-12-23 |
+|---|---|---|---|
+| `EventEditDrawerV3.tsx:474` | nap-to-bedtime is delete then save, not atomic; a failed save leaves no nap and no bedtime | S1 step 3 | open |
+| `EventEditDrawerV3.tsx:322` | validation reads live events during the save window (the race form of B6) | B6 | closed, PR #321 |
+| `useAutosaveTomorrowPlan.ts:51` | pending debounce dropped on unmount; `void saveTomorrowPlan` never catches | B11 | open |
+| `useV3Templates.ts:19` | `.then` with no catch leaves `loading` true forever | own PR | open |
+| every `watch*` in `days.ts` | `onSnapshot` with no error callback; a denied listener is a spinner forever | own PR | open (F82 is one case of it) |
+| `page.tsx:61`, `settings/page.tsx:72`, `day-templates/page.tsx:163`, `tomorrow/page.tsx:168` | `void` writes with no catch and no UI signal | own PR | open |
+| `days.ts:405` `startNewDay` | single-active-day invariant not enforced in the transaction | B9 | partly: `rolloverToToday` re-reads inside its transaction, `startNewDay` does not |
+| `days.ts` | archived-day dedupe prefers the rollover stub over the real day | B9 | closed, PR #339 |
+| `days.ts:59` `getDayByDate` | unordered `limit(1)` over any status | B9 | open |
+| `TomorrowPreview.tsx:32` | `TomorrowPreview` omits `nowMinutes`, so the preview's bottle snaps differ from the real day | own PR | open |
+| `expandPutdown.ts` and four siblings | putdown start in five places, two clamp and three do not | B3 | closed, PR #331 |
+| `NowBanner.tsx` | elapsed clamps to 0 after the clock wraps, while `decideMode` treats the state as valid | B9 | moot, PR #344 deleted it |
+| `schemas.ts` vs `bottleIntervalRules.ts` | range documented half-open, matched closed | B1 | closed, PR #336 |
+| `settings/page.tsx` | wake windows accept 0 and negatives | B12 | closed, PR #335 |
+| `schemas.ts:109` vs `evaluator.ts:238` | wake windows documented as always projected, auto-promote makes them recorded | D1 | open |
 
-### D1. ENGINE_SPEC describes behavior the code replaced
+### D1. ENGINE_SPEC describes behavior the code replaced (1 of 11 sections fixed)
 
+- Status 2026-12-23: Only `DATA_MODEL.md` R14.6 is fixed (PR #339).
+  Still wrong: R6.2, R6.7, R7.6, R7.11, R9.5, R21.2, R21.3, R5.4. R5.3
+  and R12.7 were not re-checked. `docs/v3/ENGINE_MODEL.md` (PR #340) is
+  where the engine is headed, so decide per section whether to fix the
+  old spec or retire it.
 - Where: `docs/v3/ENGINE_SPEC.md` R6.2, R6.7, R7.6, R7.11, R9.5,
   R21.2, R21.3, R5.3, R5.4, R12.7; `docs/v3/DATA_MODEL.md` R14.6.
 - Evidence (engine and pages graders, by reading): eight spec sections
@@ -759,8 +834,10 @@ small PR or rides along with the item named.
 
 ## SM
 
-### B8. History needs a composite index that was never created
+### B8. History needs a composite index that was never created (shipped, PR #326)
 
+- Status 2026-12-23: Shipped a different way: `days.ts` filters status
+  in the client, so no index is needed. Not confirmed in production.
 - Where: `src/v3/repositories/days.ts:198-203` (`listArchivedDays`:
   `where("status", "==", "archived")` plus `orderBy("date", "desc")`),
   `firestore.indexes.json` (`"indexes": []`, untouched since the
@@ -783,7 +860,7 @@ small PR or rides along with the item named.
   dates once it loads.
 - pr-grade: in-thread. L9: nothing changes for stored data.
 
-### B1. Inverted bottle interval rule saves and silently never matches
+### B1. Inverted bottle interval rule saves and silently never matches (shipped, PR #336)
 
 - Where: `settings/page.tsx:533` (minOz handler), `:544-557` (maxOz
   handler), `src/v3/engine/bottleIntervalRules.ts:10-24`.
@@ -798,8 +875,10 @@ small PR or rides along with the item named.
   inverted rules; the defaulter can swap min and max on read.
 - pr-grade: subagent (schema change is silent-failure code). L8, L9.
 
-### B2. Escape fires the drawer's cancel and its confirm dialog's dismiss together
+### B2. Escape fires the drawer's cancel and its confirm dialog's dismiss together (shipped, PR #334)
 
+- Status 2026-12-23: `EditWakeTimeDrawer.tsx` (PR #338) has its own
+  Escape listener. Nothing nests inside it today.
 - Where: `EventEditDrawerV3.tsx:265-275`, `ConfirmDialog.tsx:31-38`,
   also `BottomSheet.tsx:21-32`, `KebabMenu.tsx:21`.
 - Evidence: four copies of the same `window.addEventListener("keydown")`
@@ -811,7 +890,7 @@ small PR or rides along with the item named.
 - pr-grade: in-thread, then `/click-test`: open a projected nap, drag it
   past bedtime, press Escape in the confirm, expect the drawer still open.
 
-### B3. Putdown time is computed three ways, and the timeline differs
+### B3. Putdown time is computed three ways, and the timeline differs (shipped, PR #331)
 
 - Where: `NextEventCard.tsx:29`, `NextSleepPanel.tsx:38` (both
   `Math.max(0, start - lead)`), `expandPutdown.ts:43` (no clamp).
@@ -824,7 +903,7 @@ small PR or rides along with the item named.
   `docs/v3/RENDER_SPEC.md` and the engine's `putdown.ts` rule.
 - pr-grade: in-thread. L4: `expandPutdownBlocks` callers.
 
-### S6. `useTomorrowPlanState` ordering latch
+### S6. `useTomorrowPlanState` ordering latch (shipped, PR #337)
 
 - Where: `src/v3/hooks/useTomorrowPlanState.ts:58-66, 69-78, 84-98,
   100-113`.
@@ -966,16 +1045,17 @@ checked. They do not need work.
 
 ## Suggested order
 
-| Wave | Items | Why this order |
+| Wave | Items | State 2026-12-23 |
 |---|---|---|
-| 0 | P1, P2, L3, L1, L2, L5, L6, E3, T5, T6 | All sm, no behavior change, and they make every later PR cheaper to grade. P2 gets a dry run on B2. |
-| 1 (QOL) | B17, B18, B7 | Shipped 2026-11-05: PR #318 (7:00 rollover), PR #320 (retroactive bottles, R5.14), PR #319 (skippable naps, R3.11). Jake click-tested all three. |
-| 1a | B6 (shipped, #321), B2, B12, B8, B10 | The hot path next: Escape discarding edits, the crash (B12), the history index (a config deploy), and the rules hole. |
-| 1b | B11 (decide), B15, B14, B9, B16 | The rollover and tomorrow cluster, one `rolloverToToday`. Decide B11 first; B9's fix shape depends on it. |
-| 1c | B13 (decide), B5, B4, B1, B3 | Engine and dashboard. B13 is a DOMAIN.md decision before code. |
-| 2 | T1, T2, T3, E1, L7, P3, P4 | Test and lint infrastructure, the sweep's remaining passes, and the P3 bundle. |
-| 2b | B7, D1 | Domain change (naps can be skipped) and the spec rewrite. Both start in `DOMAIN.md`. |
-| 3 | S4, S2, S3, S7, S5, S6, H1 | Structural extractions, smallest blast radius first. Each lands as a hook or pure function with its own tests. |
-| 4 | S1, T4 | The drawer campaign. Scope doc, then six PRs. The step-back rule says to write the mental model of the drawer in plain English before PR one. |
+| 0 | P1, P2, L3, L1, L2, L5, L6, E3, T5, T6 | Not started. All sm, no behavior change. Still the cheapest next step, and P2 makes every later grade pick its own mode. |
+| 1 (QOL) | B17, B18, B7 | Shipped 2026-11-05: PR #318, PR #320, PR #319. |
+| 1a | B6, B2, B12, B8, B10 | Shipped: PR #321, PR #334, PR #335, PR #326, PR #333. B10 still needs the rules deploy. |
+| 1b | B11 (decide), B15, B14, B9, B16 | Shipped except the B11 decision: PR #339, PR #337, PR #330. |
+| 1c | B13 (decided), B5, B4, B1, B3 | Done: PR #340, PR #344, PR #339, PR #336, PR #331. |
+| 1d | F81, F88, F82, F90, F85, F84, F78 | In flight 2026-12-23, one session each. Bugs filed after this list was written. |
+| 2 | T1, T2, T3, E1, L7, P3, P4 | Not started. Test and lint infrastructure, the sweep's remaining passes, and the nine P4 rows still open. |
+| 2b | D1 | One section of eleven fixed. Decide per section against `ENGINE_MODEL.md`. |
+| 3 | S4, S2, S3, S5, H1 | Not started. Structural extractions, smallest blast radius first. S6 shipped, S7 is moot. |
+| 4 | S1 steps 2 to 6, T4 | The drawer campaign. Scope doc, then five PRs. The step-back rule says to write the mental model of the drawer in plain English before PR one. |
 
 Run `pnpm health` after each wave and read the delta table.
