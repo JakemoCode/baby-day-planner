@@ -2,7 +2,9 @@
 
 **Source**: Jake, 2026-05-19 — during §F3 click-test. "I hate 'wake up' as the only button on the screen as soon as onboarding is complete."
 
-**Status**: `pending`
+**Status**: `pending`. The lone "Start first day" button described below
+is gone: onboarding now previews the first day and creates it (PR #229).
+The orientation panel and coachmarks are still unbuilt.
 
 **What**: after a fresh §F3 onboarding submission, the user lands on the dashboard with just a single "Start first day" CTA centered on the page. There's no context about what the app does, what the timeline looks like once events are recorded, or what the next interaction should be after the day is started. A short tutorial (coachmarks, a guided tour, or a static "what to expect" panel) would orient a brand-new user.
 
