@@ -142,9 +142,14 @@ bedtime and the count is ignored.
 
 **A passed forecast that is deleted did not happen.** It stops
 counting, the slot is gone for today, and later forecasts keep
-their times: the most recent recorded feed is always the
-anchor, and a feed he does take later is logged and stands in
-for the nearest forecast as usual.
+their times. If he skipped the 10:10 and last ate at 7:10, the
+next forecast is still the 1:10. A feed he does take later is
+logged, and the bottles ahead carry on from it.
+
+**He has a bottle shortly after waking.** He is hungry first
+thing in the morning. If the wake time goes in late, the first
+bottle is not dropped and is not counted as already given: it
+is forecast again as a bottle still to come.
 
 **Bottles are numbered by when they happen, not when they were
 logged.** The Nth bottle of the day is simply whatever bottle

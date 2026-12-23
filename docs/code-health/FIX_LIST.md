@@ -39,7 +39,7 @@ seven (B10 to B16) and fifteen P3s, each P2 with a failing test. Two
 more came from daily use in November (B17, B18). The list is 18 bugs,
 two of them decisions, and the structural work.
 
-## Where it stands (2026-12-23, `origin/main` ae04cdd)
+## Where it stands (2026-12-23, `origin/main` ed631bf)
 
 Every item was re-checked against the code on main, not against PR
 titles. Of 45 items: 17 shipped, 3 moot, 3 partly done, 22 open. Every
@@ -67,14 +67,14 @@ Two shipped items still need something outside the code:
 
 The December sweep and its grades filed these as follow-ups. They live
 in `docs/v3/fast-follow/`, not here. This table tracks where each one
-stands at the end of 2026-12-23 (`origin/main` fc25e64).
+stands at the end of 2026-12-23 (`origin/main` ed631bf).
 
 | Item | What a parent sees | State on 2026-12-23 |
 |---|---|---|
 | F81 | Saving a forecast bottle silently replaces a different logged feed | Shipped: PR #353. With two phones, a second copy that lands in History cannot be deleted; Jake accepted that |
 | F88 | A slow save that was cancelled closes the next drawer and drops what was typed | Shipped: PR #346 |
 | F82 | A new sign-up logs a permission error, and one time in four the page fails to load | Shipped: PR #348 |
-| F90 | The Timeline draws the forecast bedtime on top of a logged late nap | Shipped: PR #351. The wake-window half is F93 |
+| F90 | The Timeline draws the forecast bedtime on top of a logged late nap | Shipped: PR #351, and PR #361 for the wake-window half (F93) |
 | F85 | A bottle interval like 187.5 is saved, and logging a forecast event can then be refused | Shipped: PR #350 |
 | F84 | Nothing (two copies of one input) | Shipped: PR #352 |
 | F78 | Four screens render text at the wrong size | Shipped: PR #349 |
@@ -83,10 +83,13 @@ stands at the end of 2026-12-23 (`origin/main` fc25e64).
 | F86 | A bedtime first logged after midnight empties today | waits on a design talk; unlikely in this household |
 | F87 | The day shifts when a phone changes time zone | waits on a design talk |
 | F80 | Changing wake time recalculates events that already passed | Jake chose not to fix |
-| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Two triggers: a feed at or after bedtime, and an earlier feed added after the fact | Reproduced, three triggers. No patch: scope doc first (PR #356, being reworked to Jake's answers), with F73, F92, F99 and F100 |
+| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Three triggers: a feed at or after bedtime, an earlier feed added after the fact, and a feed typed a few minutes ahead | Reproduced, three triggers. No patch: scope doc first (PR #356, being reworked to Jake's answers), with F73, F92, F99 and F100 |
 | F99 | One logged feed erases two passed forecasts | Same root as F97 |
 | F73 | Moving a forecast bottle hours later leaves a bottle nobody gave counted as fed | Reproduced by the triage. Same root as F97 |
 | F92 | A feed whose time was corrected can appear twice in History | Same root as F97 |
+| F93 | An "awake" band is drawn over a logged nap | Shipped: PR #361. Nap numbers that do not follow the clock are F102 |
+| F98 | Clearing a Settings number field saves 0 | Shipped: PR #362. Leftovers are F103, and the two-parents-one-field case is on F11 |
+| F102 | Naps can read Nap 1, Nap 3, Nap 4, and an owner assigned by nap number lands one nap off | Needs Jake: should nap numbers follow the clock, as bottle numbers do |
 | F100 | A logged dream feed stays "Dream Feed" after bedtime moves past it, stays out of the bottle chain, and a second "Dream Feed" can appear | Reproduced. Same family as F97. PR #359 fixed only the label being stored |
 
 F81, F97, F73, F92 and F99 are one problem: the app never stores which
@@ -98,13 +101,18 @@ sections 2, 5 and 7 carry them: editing a passed forecast edits that
 bottle and leaves nothing behind; a bottle added with + never replaces a
 forecast; a deleted bottle is gone and deleting one never changes
 another; one bottle per feed; bedtime is moved, never deleted. He called
-the first draft's matching rules overengineering, so the doc is being
-reworked to a simpler shape.
+the first draft's matching rules overengineering, so the doc was
+reworked to one rule: the past is fixed. Once the clock passes a
+forecast bottle it is a stored bottle, and only bottles ahead are
+forecast. He has since decided two more things. A wake time entered late
+does not drop the first bottle: it is forecast again. Deleting a skipped
+bottle leaves the next forecast where it was.
 
-The same sessions filed F91, F93 to F96 and F98 (a refused save shows
-no error, a wake window drawn over a logged nap, stale copy, a doc that
-disagrees with the code, the worktree hook path, a cleared Settings
-field saving 0). PR #345 re-checked the 33 older items against main and
+The same sessions filed F91 and F94 to F96 (a refused save shows no
+error, stale copy, a doc that disagrees with the code, the worktree hook
+path), then F101 and F103 to F105 (two wrong messages on Tomorrow after
+a refused save, Settings leftovers, a Tomorrow test that failed once,
+nap leftovers). PR #345 re-checked the 33 older items against main and
 retired 13.
 
 ## Verdict summary
@@ -1077,6 +1085,7 @@ checked. They do not need work.
 | 1d | F88, F82, F78, F90, F85, F84, F81 | Shipped 2026-12-23: PR #346, PR #348, PR #349, PR #351, PR #350, PR #352, PR #353. |
 | 1e | F97, F73, F92, F99, F89, F100 | Scope doc open (PR #356), being reworked to Jake's answers. Code follows it. PR #359 shipped F100's stored-label half. |
 | 1f | F83 (B11) | Shipped 2026-12-23: PR #358. |
+| 1g | F93, F98 | Shipped 2026-12-23: PR #361, PR #362. Both merged at 4/5 on Jake's say; the open findings are F102 and F11. |
 | 2 | T1, T2, T3, E1, L7, P3, P4 | Not started. Test and lint infrastructure, the sweep's remaining passes, and the nine P4 rows still open. |
 | 2b | D1 | One section of eleven fixed. Decide per section against `ENGINE_MODEL.md`. |
 | 3 | S4, S2, S3, S5, H1 | Not started. Structural extractions, smallest blast radius first. S6 shipped, S7 is moot. |
