@@ -18,7 +18,7 @@
 }
 
 .label {
-  font-size: var(--font-size-sm);
+  font-size: var(--text-sm);
   color: var(--color-muted);
 }
 
@@ -27,7 +27,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
-  font-size: var(--font-size-md);
+  font-size: var(--text-base);
   min-height: 40px;
 }
 

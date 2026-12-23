@@ -10,7 +10,7 @@
 }
 
 .heading {
-  font-size: var(--font-size-xl);
+  font-size: var(--text-xl);
   font-weight: 700;
   color: var(--color-fg);
   margin: 0;
@@ -18,7 +18,7 @@
 }
 
 .lead {
-  font-size: var(--font-size-md);
+  font-size: var(--text-base);
   color: var(--color-fg);
   margin: 0;
   text-align: center;
@@ -27,7 +27,7 @@
 
 .error {
   color: var(--color-danger);
-  font-size: var(--font-size-md);
+  font-size: var(--text-base);
   text-align: center;
   margin: 0;
 }
