@@ -52,7 +52,7 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
   const projected: Event[] = [];
   let cursor = wakeTime;
   // Slots can be logged out of clock order, so a later slot may end before an earlier one.
-  let loggedUntil = wakeTime;
+  let lastLogged: Event | undefined;
   // R3.11: set while slots that emit no nap are open. The emitted wake window keeps the real
   // previous sleep's end and slot number; `cursor` still advances through the
   // skipped nap's span so later naps keep their times, while bedtime anchors to ww.start.
@@ -66,7 +66,7 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
     const baseWw = wws[Math.min(n - 1, wws.length - 1)]!;
     // Short-nap adjustment: completed (measured) nap, not recorded annotation.
     const prevRecordedShort =
-      n > 1 && isShortRecordedNap(existingNapByKey.get(`nap_${n - 1}`), ctx);
+      existingNapByKey.has(`nap_${n - 1}`) && isShortRecordedNap(lastLogged, ctx);
     const wwMinutes = prevRecordedShort
       ? Math.max(0, baseWw - ctx.settings.shortNapAdjustmentMinutes)
       : baseWw;
@@ -120,8 +120,10 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
 
     if (existingNap) {
       // Use raw endTime (not render-time effectiveEndOf) so past naps don't stretch future WWs.
-      loggedUntil = Math.max(loggedUntil, endOfLogged(existingNap));
-      cursor = loggedUntil;
+      if (!lastLogged || endOfLogged(existingNap) > endOfLogged(lastLogged)) {
+        lastLogged = existingNap;
+      }
+      cursor = endOfLogged(lastLogged);
     } else {
       const napEnd = napStart + napLen;
       projected.push(

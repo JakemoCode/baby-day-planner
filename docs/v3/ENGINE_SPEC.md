@@ -106,7 +106,9 @@ at which point the next sleep IS bedtime.
   logged nap that ends after the current wake window starts, the
   cascade emits no forecast nap, the wake window runs on to the logged
   nap (as in R3.11), and bedtime counts from the latest logged nap's
-  end. A logged bedtime still ends the day where it was logged (R7.7).
+  end, with the short-nap cut (R3.7) read from that same nap. A nap
+  logged with no end counts as `defaultNapLengthMinutes` until it is
+  ended. A logged bedtime still ends the day where it was logged (R7.7).
 - **Why**: physiology, not configuration, ends the day. A baby who
   takes more naps than the configured array describes simply gets more
   cadence-extended projections; bedtime emerges when the threshold is
