@@ -10,6 +10,12 @@ import { hasType } from "../engine/helpers";
 const isBedtime = hasType("bedtime");
 const isBottle = hasType("bottle");
 
+/** A drawer save starts from the shown event, so the render-only label comes off here. */
+export function withoutDreamFeedLabel(event: Event): Event {
+  const { labelBeforeDreamFeed, ...stored } = event;
+  return labelBeforeDreamFeed === undefined ? event : { ...stored, label: labelBeforeDreamFeed };
+}
+
 export function applyDreamFeedLabel(events: Event[], settings: Settings): Event[] {
   if (!settings.dreamFeedEnabled) return events;
   const bedtime = events.find(isBedtime);
@@ -23,5 +29,7 @@ export function applyDreamFeedLabel(events: Event[], settings: Settings): Event[
     >((earliest, e) => (earliest === undefined || e.startTime < earliest.startTime ? e : earliest), undefined);
   if (!target) return events;
 
-  return events.map((e) => (e.id === target.id ? { ...e, label: "Dream Feed" } : e));
+  return events.map((e) =>
+    e.id === target.id ? { ...e, labelBeforeDreamFeed: e.label, label: "Dream Feed" } : e,
+  );
 }
