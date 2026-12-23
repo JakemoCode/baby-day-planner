@@ -8,8 +8,9 @@ import {
   aRecordedNap,
   aSettings,
 } from "../../__tests__/factories";
+import { makeDefaultSettings } from "../../firestore/settingsDefaults";
 import { NO_OWNER } from "../../schemas";
-import type { Event } from "../../schemas";
+import type { Event, Settings } from "../../schemas";
 import { projectDay } from "../projectDay";
 import { RULES as NAP_RULES } from "./naps";
 import { ALL_RULES } from "./index";
@@ -509,6 +510,11 @@ describe("Cascade invariant — wake_window/nap boundaries", () => {
       name: "R3.11 skipped nap_2 then recorded nap_3",
       skipped: ["nap_2"],
       actuals: [aRecordedNap({ eventKey: "nap_3", start: 12 * 60, end: 12 * 60 + 45 })],
+    },
+    {
+      name: "R3.1 logged nap_5 past the slot that would become bedtime",
+      skipped: [],
+      actuals: [aRecordedNap({ eventKey: "nap_5", start: 19 * 60, end: 19 * 60 + 45 })],
     },
   ])("$name: invariant holds and the chain has no gap", ({ skipped, actuals }) => {
     const out = projectDay(
@@ -1344,5 +1350,75 @@ describe("Start Nap Now mid-window — recorded nap absorbs the slot", () => {
     // ww_4 ends at the recorded nap start (15:35), not the projected start (16:20).
     const ww4 = out.find((e) => e.eventKey === "wake_window_4");
     expect(ww4?.endTime).toBe(15 * 60 + 35);
+  });
+});
+
+describe("R3.1: the forecast bedtime comes after every logged nap", () => {
+  const day = aDay({ wakeTime: 7 * 60 });
+  const appDefaults = makeDefaultSettings("child_test");
+  const run = (settings: Settings, actuals: Event[]) =>
+    projectDay({ day, settings, actuals, nowMinutes: 7 * 60 }, { rules: ALL_RULES });
+  const loggedNap = (slot: number, start: number, end: number) =>
+    aRecordedNap({ id: `recorded_nap_${slot}`, eventKey: `nap_${slot}`, start, end });
+  const span = (events: Event[], key: string) => {
+    const e = events.find((x) => x.eventKey === key);
+    return e ? [e.startTime, e.endTime] : undefined;
+  };
+
+  it("a logged nap_5 behind a nap_4 forecast that crosses the threshold moves bedtime past it", () => {
+    const out = run(appDefaults, [
+      loggedNap(3, 14 * 60 + 5, 14 * 60 + 50),
+      loggedNap(5, 17 * 60 + 20, 18 * 60 + 5),
+    ]);
+    expect(span(out, "nap_4")).toBeUndefined();
+    expect(span(out, "wake_window_4")).toEqual([14 * 60 + 50, 17 * 60 + 20]);
+    expect(span(out, "wake_window_6")).toEqual([18 * 60 + 5, 20 * 60 + 5]);
+    expect(span(out, "bedtime")?.[0]).toBe(20 * 60 + 5);
+  });
+
+  it("slots logged out of clock order count bedtime from the later nap", () => {
+    // Factory settings: the wake window after slot 5 is 150 min, so 20:15 + 150 = 22:45.
+    const out = run(aSettings(), [
+      loggedNap(4, 19 * 60 + 15, 20 * 60 + 15),
+      loggedNap(5, 16 * 60 + 30, 17 * 60 + 30),
+    ]);
+    expect(span(out, "bedtime")?.[0]).toBe(22 * 60 + 45);
+  });
+
+  it("a short nap logged inside a longer one counts bedtime from the longer one's end", () => {
+    const out = run(appDefaults, [
+      loggedNap(4, 17 * 60, 19 * 60),
+      loggedNap(5, 17 * 60 + 30, 18 * 60),
+    ]);
+    expect(span(out, "bedtime")?.[0]).toBe(21 * 60);
+  });
+
+  it("a logged nap in a later slot that ended before the last sleep leaves bedtime alone", () => {
+    const out = run(aSettings(), [loggedNap(7, 14 * 60 + 45, 15 * 60 + 45)]);
+    expect(span(out, "bedtime")?.[0]).toBe(19 * 60);
+  });
+
+  it.each([
+    { name: "app defaults", settings: appDefaults },
+    { name: "factory settings", settings: aSettings() },
+  ])("$name: one or two naps logged from 14:00 to 21:00, in any slots", ({ settings }) => {
+    const starts = Array.from({ length: 29 }, (_, i) => 14 * 60 + i * 15);
+    const slots = [1, 2, 3, 4, 5, 6, 7];
+    const naps = slots.flatMap((slot) =>
+      starts.map((start) => loggedNap(slot, start, start + settings.defaultNapLengthMinutes)),
+    );
+    const early: string[] = [];
+    const check = (actuals: Event[]) => {
+      const bedtime = run(settings, actuals).find((e) => e.type === "bedtime");
+      const lastEnd = Math.max(...actuals.map((e) => e.endTime!));
+      if (!bedtime || bedtime.startTime < lastEnd) {
+        early.push(actuals.map((e) => `${e.eventKey}@${e.startTime}`).join("+"));
+      }
+    };
+    for (const a of naps) {
+      check([a]);
+      for (const b of naps) if (a.eventKey < b.eventKey) check([a, b]);
+    }
+    expect(early).toEqual([]);
   });
 });
