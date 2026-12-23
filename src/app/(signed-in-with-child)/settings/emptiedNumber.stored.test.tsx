@@ -66,6 +66,29 @@ describe("Settings: a number field against the stored doc", () => {
     expect(stored!.defaultNapLengthMinutes).toBe(60);
   });
 
+  it("keeps a co-parent's change when the field is then backspaced to empty", async () => {
+    const input = await field("Default nap length (min)", 60);
+    await userEvent.click(input);
+    hold({ defaultNapLengthMinutes: 75 });
+    await waitFor(() => expect(input).toHaveValue(75));
+    await userEvent.type(input, "{Backspace}{Backspace}");
+    await userEvent.tab();
+    await settle();
+    expect(stored!.defaultNapLengthMinutes).toBe(75);
+  });
+
+  it("keeps the old value when digits are deleted down to a 0 that is refused", async () => {
+    hold({ defaultNapLengthMinutes: 120 });
+    const input = await field("Default nap length (min)", 120);
+    await userEvent.type(input, "{Delete}{Delete}", {
+      initialSelectionStart: 0,
+      initialSelectionEnd: 0,
+    });
+    await userEvent.tab();
+    await settle();
+    expect(stored!.defaultNapLengthMinutes).toBe(120);
+  });
+
   // Each held value differs from the default, so a reset shows.
   it.each([
     ["Default nap length (min)", "defaultNapLengthMinutes", 60],
