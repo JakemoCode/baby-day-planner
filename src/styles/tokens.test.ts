@@ -5,20 +5,20 @@ import { join } from "node:path";
 // A var() naming a missing property fails silently in the browser: the style just inherits.
 const SRC = join(__dirname, "..");
 
-const stripBlockComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "");
+// Only a CSS declaration or a quoted object key, so prose and ternaries do not count.
+function declaredIn(name: string, text: string): string[] {
+  const matches = name.endsWith(".css")
+    ? text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[{;])\s*(--[\w-]+)\s*:/g)
+    : text.matchAll(/[{,]\s*["'](--[\w-]+)["']\s*:/g);
+  return [...matches].map((m) => m[1]!);
+}
 
 function undeclaredVars(files: Record<string, string>): string[] {
-  const sources = Object.entries(files).map(
-    ([name, text]) => [name, stripBlockComments(text)] as const,
-  );
   // Any file may declare one: a shared CSS module or a component's `style` object.
-  const declared = new Set(
-    sources.flatMap(([, text]) =>
-      [...text.matchAll(/(?<![\w-])(--[\w-]+)["']?\s*:/g)].map((m) => m[1]!),
-    ),
-  );
-  return sources.flatMap(([name, text]) =>
-    [...text.matchAll(/var\(\s*(--[\w-]+)/g)]
+  const declared = new Set(Object.entries(files).flatMap(([name, text]) => declaredIn(name, text)));
+  // Uses are read from raw text: a stripper that misreads a string would hide them.
+  return Object.entries(files).flatMap(([name, text]) =>
+    [...text.matchAll(/var\(\s*(--[\w-]+)/gi)]
       .map((m) => m[1]!)
       .filter((property) => !declared.has(property))
       .map((property) => `${name}: ${property}`),
