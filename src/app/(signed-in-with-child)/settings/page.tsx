@@ -13,7 +13,7 @@ import {
   type BottleIntervalRulePatch,
   type OzRange,
 } from "@/v3/engine/bottleIntervalRules";
-import { makeDefaultSettings } from "@/v3/firestore/settingsDefaults";
+import { makeDefaultSettings, POSITIVE_FIELDS } from "@/v3/firestore/settingsDefaults";
 import { useLocalStorageString } from "@/v3/hooks/useLocalStorageString";
 import { useV3Settings } from "@/v3/hooks/useV3Settings";
 import { saveSettings } from "@/v3/repositories/settings";
@@ -376,7 +376,10 @@ function NumberRow({
   wholeMinutes?: boolean;
   help?: string;
 }) {
-  const atFocus = useRef(value);
+  const beforeEdit = useRef(value);
+  // What this edit has saved. `value` is no guide: it lags the save and moves for a co-parent too.
+  const sent = useRef<number>(undefined);
+  const refusesZero = (POSITIVE_FIELDS as readonly string[]).includes(id);
   return (
     <div className={styles.field}>
       <label htmlFor={id} className={styles.fieldLabel}>
@@ -387,15 +390,21 @@ function NumberRow({
         value={value}
         step={step ?? 1}
         min={0}
-        onFocus={() => (atFocus.current = value)}
+        onFocus={() => {
+          beforeEdit.current = value;
+          sent.current = undefined;
+        }}
         onText={(text) => {
           // Backspacing "180" saves 18 then 1 on the way, so empty puts back the earlier value.
           if (text === "") {
-            if (value !== atFocus.current) onChange(atFocus.current);
+            if (sent.current !== undefined) onChange(beforeEdit.current);
+            sent.current = undefined;
             return;
           }
           const n = Number(text);
-          if (Number.isFinite(n)) onChange(wholeMinutes === true ? toWholeMinutes(n) : n);
+          if (!Number.isFinite(n) || (refusesZero && n <= 0)) return;
+          sent.current = wholeMinutes === true ? toWholeMinutes(n) : n;
+          onChange(sent.current);
         }}
         className={styles.input}
       />

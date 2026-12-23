@@ -107,8 +107,8 @@ const MINUTE_FIELDS = [
   "defaultPumpDurationMinutes",
 ] as const;
 
-/** Settings once saved an emptied field as 0, which none of these can mean. */
-const POSITIVE_FIELDS = [
+/** 0 means nothing here, and Settings once saved an emptied field as 0. */
+export const POSITIVE_FIELDS = [
   "defaultNapLengthMinutes",
   "defaultPumpDurationMinutes",
   "defaultBottleIntervalMinutes",
