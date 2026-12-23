@@ -143,6 +143,8 @@ export type Event = {
    * that drops it writes `false`, since an update merges and would keep a stored `true`.
    */
   realizedForecast?: boolean;
+  /** Render-only: the label "Dream Feed" replaced. useDrawer restores it before a save. */
+  labelBeforeDreamFeed?: string;
   /** pump only. Per-side recorded output in ounces; session total = left + right. */
   pumpVolumeOz?: { left: number; right: number };
   /**

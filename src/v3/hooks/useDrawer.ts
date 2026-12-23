@@ -109,7 +109,7 @@ export function useDrawer({
     withRealizeTag({
       mode,
       source,
-      saved: withoutDreamFeedLabel(saved, forecast.projection),
+      saved: withoutDreamFeedLabel(saved),
       nowMinutes: currentLocalMinutes(),
       projection: forecast.projection,
       intervalMinutes: forecast.intervalMinutes,
