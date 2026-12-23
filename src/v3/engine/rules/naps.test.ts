@@ -1393,6 +1393,23 @@ describe("R3.1: the forecast bedtime comes after every logged nap", () => {
     expect(span(out, "bedtime")?.[0]).toBe(21 * 60);
   });
 
+  it("a short nap in a later slot that ended hours earlier does not shorten the window after a full nap", () => {
+    const out = run(aSettings(), [
+      loggedNap(4, 19 * 60 + 15, 20 * 60 + 15),
+      loggedNap(5, 16 * 60 + 30, 16 * 60 + 50),
+    ]);
+    expect(span(out, "bedtime")?.[0]).toBe(22 * 60 + 45);
+  });
+
+  it("a short last nap shortens the window though a later slot holds an earlier full nap", () => {
+    // 19:35 + 150 - 10 = 21:55.
+    const out = run(aSettings(), [
+      loggedNap(4, 19 * 60 + 15, 19 * 60 + 35),
+      loggedNap(5, 16 * 60 + 30, 17 * 60 + 30),
+    ]);
+    expect(span(out, "bedtime")?.[0]).toBe(21 * 60 + 55);
+  });
+
   it("a logged bedtime still ends the day with a nap logged after it", () => {
     const bedtime = aRecordedBedtime({ start: 21 * 60, end: 31 * 60 });
     const out = run(appDefaults, [bedtime, loggedNap(6, 22 * 60, 22 * 60 + 45)]);
