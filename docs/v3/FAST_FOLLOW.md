@@ -41,6 +41,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
 - [§F89](./fast-follow/grill/f89-record-button-on-a-far-off-event.md)
 - [§F92](./fast-follow/grill/f92-day-close-matches-forecast-by-first-saved-time.md)
+- [§F102](./fast-follow/grill/f102-nap-numbers-do-not-follow-the-clock.md)
 
 ## backlog/
 
@@ -60,12 +61,13 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F79](./fast-follow/backlog/f79-day-accent-text-contrast.md)
 - [§F80](./fast-follow/backlog/f80-wake-change-recalculates-past.md)
 - [§F91](./fast-follow/backlog/f91-refused-save-shows-no-error.md)
-- [§F93](./fast-follow/backlog/f93-wake-window-across-a-logged-nap.md)
 - [§F94](./fast-follow/backlog/f94-stale-copy-and-a-small-tap-target.md)
 - [§F95](./fast-follow/backlog/f95-context-md-disagrees-with-lifecycle.md)
 - [§F96](./fast-follow/backlog/f96-worktree-hooks-path-and-shared-emulator.md)
-- [§F98](./fast-follow/backlog/f98-cleared-settings-number-saves-zero.md)
 - [§F101](./fast-follow/backlog/f101-tomorrow-message-after-a-refused-save.md)
+- [§F103](./fast-follow/backlog/f103-settings-leftovers-from-f98.md)
+- [§F104](./fast-follow/backlog/f104-tomorrow-plan-test-failed-once.md)
+- [§F105](./fast-follow/backlog/f105-nap-leftovers-from-f93.md)
 
 ---
 

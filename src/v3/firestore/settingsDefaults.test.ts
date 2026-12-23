@@ -298,3 +298,31 @@ describe("withV3SettingsDefaults", () => {
     expect(withV3SettingsDefaults(null)).toBeNull();
   });
 });
+
+describe("normalizeSettingsDoc: a number saved by an emptied Settings field", () => {
+  it.each([
+    ["defaultNapLengthMinutes", 45],
+    ["defaultPumpDurationMinutes", 25],
+    ["defaultBottleIntervalMinutes", 180],
+    ["defaultBottleAmountOz", 6],
+    ["timelinePxPerHour", 120],
+  ] as const)("reads a %s of 0 or less as %s", (field, fallback) => {
+    for (const stored of [0, -5]) {
+      expect(normalizeSettingsDoc({ childId: "c", [field]: stored })[field]).toBe(fallback);
+    }
+  });
+
+  it("keeps a 0 where 0 is a choice", () => {
+    const out = normalizeSettingsDoc({
+      childId: "c",
+      shortNapThresholdMinutes: 0,
+      shortNapAdjustmentMinutes: 0,
+      putdownLeadMinutes: 0,
+      bottleChain: { bufferAfterWakeMinutes: 0 },
+    });
+    expect(out.shortNapThresholdMinutes).toBe(0);
+    expect(out.shortNapAdjustmentMinutes).toBe(0);
+    expect(out.putdownLeadMinutes).toBe(0);
+    expect(out.bottleChain.bufferAfterWakeMinutes).toBe(0);
+  });
+});
