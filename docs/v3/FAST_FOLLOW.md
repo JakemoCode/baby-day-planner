@@ -38,7 +38,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
 - [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
 - [§F89](./fast-follow/grill/f89-record-button-on-a-far-off-event.md)
-- [§F90](./fast-follow/grill/f90-forecast-bedtime-inside-a-running-nap.md)
 
 ## backlog/
 
@@ -56,7 +55,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F50](./fast-follow/backlog/f50-display-settings-font-size.md)
 - [§F51](./fast-follow/backlog/f51-overnight-bedtime-stitch.md)
 - [§F73](./fast-follow/backlog/f73-realize-absorb-identity.md)
-- [§F78](./fast-follow/backlog/f78-undefined-font-size-tokens.md)
 - [§F79](./fast-follow/backlog/f79-day-accent-text-contrast.md)
 - [§F80](./fast-follow/backlog/f80-wake-change-recalculates-past.md)
 - [§F84](./fast-follow/backlog/f84-settings-draft-number-input-twice.md)
