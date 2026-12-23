@@ -64,3 +64,4 @@
 - [§F74](./fast-follow/completed/f74-retire-bottlesperday-field.md)
 - [§F76](./fast-follow/completed/f76-pump-overlap-large-wake-move.md)
 - [§F77](./fast-follow/completed/f77-drawer-isself-bottle-key-collision.md)
+- [§F88](./fast-follow/completed/f88-abandoned-save-closes-next-drawer.md)
