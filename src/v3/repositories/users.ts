@@ -33,8 +33,13 @@ export async function addChildToUser(db: Firestore, uid: string, childId: string
   await updateDoc(userRef(db, uid), { childIds: arrayUnion(childId) });
 }
 
+/**
+ * Onboarding's local echo names a child the server does not have yet, and the
+ * rules deny a listener on it. The ack that follows changes only metadata.
+ */
 export function watchUser(db: Firestore, uid: string, cb: (user: User | null) => void): () => void {
-  return onSnapshot(userRef(db, uid), (snap) => {
+  return onSnapshot(userRef(db, uid), { includeMetadataChanges: true }, (snap) => {
+    if (snap.metadata.hasPendingWrites) return;
     cb(snap.exists() ? snap.data() : null);
   });
 }
