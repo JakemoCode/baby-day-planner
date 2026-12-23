@@ -1,6 +1,7 @@
 "use client";
 
 import { db } from "@/lib/firebase/client";
+import { useRef } from "react";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
 import { DraftNumberInput } from "@/v3/components/Settings/DraftNumberInput";
@@ -375,6 +376,7 @@ function NumberRow({
   wholeMinutes?: boolean;
   help?: string;
 }) {
+  const atFocus = useRef(value);
   return (
     <div className={styles.field}>
       <label htmlFor={id} className={styles.fieldLabel}>
@@ -385,7 +387,13 @@ function NumberRow({
         value={value}
         step={step ?? 1}
         min={0}
+        onFocus={() => (atFocus.current = value)}
         onText={(text) => {
+          // Backspacing "180" saves 18 then 1 on the way, so empty puts back the earlier value.
+          if (text === "") {
+            if (value !== atFocus.current) onChange(atFocus.current);
+            return;
+          }
           const n = Number(text);
           if (Number.isFinite(n)) onChange(wholeMinutes === true ? toWholeMinutes(n) : n);
         }}

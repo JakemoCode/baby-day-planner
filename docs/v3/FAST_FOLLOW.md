@@ -64,7 +64,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F94](./fast-follow/backlog/f94-stale-copy-and-a-small-tap-target.md)
 - [§F95](./fast-follow/backlog/f95-context-md-disagrees-with-lifecycle.md)
 - [§F96](./fast-follow/backlog/f96-worktree-hooks-path-and-shared-emulator.md)
-- [§F98](./fast-follow/backlog/f98-cleared-settings-number-saves-zero.md)
 - [§F101](./fast-follow/backlog/f101-tomorrow-message-after-a-refused-save.md)
 
 ---

@@ -107,6 +107,15 @@ const MINUTE_FIELDS = [
   "defaultPumpDurationMinutes",
 ] as const;
 
+/** Settings once saved an emptied field as 0, which none of these can mean. */
+const POSITIVE_FIELDS = [
+  "defaultNapLengthMinutes",
+  "defaultPumpDurationMinutes",
+  "defaultBottleIntervalMinutes",
+  "defaultBottleAmountOz",
+  "timelinePxPerHour",
+] as const;
+
 /** `firestore.rules` refuses a forecast event whose start time is not a whole minute. */
 function roundStoredMinutes(settings: Settings): void {
   for (const field of MINUTE_FIELDS) settings[field] = wholeMinutes(settings[field]);
@@ -161,7 +170,8 @@ export function makeDefaultSettings(childId: string): Settings {
  *    deliberate 80 values are preserved)
  * 3. wakeWindowsMinutes below MIN_WAKE_WINDOW_MINUTES are raised to it
  * 4. bottleIntervalRules with maxOz below minOz get maxOz raised to it
- * 5. decimal minute values are rounded to whole minutes
+ * 5. the POSITIVE_FIELDS holding 0 or less get their default
+ * 6. decimal minute values are rounded to whole minutes
  */
 export function normalizeSettingsDoc(raw: unknown): Settings {
   const input = raw as Partial<Settings>;
@@ -196,6 +206,10 @@ export function normalizeSettingsDoc(raw: unknown): Settings {
       normalizeBottleIntervalRule(rule, {}),
     ),
   };
+
+  for (const field of POSITIVE_FIELDS) {
+    if (!(merged[field] > 0)) merged[field] = DEFAULTS[field];
+  }
 
   roundStoredMinutes(merged);
 
