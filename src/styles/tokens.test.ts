@@ -54,6 +54,18 @@ describe("design tokens", () => {
   });
 
   it.each([
+    ["a commented-out style object", '// const s = { "--text-md": "1rem" };\n'],
+    ["a doc comment example", '/** `style={{ "--text-md": x }}` */\n'],
+  ])("does not count %s as a declaration", (_, ts) => {
+    expect(undeclaredVars({ ...use, "b.ts": ts })).toEqual(["a.css: --text-md"]);
+  });
+
+  it("sees a var() with a comment before the name", () => {
+    const css = ".a {\n  font-size: var(/* md */ --text-md);\n}\n";
+    expect(undeclaredVars({ "a.css": css })).toEqual(["a.css: --text-md"]);
+  });
+
+  it.each([
     ["a rule", { "b.css": ":root {\n  --text-md: 1rem;\n}\n" }],
     ["a style object", { "b.tsx": 'const s = { "--text-md": "1rem" };\n' }],
   ])("accepts a property declared by %s", (_, declaring) => {
