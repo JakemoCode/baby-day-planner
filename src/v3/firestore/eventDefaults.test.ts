@@ -96,3 +96,10 @@ describe("withV3EventDefaults", () => {
     expect(without.pumpVolumeOz).toBeUndefined();
   });
 });
+
+describe("withV3EventDefaults — decimal minutes", () => {
+  it("rounds a stored start and end to whole minutes", () => {
+    const out = withV3EventDefaults({ type: "nap", startTime: 540.5, endTime: 586.25 });
+    expect(out).toMatchObject({ startTime: 541, endTime: 586 });
+  });
+});
