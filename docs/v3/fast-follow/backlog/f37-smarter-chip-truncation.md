@@ -18,8 +18,8 @@ slightly smaller font to fit.
 
 **Why fast-follow**: cosmetic; CSS-standard behavior. Not blocking.
 
-**Estimated effort**: 0.5 day (per-chip ResizeObserver already in
-InstantChip for the wrap detection — extend the same effect to also
-measure and toggle a `data-near-fit` attribute).
+**Estimated effort**: 0.5 day. The label is now in `InstantRow`, and
+PR #338 removed the per-chip ResizeObserver, so the measurement would be
+new code that toggles a `data-near-fit` attribute.
 
 
