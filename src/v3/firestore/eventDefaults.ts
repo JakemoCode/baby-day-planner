@@ -34,7 +34,11 @@ export function withV3EventDefaults(input: Partial<Event>): Event {
     lifecycle: migratedLifecycle ?? input.lifecycle ?? projectedLifecycle(),
   };
 
-  if (input.endTime !== undefined) out.endTime = Math.round(input.endTime);
+  if (input.endTime !== undefined) {
+    // A block stored under half a minute must not round to zero length, which cannot be saved.
+    const least = input.endTime > (input.startTime ?? 0) ? out.startTime + 1 : out.startTime;
+    out.endTime = Math.max(least, Math.round(input.endTime));
+  }
   if (input.amountOz !== undefined) out.amountOz = input.amountOz;
   if (input.realizedForecast !== undefined) out.realizedForecast = input.realizedForecast;
   if (input.pumpVolumeOz !== undefined) out.pumpVolumeOz = input.pumpVolumeOz;
