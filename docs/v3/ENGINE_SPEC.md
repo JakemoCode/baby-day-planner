@@ -100,15 +100,19 @@ at which point the next sleep IS bedtime.
   — when N exceeds the configured array, the **last value repeats**.
 - Slot-keyed real naps (`nap_N` eventKey) anchor slot N regardless of
   N vs `wakeWindowsMinutes.length` — reality wins per DOMAIN.md §1.
-- A forecast bedtime comes after every logged nap (DOMAIN.md §3: the
-  cascade carries on from whenever he next actually sleeps). When the
-  next forecast nap would cross the threshold but a later slot holds a
-  logged nap that ends after the current wake window starts, the
-  cascade emits no forecast nap, the wake window runs on to the logged
-  nap (as in R3.11), and bedtime counts from the latest logged nap's
-  end, with the short-nap cut (R3.7) read from that same nap. A nap
-  logged with no end counts as `defaultNapLengthMinutes` until it is
-  ended. A logged bedtime still ends the day where it was logged (R7.7).
+- The cascade meets logged naps in clock order, whatever slots they were
+  logged in: the earliest logged nap stands in the lowest logged slot.
+- A forecast nap gives way to the next logged nap when it would end after
+  that nap starts, or would cross the threshold before it (DOMAIN.md
+  §3: the cascade carries on from whenever he next actually sleeps). The
+  cascade then emits no forecast nap and the wake window runs on to the
+  logged nap (as in R3.11). A logged nap that ended before the current
+  wake window starts does not count. So no wake window or forecast nap
+  crosses a logged nap, and a forecast bedtime counts from the latest logged nap's end,
+  with the short-nap cut (R3.7) read from that same nap. A nap logged
+  with no end counts as `defaultNapLengthMinutes` until it is ended.
+- A logged bedtime still ends the day where it was logged, and the last
+  wake window ends at it even if a nap is logged later (R7.7).
 - **Why**: physiology, not configuration, ends the day. A baby who
   takes more naps than the configured array describes simply gets more
   cadence-extended projections; bedtime emerges when the threshold is
@@ -140,6 +144,9 @@ owner forward but lets the cascade compute times.
 ### R3.4 Wake window ends exactly at the next nap's start
 
 For each (WW_N, Nap_N) pair, `ww_N.endTime === nap_N.startTime`. Always.
+The wake window before a logged nap carries that nap's number, except when
+the window opened at a slot that emitted no nap (R3.1, R3.11): it then
+keeps that slot's number, and no `wake_window_N` is emitted for the nap.
 
 - **Why**: visual continuity. Any gap reads as "a slice of unstructured
   time" which doesn't exist in this model.

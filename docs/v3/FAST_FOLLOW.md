@@ -60,7 +60,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F79](./fast-follow/backlog/f79-day-accent-text-contrast.md)
 - [§F80](./fast-follow/backlog/f80-wake-change-recalculates-past.md)
 - [§F91](./fast-follow/backlog/f91-refused-save-shows-no-error.md)
-- [§F93](./fast-follow/backlog/f93-wake-window-across-a-logged-nap.md)
 - [§F94](./fast-follow/backlog/f94-stale-copy-and-a-small-tap-target.md)
 - [§F95](./fast-follow/backlog/f95-context-md-disagrees-with-lifecycle.md)
 - [§F96](./fast-follow/backlog/f96-worktree-hooks-path-and-shared-emulator.md)

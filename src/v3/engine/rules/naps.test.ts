@@ -284,6 +284,12 @@ describe("R3.7 — short recorded nap shortens the FOLLOWING wake window", () =>
 
 describe("R3.6 — inverted nap data collapses the wake window to zero", () => {
   it("with a recorded nap_2 BEFORE the previous nap ended, ww_2 is zero-length (not inverted)", () => {
+    const recordedNap1 = aRecordedNap({
+      id: "actual_nap_1",
+      eventKey: "nap_1",
+      start: 9 * 60,
+      end: 10 * 60,
+    });
     // nap_1 ends at 10:00; recorded nap_2 starts at 9:30 → ww_2 clamped to zero-length.
     const recordedNap2 = aRecordedNap({
       id: "actual_nap_2_inverted",
@@ -298,7 +304,7 @@ describe("R3.6 — inverted nap data collapses the wake window to zero", () => {
         wakeWindowsMinutes: [120, 90],
         defaultNapLengthMinutes: 60,
       }),
-      actuals: [recordedNap2],
+      actuals: [recordedNap1, recordedNap2],
     });
 
     const out = projectDay(
@@ -529,6 +535,96 @@ describe("Cascade invariant — wake_window/nap boundaries", () => {
     assertInvariant(out, 7 * 60);
     assertContiguousToBedtime(out, 7 * 60);
   });
+
+  // R3.4, R3.5: slot numbers can disagree with the clock, and the baby is still never awake
+  // during a nap.
+  function awakeOverlaps(events: Event[]): string[] {
+    const windows = events.filter((e) => e.type === "wake_window" && e.endTime! > e.startTime);
+    const others = events.filter((e) => e.type === "nap" || e.type === "wake_window");
+    return windows.flatMap((ww) =>
+      others
+        .filter((e) => e !== ww && e.startTime < ww.endTime! && e.endTime! > ww.startTime)
+        .map((e) => `${ww.eventKey} over ${e.eventKey}`),
+    );
+  }
+  const appDefaults = makeDefaultSettings("child_test");
+  const runLogged = (settings: Settings, actuals: Event[]) =>
+    projectDay(
+      { day: aDay({ wakeTime: 7 * 60 }), settings, actuals, nowMinutes: 7 * 60 },
+      { rules: ALL_RULES },
+    );
+  const logged = (slot: number, start: number, length = 45) =>
+    aRecordedNap({
+      id: `recorded_nap_${slot}`,
+      eventKey: `nap_${slot}`,
+      start,
+      end: start + length,
+    });
+  // Each sleep and each awake stretch in clock order; zero-length windows draw nothing.
+  const chain = (events: Event[]) =>
+    events
+      .filter((e) => e.type === "nap" || (e.type === "wake_window" && e.endTime! > e.startTime))
+      .sort((a, b) => a.startTime - b.startTime)
+      .map((e) => [e.eventKey, e.startTime, e.endTime]);
+  const loggedBedtime = aRecordedBedtime({ start: 19 * 60 + 30, end: 31 * 60 });
+
+  it("R3.5 an early nap in slot 4: the window ends at it and the day carries on from it", () => {
+    // App defaults: nap_1 is forecast 8:35 to 9:20. Awake from 10:45, slot 5's window is 120 min.
+    const out = runLogged(appDefaults, [logged(4, 10 * 60)]);
+    expect(awakeOverlaps(out)).toEqual([]);
+    expect(chain(out).slice(2, 6)).toEqual([
+      ["wake_window_2", 9 * 60 + 20, 10 * 60],
+      ["nap_4", 10 * 60, 10 * 60 + 45],
+      ["wake_window_5", 10 * 60 + 45, 12 * 60 + 45],
+      ["nap_5", 12 * 60 + 45, 13 * 60 + 30],
+    ]);
+  });
+
+  it("R3.4 two logged naps in swapped slots: each window ends at its own slot's nap", () => {
+    const out = runLogged(appDefaults, [logged(1, 11 * 60), logged(2, 8 * 60 + 30)]);
+    expect(awakeOverlaps(out)).toEqual([]);
+    expect(chain(out).slice(0, 4)).toEqual([
+      ["wake_window_2", 7 * 60, 8 * 60 + 30],
+      ["nap_2", 8 * 60 + 30, 9 * 60 + 15],
+      ["wake_window_1", 9 * 60 + 15, 11 * 60],
+      ["nap_1", 11 * 60, 11 * 60 + 45],
+    ]);
+  });
+
+  it("R3.5 a logged bedtime with a nap in a later slot: the last window starts at that nap's end", () => {
+    // App defaults: nap_4 is forecast 16:20 to 17:05, and slot 5 leaves no room before 18:00.
+    const out = runLogged(appDefaults, [logged(6, 18 * 60), loggedBedtime]);
+    expect(awakeOverlaps(out)).toEqual([]);
+    expect(chain(out).slice(-3)).toEqual([
+      ["wake_window_5", 17 * 60 + 5, 18 * 60],
+      ["nap_6", 18 * 60, 18 * 60 + 45],
+      ["wake_window_7", 18 * 60 + 45, 19 * 60 + 30],
+    ]);
+  });
+
+  it.each([
+    { name: "app defaults, forecast bedtime", settings: appDefaults, bedtime: [] as Event[] },
+    { name: "app defaults, logged bedtime", settings: appDefaults, bedtime: [loggedBedtime] },
+    { name: "factory settings, forecast bedtime", settings: aSettings(), bedtime: [] as Event[] },
+    { name: "factory settings, logged bedtime", settings: aSettings(), bedtime: [loggedBedtime] },
+  ])("R3.4 one or two naps logged in any slots, $name: no window overlaps", (scenario) => {
+    const starts = Array.from({ length: 21 }, (_, i) => 8 * 60 + i * 30);
+    const naps = [1, 2, 3, 4, 5, 6].flatMap((slot) => starts.map((start) => logged(slot, start)));
+    const overlapping: string[] = [];
+    const check = (actuals: Event[]) => {
+      const out = runLogged(scenario.settings, [...actuals, ...scenario.bedtime]);
+      const found = awakeOverlaps(out);
+      if (found.length > 0) {
+        const day = actuals.map((e) => `${e.eventKey}@${e.startTime}`).join("+");
+        overlapping.push(`${day}: ${found.join(", ")}`);
+      }
+    };
+    for (const a of naps) {
+      check([a]);
+      for (const b of naps) if (a.eventKey < b.eventKey) check([a, b]);
+    }
+    expect(overlapping).toEqual([]);
+  });
 });
 
 describe("R3.11: a skipped nap slot emits no nap; its wake window runs on to the next sleep", () => {
@@ -608,6 +704,15 @@ describe("R3.11: a skipped nap slot emits no nap; its wake window runs on to the
     );
     expect(span(out, "nap_3")).toEqual([12 * 60, 12 * 60 + 45]);
     expect(span(out, "wake_window_2")).toEqual([10 * 60, 12 * 60]);
+  });
+
+  it("R3.7: a short nap shortens the window right after it, not the one after a skipped slot", () => {
+    // nap_1 ends 09:20: nap_2's span is 09:20 + (150 - 10) = 11:40 to 12:40, then a full 180.
+    const out = run(
+      ["nap_2"],
+      [aRecordedNap({ eventKey: "nap_1", start: 9 * 60, end: 9 * 60 + 20 })],
+    );
+    expect(span(out, "nap_3")?.[0]).toBe(15 * 60 + 40);
   });
 
   it("skipping a slot that would become bedtime changes nothing", () => {
@@ -1446,9 +1551,45 @@ describe("R3.1: the forecast bedtime comes after every logged nap", () => {
     expect(Math.max(...windows.map((e) => e.endTime!))).toBe(21 * 60);
   });
 
-  it("a logged nap in a later slot that ended before the last sleep leaves bedtime alone", () => {
+  it("R7.7: naps logged on both sides of a logged bedtime: the last window ends at bedtime", () => {
+    const bedtime = aRecordedBedtime({ start: 18 * 60 + 30, end: 31 * 60 });
+    const out = run(appDefaults, [
+      loggedNap(5, 14 * 60, 14 * 60 + 45),
+      loggedNap(6, 15 * 60 + 30, 16 * 60 + 15),
+      bedtime,
+      loggedNap(7, 19 * 60, 19 * 60 + 45),
+    ]);
+    expect(span(out, "wake_window_7")).toEqual([16 * 60 + 15, 18 * 60 + 30]);
+  });
+
+  it("R7.7: a window that ends at bedtime keeps its own number when slots are swapped", () => {
+    const bedtime = aRecordedBedtime({ start: 19 * 60, end: 31 * 60 });
+    const out = run(appDefaults, [
+      loggedNap(1, 20 * 60, 20 * 60 + 45),
+      loggedNap(2, 9 * 60, 9 * 60 + 45),
+      bedtime,
+    ]);
+    expect(span(out, "wake_window_2")).toEqual([7 * 60, 9 * 60]);
+    expect(span(out, "wake_window_1")).toEqual([9 * 60 + 45, 19 * 60]);
+  });
+
+  it("a nap logged inside another logged nap, in a later slot, removes no later forecast", () => {
+    // Factory settings: awake from 10:00, so nap_2 is forecast 12:15 and nap_3 15:30.
+    const out = run(aSettings(), [
+      loggedNap(1, 9 * 60, 10 * 60),
+      loggedNap(4, 9 * 60 + 20, 9 * 60 + 40),
+    ]);
+    expect(span(out, "nap_2")).toEqual([12 * 60 + 15, 13 * 60 + 15]);
+    expect(span(out, "nap_3")).toEqual([15 * 60 + 30, 16 * 60 + 30]);
+  });
+
+  it("a nap logged in a later slot before the next forecast nap stands in for it", () => {
+    // Factory settings: nap_3 was forecast 15:30, inside the logged nap. Awake from 15:45,
+    // the window after slot 7 is 150 min, so 18:15.
     const out = run(aSettings(), [loggedNap(7, 14 * 60 + 45, 15 * 60 + 45)]);
-    expect(span(out, "bedtime")?.[0]).toBe(19 * 60);
+    expect(span(out, "nap_3")).toBeUndefined();
+    expect(span(out, "wake_window_3")).toEqual([13 * 60 + 15, 14 * 60 + 45]);
+    expect(span(out, "bedtime")?.[0]).toBe(18 * 60 + 15);
   });
 
   it.each([

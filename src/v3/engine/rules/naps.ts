@@ -41,20 +41,28 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
   // Recorded bedtime pins the cascade terminator; no projected bedtime is emitted past it.
   const manualBedtime = existing.find((e) => isBedtime(e) && !isProjected(e));
 
+  const bedtimeReached = (time: number) =>
+    manualBedtime !== undefined && time >= manualBedtime.startTime;
+
   const skipped = new Set(ctx.day.suppressedNapKeys);
 
   const endOfLogged = (nap: Event) => nap.endTime ?? nap.startTime + napLen;
-  const loggedNapAhead = (n: number, awakeSince: number) =>
-    [...existingNapByKey].some(
-      ([key, nap]) => Number(key.slice("nap_".length)) > n && endOfLogged(nap) > awakeSince,
-    );
+  // Parents can log naps out of slot order. The earliest logged nap by the clock stands in the
+  // lowest logged slot, so the walk below meets them in the order they happened.
+  const byClock = [...existingNapByKey.values()].sort(
+    (a, b) => a.startTime - b.startTime || slotOf(a) - slotOf(b),
+  );
+  const logged = byClock
+    .map(slotOf)
+    .sort((a, b) => a - b)
+    .map((slot, i) => ({ slot, nap: byClock[i]! }));
 
   const projected: Event[] = [];
-  let cursor = wakeTime;
-  // The latest-ending real sleep, the night first. Slots can be logged out of clock order,
-  // so the previous slot may not hold it.
+  // The latest-ending sleep so far, the night first. One logged nap can end inside another,
+  // so the nap just walked may not hold it.
   let lastSleep = { end: wakeTime, short: false };
-  // R3.11: set while slots that emit no nap are open. The emitted wake window keeps the real
+  let cursor = wakeTime;
+  // R3.11: set while skipped slots are open. The emitted wake window keeps the real
   // previous sleep's end and slot number; `cursor` still advances through the
   // skipped nap's span so later naps keep their times, while bedtime anchors to ww.start.
   let openWw: { n: number; start: number } | undefined;
@@ -65,80 +73,92 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
   for (let n = 1; n <= HARD_CAP; n++) {
     // Repeat the last configured WW beyond wws.length — physiology ends the day, not config.
     const baseWw = wws[Math.min(n - 1, wws.length - 1)]!;
-    // Short-nap adjustment: completed (measured) nap, not recorded annotation.
-    const prevRecordedShort = existingNapByKey.has(`nap_${n - 1}`) && lastSleep.short;
-    const wwMinutes = prevRecordedShort
-      ? Math.max(0, baseWw - ctx.settings.shortNapAdjustmentMinutes)
-      : baseWw;
+    // R3.7: only the window right after the short nap shrinks, so not across a skipped slot.
+    const wwMinutes =
+      lastSleep.short && !openWw
+        ? Math.max(0, baseWw - ctx.settings.shortNapAdjustmentMinutes)
+        : baseWw;
 
     const wwStart = cursor;
-    const ww = openWw ?? { n, start: wwStart };
+    const occupied = logged[0]?.slot === n;
+    // R3.4: the window before a logged nap carries that nap's number, unless it opened at a
+    // slot that emitted no nap (R3.1, R3.11).
+    const ww = openWw ?? { n: occupied ? slotOf(logged[0]!.nap) : n, start: wwStart };
 
-    // No orphan WWs past recorded bedtime; an open skipped-slot WW closes at it.
-    if (manualBedtime && wwStart >= manualBedtime.startTime) {
-      if (openWw) projected.push(buildWakeWindow(ctx, ww.n, ww.start, manualBedtime.startTime));
+    // R7.7: a logged bedtime ends the walk. The window still open closes at it, though a nap
+    // may be logged after it.
+    if (bedtimeReached(wwStart) || (occupied && bedtimeReached(logged[0]!.nap.startTime))) {
+      if (!bedtimeReached(ww.start)) {
+        projected.push(buildWakeWindow(ctx, ww.n, ww.start, manualBedtime!.startTime));
+      }
       break;
     }
 
-    const napKey = `nap_${n}`;
-    const existingNap = existingNapByKey.get(napKey);
-
-    // Clamp recorded nap start to wwStart (R3.6 inversion guard: user may have shifted nap before WW end).
-    const napStart = existingNap ? Math.max(ww.start, existingNap.startTime) : wwStart + wwMinutes;
-
-    // Cascade terminator (DOMAIN §1/§3): a PROJECTED nap ends the day —
-    // becoming bedtime — when it would either end after bedtimeThreshold
-    // (the next sleep IS bedtime), or leave no room for a proper wake
-    // window before an authoritative manual bedtime (gap < the following
-    // WW's configured length; subsumes the old "extends INTO bedtime"
-    // suppression). Both run whether bedtime is projected or manual — a
-    // manual bedtime only changes WHERE the terminator lands. Recorded
-    // naps pass through (reality wins).
-    const projectedNapEnd = napStart + napLen;
-    if (!existingNap) {
+    if (!occupied) {
+      // Cascade terminator (DOMAIN §1/§3): a PROJECTED nap ends the day —
+      // becoming bedtime — when it would either end after bedtimeThreshold
+      // (the next sleep IS bedtime), or leave no room for a proper wake
+      // window before an authoritative manual bedtime (gap < the following
+      // WW's configured length; subsumes the old "extends INTO bedtime"
+      // suppression). Both run whether bedtime is projected or manual — a
+      // manual bedtime only changes WHERE the terminator lands. Recorded
+      // naps pass through (reality wins).
+      const napStart = wwStart + wwMinutes;
+      const napEnd = napStart + napLen;
       const followingWw = wws[Math.min(n, wws.length - 1)]!;
       const crowdsManualBedtime =
-        manualBedtime !== undefined && manualBedtime.startTime - projectedNapEnd < followingWw;
-      const endsDay = projectedNapEnd > threshold || crowdsManualBedtime;
-      // A forecast bedtime waits for every logged nap: awake time runs from the last real sleep.
-      const loggedNapFirst = endsDay && !manualBedtime && loggedNapAhead(n, ww.start);
-      if (endsDay && !loggedNapFirst) {
-        // Bedtime counts the wake window from the real last sleep (ww.start), not from a
-        // skipped slot's projected end, so skipping the last nap brings bedtime earlier (R3.11).
-        projected.push(...terminateCascade(ctx, ww, ww.start + wwMinutes, manualBedtime));
-        break;
-      }
-      if (loggedNapFirst || skipped.has(napKey)) {
-        openWw = ww;
-        cursor = projectedNapEnd;
+        manualBedtime !== undefined && manualBedtime.startTime - napEnd < followingWw;
+      const endsDay = napEnd > threshold || crowdsManualBedtime;
+      // R3.1: the next logged nap is the sleep that happened, so a forecast that would run into
+      // it, or end the day before it, gives way. A nap over before this window opened, or logged
+      // after a logged bedtime, does not count.
+      const next = logged.find(({ nap }) => endOfLogged(nap) > ww.start);
+      const loggedNapFirst =
+        next !== undefined &&
+        !bedtimeReached(next.nap.startTime) &&
+        (endsDay || napEnd > next.nap.startTime);
+
+      if (!loggedNapFirst) {
+        if (endsDay) {
+          // Bedtime counts the wake window from the real last sleep (ww.start), not from a
+          // skipped slot's projected end, so skipping the last nap brings bedtime earlier (R3.11).
+          projected.push(...terminateCascade(ctx, ww, ww.start + wwMinutes, manualBedtime));
+          break;
+        }
+        cursor = napEnd;
+        if (skipped.has(`nap_${n}`)) {
+          openWw = ww;
+          continue;
+        }
+        projected.push(
+          buildWakeWindow(ctx, ww.n, ww.start, napStart),
+          projectedEvent({
+            ctx,
+            id: `proj_nap_${n}`,
+            eventKey: `nap_${n}`,
+            type: "nap",
+            kind: "block",
+            startTime: napStart,
+            endTime: napEnd,
+            label: `Nap ${n}`,
+          }),
+        );
+        openWw = undefined;
+        lastSleep = { end: napEnd, short: false };
         continue;
       }
+      while (logged[0] !== next) logged.shift();
+      n = next.slot;
     }
 
-    projected.push(buildWakeWindow(ctx, ww.n, ww.start, napStart));
+    const { nap } = logged.shift()!;
+    // R3.6: a nap that starts before the last sleep ends leaves a zero-length window.
+    projected.push(buildWakeWindow(ctx, ww.n, ww.start, Math.max(ww.start, nap.startTime)));
     openWw = undefined;
-
-    if (existingNap) {
-      // Use raw endTime (not render-time effectiveEndOf) so past naps don't stretch future WWs.
-      const end = endOfLogged(existingNap);
-      if (end > lastSleep.end) lastSleep = { end, short: isShortRecordedNap(existingNap, ctx) };
-      cursor = lastSleep.end;
-    } else {
-      const napEnd = napStart + napLen;
-      projected.push(
-        projectedEvent({
-          ctx,
-          id: `proj_nap_${n}`,
-          eventKey: napKey,
-          type: "nap",
-          kind: "block",
-          startTime: napStart,
-          endTime: napEnd,
-          label: `Nap ${n}`,
-        }),
-      );
-      cursor = napEnd;
-    }
+    // Use raw endTime (not render-time effectiveEndOf) so past naps don't stretch future WWs.
+    const end = endOfLogged(nap);
+    if (end > lastSleep.end) lastSleep = { end, short: isShortRecordedNap(nap, ctx) };
+    cursor = lastSleep.end;
   }
 
   return [...existing, ...projected];
@@ -189,6 +209,10 @@ function buildProjectedBedtime(ctx: Context, start: number, settings: Settings):
     endTime: nextDayAt(settings.defaultWakeTime),
     label: "Bedtime",
   });
+}
+
+function slotOf(nap: Event): number {
+  return Number(nap.eventKey.slice("nap_".length));
 }
 
 function isShortRecordedNap(nap: Event, ctx: Context): boolean {
