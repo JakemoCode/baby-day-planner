@@ -49,7 +49,8 @@
   color: var(--color-fg-soft);
   border: 1px solid var(--color-border);
 }
-.statusPill[data-status="draft"] {
+.statusPill[data-status="draft"],
+.statusPill[data-status="changed"] {
   /* Draft = something to act on; mix the warm honey/warning tint
    * directly with surface (white) instead of bg (cream) so the pill
    * sits proud of the page background instead of blending in. */

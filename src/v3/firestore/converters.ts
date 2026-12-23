@@ -39,7 +39,16 @@ function passthrough<T extends object>(): FirestoreDataConverter<T> {
 
 export const v3TemplateConverter = passthrough<OwnershipTemplate>();
 
-export const v3TomorrowPlanConverter = passthrough<TomorrowPlan>();
+/** A plan never confirmed holds only `pendingEdits`: saving an edit cannot tell, so it writes no status. */
+export const v3TomorrowPlanConverter: FirestoreDataConverter<TomorrowPlan> = {
+  toFirestore: (data) => data,
+  fromFirestore: (snap: QueryDocumentSnapshot, opts?: SnapshotOptions) => ({
+    status: "draft",
+    ownerOverrides: {},
+    extras: [],
+    ...(snap.data(opts) as Pick<TomorrowPlan, "childId" | "date"> & Partial<TomorrowPlan>),
+  }),
+};
 
 export const v3ChildConverter = passthrough<Child>();
 

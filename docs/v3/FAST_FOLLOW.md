@@ -36,7 +36,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F14](./fast-follow/grill/f14-settings-defaults-audit.md)
 - [§F35](./fast-follow/grill/f35-named-multi-templates.md)
 - [§F41](./fast-follow/grill/f41-onboarding-tutorial.md)
-- [§F83](./fast-follow/grill/f83-tomorrow-autosave-on-user-edit.md)
 - [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
 - [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
 - [§F89](./fast-follow/grill/f89-record-button-on-a-far-off-event.md)

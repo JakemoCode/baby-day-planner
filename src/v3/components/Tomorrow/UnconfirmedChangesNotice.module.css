@@ -1,0 +1,30 @@
+.notice {
+  position: sticky;
+  top: 0;
+  z-index: 20; /* over the timeline (11), under the header (30) */
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  /* Reaches the screen edges, so the timeline does not show beside it. */
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) 0;
+  padding: var(--space-3) var(--space-4);
+  background: color-mix(in srgb, var(--color-warning) 18%, var(--color-surface));
+  border-bottom: 1px solid var(--color-border-strong);
+}
+
+.message,
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--line-normal);
+  color: var(--color-fg);
+}
+
+.error {
+  font-weight: var(--weight-semibold);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}
