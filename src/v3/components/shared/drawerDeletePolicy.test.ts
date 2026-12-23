@@ -185,6 +185,21 @@ describe("drawerDestructiveAction", () => {
     ).toBe("reset");
   });
 
+  it("is reset for a forecast bottle saved while another feed held its time's id", () => {
+    expect(
+      drawerDestructiveAction(
+        ev({
+          type: "bottle",
+          id: "recorded_bottle_t540_2",
+          eventKey: "bottle_2",
+          startTime: 540,
+          lifecycle: recorded(540),
+        }),
+        opts,
+      ),
+    ).toBe("reset");
+  });
+
   // A FAB-created one-off bottle has a uuid id, not the deterministic recorded_bottle_t* — truly delete.
   it("is delete for a user-added one-off bottle (uuid id)", () => {
     expect(

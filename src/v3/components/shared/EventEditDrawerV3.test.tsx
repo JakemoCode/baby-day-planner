@@ -875,6 +875,11 @@ describe("EventEditDrawerV3", () => {
       await editTimeBeside(recordedAt(8 * 60 + 5, "bottle_2"));
       expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
     });
+
+    it("flags a corrected feed that still holds the new time's doc id (ADR-0007)", async () => {
+      await editTimeBeside({ ...recordedAt(8 * 60 + 5), startTime: 8 * 60 + 12 });
+      expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
+    });
   });
 
   it("shows no validation and locks the form while a save is in flight", async () => {
