@@ -51,7 +51,7 @@ was this feed". Parts 5, 10 and 11 are sound and stay.
 | "leave it" (the 10:10 is deleted at 11:00, his last feed was 7:10: should the next bottle come sooner than 1:10?) | It stays 1:10. The 6 hour gap is decided. |
 | "it doesn't remove the bottle, it reforecasts it [...] he'll have a bottle shortly after waking up" (woke 7:45, entered at 8:00) | The first bottle becomes a bottle still to come: 8:10. |
 
-`DOMAIN.md` sections 2 and 5 carry these answers since PR #360, except the last two.
+`DOMAIN.md` sections 2 and 5 carry these answers since PR #360 and PR #363.
 
 ## 3 Where the code overflows the model
 
@@ -257,9 +257,7 @@ The spike, sweep and tests are local files in the main checkout,
   `CONTEXT.md` (a bottle set for later stays `recorded`, which closes F95)
   and the bottle paragraph in `AGENTS.md`. It fixes the comment at
   `forecastSnapshot.ts:29`: F85 ended half-minute intervals.
-- `DOMAIN.md` needs three edits first: a line each for rows 7 and 8, and in
-  section 2 "stands in for the nearest forecast as usual" goes. It
-  contradicts "It never replaces a forecast" above it.
+- `DOMAIN.md` needs one edit first: a line for row 7.
 
 ## 7 Contaminated data
 
