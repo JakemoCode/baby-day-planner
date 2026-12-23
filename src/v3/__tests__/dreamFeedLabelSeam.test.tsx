@@ -1,7 +1,7 @@
 /**
- * Seam test for DOMAIN.md §5: "Dream Feed" is a render-time label and is never saved. The REAL drawer and
- * useDrawer write into a store keyed by doc id, over the REAL projectDay and
- * renderProjection, on a new household's settings with dream feed switched on.
+ * Seam test for DOMAIN.md §5: "Dream Feed" is a render-time label, not saved on an ordinary
+ * bottle. The REAL drawer and useDrawer write into a store keyed by doc id, over the REAL
+ * projectDay and renderProjection, on a new household's settings with dream feed switched on.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,19 +113,18 @@ describe("seam: bedtime moved past a bottle that was showing Dream Feed (DOMAIN 
 
   const BOTTLE_AT = 19 * 60;
 
-  it("saves the number the bottle was added with, not the label it was showing", async () => {
+  it("saves the number the bottle has in the day, not the label it was showing", async () => {
     const day = openDay();
     await day.setBedtime("18:30");
     await day.addBottle("19:00");
-    const added = day.storedBottleLabels();
     expect(day.labelAt(BOTTLE_AT)).toBe("Dream Feed");
 
     await day.editBottleAt(BOTTLE_AT, { "Amount (oz)": "4" });
-    expect(day.storedBottleLabels()).toEqual(added);
+    expect(day.storedBottleLabels()).toEqual(["Bottle 5"]);
     expect(day.labelAt(BOTTLE_AT)).toBe("Dream Feed");
 
     await day.editBottleAt(BOTTLE_AT, { "Start time": "19:05" });
-    expect(day.storedBottleLabels()).toEqual(added);
+    expect(day.storedBottleLabels()).toEqual(["Bottle 5"]);
   });
 
   it("shows an ordinary bottle once bedtime is moved past it", async () => {

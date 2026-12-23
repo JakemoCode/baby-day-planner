@@ -94,7 +94,7 @@ describe("seam: the number stored for a bottle that shows Dream Feed", () => {
     vi.useRealTimers();
   });
 
-  it("an amount edit keeps the stored number of a bottle logged from its forecast", async () => {
+  it("an amount edit stores the number on screen, not the key slot, for a logged forecast", async () => {
     const day = openDay();
     await day.setBedtime("18:30");
     // The 7:10 and 10:10 feeds are left as forecast; the 13:10 one is logged.
@@ -106,6 +106,7 @@ describe("seam: the number stored for a bottle that shows Dream Feed", () => {
 
     await day.editBottleAt(19 * 60, { "Amount (oz)": "5" });
 
-    expect(day.storedLabelAt(19 * 60)).toBe("Bottle 4");
+    // Fifth on screen: the 16:10 forecast is back, since a post-bedtime feed absorbs none.
+    expect(day.storedLabelAt(19 * 60)).toBe("Bottle 5");
   });
 });

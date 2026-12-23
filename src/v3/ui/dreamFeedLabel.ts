@@ -6,7 +6,7 @@
 
 import type { Event, Settings } from "../schemas";
 import { hasType } from "../engine/helpers";
-import { isDreamFeed } from "../lib/eventConventions";
+import { computeRenumber } from "../engine/rules/bottles";
 
 const isBedtime = hasType("bedtime");
 const isBottle = hasType("bottle");
@@ -14,12 +14,13 @@ const isBottle = hasType("bottle");
 const DREAM_FEED_LABEL = "Dream Feed";
 
 /**
- * A drawer save starts from the shown event. Give the bottle back the number it was
- * added with, so the render-only label never reaches a doc.
+ * A drawer save starts from the shown event. Give the bottle back the R5.4 number this
+ * label replaced, so the render-only label never reaches a doc.
  */
-export function withoutDreamFeedLabel(event: Event): Event {
-  if (!isBottle(event) || isDreamFeed(event) || event.label !== DREAM_FEED_LABEL) return event;
-  return { ...event, label: event.eventKey.replace("bottle_", "Bottle ") };
+export function withoutDreamFeedLabel(event: Event, shown: readonly Event[]): Event {
+  if (event.label !== DREAM_FEED_LABEL) return event;
+  const numbered = computeRenumber([...shown]).get(event.id);
+  return numbered ? { ...event, label: numbered.label } : event;
 }
 
 export function applyDreamFeedLabel(events: Event[], settings: Settings): Event[] {

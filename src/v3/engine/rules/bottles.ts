@@ -301,7 +301,7 @@ const RuleRenumberBottlesChronologically: Rule = {
  * recorded number) for projected bottles, or the unchanged pinned key for
  * recorded bottles.
  */
-function computeRenumber(events: Event[]): Map<string, { eventKey: string; label: string }> {
+export function computeRenumber(events: Event[]): Map<string, { eventKey: string; label: string }> {
   const all = bottlesByStartTime(events);
   let maxRecorded = 0;
   for (const b of all) {
