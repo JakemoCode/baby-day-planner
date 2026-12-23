@@ -101,6 +101,12 @@ export function useDrawer({
     setDrawer({ open: false });
   };
 
+  // A write can land after its drawer was cancelled and another opened. Every open
+  // stores a new object, so identity tells them apart even for the same event.
+  const closeOwnDrawer = () => {
+    setDrawer((current) => (current === drawer ? { open: false } : current));
+  };
+
   // R5.14: the one site that sets or clears `realizedForecast`.
   const realize = (mode: "create" | "edit", source: Event, saved: Event): Event =>
     withRealizeTag({
@@ -139,7 +145,7 @@ export function useDrawer({
         // Bottles key the override by chronological position (§F66 / ADR-0007);
         // naps/wake/bedtime key by their stable eventKey.
         await setOwnerOverride(ownerOverrideKeyFor(event), event.owner);
-        setDrawer({ open: false });
+        closeOwnDrawer();
         return;
       }
       if (!isActual) {
@@ -154,7 +160,7 @@ export function useDrawer({
       const created = drawer.open ? realize("create", drawer.template, event) : event;
       await (saveNewEvent ?? saveEvent)(created);
     }
-    setDrawer({ open: false });
+    closeOwnDrawer();
   };
 
   // Returns true only when owner changed AND all other fields are identical.
@@ -179,7 +185,7 @@ export function useDrawer({
         if (s.matches(event)) await s.apply(event);
       }
     }
-    setDrawer({ open: false });
+    closeOwnDrawer();
   };
 
   return { drawer, openCreate, openEdit, close, onSave, onDelete };
