@@ -4,6 +4,7 @@ import { useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
+import { DraftNumberInput } from "@/v3/components/Settings/DraftNumberInput";
 import { InviteCoParentSection } from "@/v3/components/Settings/InviteCoParentSection";
 import { OwnersConfigEditor } from "@/v3/components/Settings/OwnersConfigEditor";
 import {
@@ -29,6 +30,7 @@ import type {
 } from "@/v3/schemas";
 import { MIN_WAKE_WINDOW_MINUTES } from "@/v3/schemas";
 import { newEventId } from "@/v3/lib/newEventId";
+import { wholeMinutes as toWholeMinutes } from "@/v3/lib/wholeMinutes";
 import { formatHM24 } from "@/v3/ui/time";
 import styles from "./page.module.css";
 import { useCurrentChild } from "@/v3/context/ChildProvider";
@@ -379,15 +381,14 @@ function NumberRow({
       <label htmlFor={id} className={styles.fieldLabel}>
         {label}
       </label>
-      <input
+      <DraftNumberInput
         id={id}
-        type="number"
         value={value}
         step={step ?? 1}
         min={0}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange(wholeMinutes === true ? Math.round(n) : n);
+        onText={(text) => {
+          const n = Number(text);
+          if (Number.isFinite(n)) onChange(wholeMinutes === true ? toWholeMinutes(n) : n);
         }}
         className={styles.input}
       />
@@ -417,7 +418,7 @@ function WakeWindowInput({
       onChange={(e) => {
         const text = e.target.value;
         setDraft(text);
-        if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(Number(text));
+        if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(toWholeMinutes(Number(text)));
       }}
       onBlur={() => setDraft(null)}
       className={styles.repeaterInputFlex}
@@ -492,7 +493,7 @@ function PumpTimesRow({
       }
       const n = Number(raw);
       if (!Number.isFinite(n) || n <= 0) return s;
-      return { ...s, durationMinutes: n };
+      return { ...s, durationMinutes: toWholeMinutes(n) };
     });
     onChange(next);
   };
@@ -510,12 +511,12 @@ function PumpTimesRow({
             onChange={(e) => setTime(i, parseTime(e.target.value))}
             className={styles.repeaterInputFlex}
           />
-          <input
-            type="number"
+          <DraftNumberInput
+            key={value.length} // Rows have no id, so a changed count drops any open edit.
             min={1}
             placeholder={String(defaultDuration)}
             value={s.durationMinutes ?? ""}
-            onChange={(e) => setDuration(i, e.target.value)}
+            onText={(text) => setDuration(i, text)}
             aria-label={`Pump ${i + 1} duration (min) — leave blank for default`}
             className={styles.repeaterInputSm}
           />
@@ -615,12 +616,15 @@ function BottleIntervalRulesRow({
             onChange={(oz) => updateRange(i, { ...rule, maxOz: oz })}
           />
           <span className={styles.repeaterText}>oz →</span>
-          <input
-            type="number"
+          <DraftNumberInput
+            key={`interval-${value.length}`}
             step={5}
             min={1}
             value={rule.intervalMinutes}
-            onChange={(e) => update(i, { intervalMinutes: Math.max(1, Number(e.target.value)) })} // ≤0 would cause engine cascade loops
+            // ≤0 would cause engine cascade loops
+            onText={(text) =>
+              update(i, { intervalMinutes: Math.max(1, toWholeMinutes(Number(text))) })
+            }
             aria-label={`Rule ${i + 1} interval minutes`}
             className={styles.repeaterInputMd}
           />
@@ -902,20 +906,19 @@ function DailyRecurringEditor({
               <label htmlFor={`recur-${item.id}-duration`} className={styles.fieldLabel}>
                 Duration (min)
               </label>
-              <input
+              <DraftNumberInput
                 id={`recur-${item.id}-duration`}
-                type="number"
                 min={1}
                 placeholder="instant"
                 value={item.durationMinutes ?? ""}
-                onChange={(e) => {
-                  const raw = e.target.value;
+                onText={(raw) => {
                   if (raw === "") {
                     removeField(i, "durationMinutes");
                     return;
                   }
                   const n = Number(raw);
-                  if (Number.isFinite(n) && n > 0) update(i, { durationMinutes: n });
+                  if (Number.isFinite(n) && n > 0)
+                    update(i, { durationMinutes: toWholeMinutes(n) });
                 }}
                 className={styles.input}
               />

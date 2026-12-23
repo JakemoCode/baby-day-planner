@@ -7,6 +7,7 @@
  */
 
 import { normalizeBottleIntervalRule } from "../engine/bottleIntervalRules";
+import { wholeMinutes } from "../lib/wholeMinutes";
 import { MIN_WAKE_WINDOW_MINUTES, type PumpSession, type Settings } from "../schemas";
 
 /** Schema fallback for `Settings.defaultWakeTime` — 7:00 AM as TimeMin.
@@ -108,18 +109,18 @@ const MINUTE_FIELDS = [
 
 /** `firestore.rules` refuses a forecast event whose start time is not a whole minute. */
 function roundStoredMinutes(settings: Settings): void {
-  for (const field of MINUTE_FIELDS) settings[field] = Math.round(settings[field]);
+  for (const field of MINUTE_FIELDS) settings[field] = wholeMinutes(settings[field]);
   const roundDuration = <T extends { durationMinutes?: number }>(item: T): T =>
     item.durationMinutes === undefined
       ? item
-      : { ...item, durationMinutes: Math.round(item.durationMinutes) };
-  settings.wakeWindowsMinutes = settings.wakeWindowsMinutes.map(Math.round);
-  settings.bottleChain.bufferAfterWakeMinutes = Math.round(
+      : { ...item, durationMinutes: wholeMinutes(item.durationMinutes) };
+  settings.wakeWindowsMinutes = settings.wakeWindowsMinutes.map(wholeMinutes);
+  settings.bottleChain.bufferAfterWakeMinutes = wholeMinutes(
     settings.bottleChain.bufferAfterWakeMinutes,
   );
   settings.bottleIntervalRules = settings.bottleIntervalRules.map((rule) => ({
     ...rule,
-    intervalMinutes: Math.round(rule.intervalMinutes),
+    intervalMinutes: wholeMinutes(rule.intervalMinutes),
   }));
   settings.pumpTimes = settings.pumpTimes.map(roundDuration);
   settings.dailyRecurring = settings.dailyRecurring.map(roundDuration);

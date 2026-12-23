@@ -25,7 +25,8 @@ export function withV3EventDefaults(input: Partial<Event>): Event {
     eventKey: input.eventKey ?? "",
     type: (input.type ?? "extra") as EventType,
     kind: deriveKind(input),
-    startTime: input.startTime ?? 0,
+    // Events logged from decimal settings can hold fractions, which the next forecast inherits.
+    startTime: Math.round(input.startTime ?? 0),
     label: input.label ?? "",
     hasPutdown: input.hasPutdown ?? false,
     // owner is required; pre-existing docs missing the field migrate to NO_OWNER on read.
@@ -33,7 +34,7 @@ export function withV3EventDefaults(input: Partial<Event>): Event {
     lifecycle: migratedLifecycle ?? input.lifecycle ?? projectedLifecycle(),
   };
 
-  if (input.endTime !== undefined) out.endTime = input.endTime;
+  if (input.endTime !== undefined) out.endTime = Math.round(input.endTime);
   if (input.amountOz !== undefined) out.amountOz = input.amountOz;
   if (input.realizedForecast !== undefined) out.realizedForecast = input.realizedForecast;
   if (input.pumpVolumeOz !== undefined) out.pumpVolumeOz = input.pumpVolumeOz;

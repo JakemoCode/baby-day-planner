@@ -1,5 +1,5 @@
 # §F85: Settings saved decimal minutes
 
-Shipped. Settings rounds minute fields on entry and repairs stored decimals on
-read, so forecast events get whole-minute start times again. Ounce fields keep
-quarter ounces.
+Shipped. Every minute input in Settings saves whole minutes and keeps the typed
+text until blur. Stored decimals are repaired on read, both in Settings and in
+event start and end times. Ounce fields keep quarter ounces.
