@@ -23,6 +23,13 @@ Replace with: explicit **Save** button at section or page level + a transient su
 - Visible success state on commit (toast or inline, accessibility-wired with role="status")
 - Discard / reset path for in-progress edits
 
+**Added 2026-12-23, from PR #362's grade (F98)**: because every keystroke
+saves, an abandoned edit has to be undone by a second write. If both
+parents edit the same number within seconds and one empties the box and
+taps away, that undo puts the old value over the other parent's new one
+(`settings/page.tsx`, `NumberRow`). Before PR #362 the same moment saved
+a 0. An explicit Save removes the undo, and this case with it.
+
 ---
 
 

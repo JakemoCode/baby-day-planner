@@ -75,8 +75,20 @@ of the scope doc:
 - "Deleting bedtime doesn't make sense, just moving the bedtime start
   time. Deleting naps is real."
 - A copy that lands in History stays as it is.
+- A wake time entered late (woke 7:45, entered at 8:00), should the
+  7:55 first bottle be dropped: "no, but it doesn't remove the bottle,
+  it reforecasts it - he's hungry first thing in the morning so until we
+  stop feeding him bottles and thus stop using the app, he'll have a
+  bottle shortly after waking up".
+- Deleting a skipped bottle (the 10:10 deleted at 11:00, last feed
+  7:10): the next forecast stays at 1:10. "leave it".
+- "all the extra activity sounds good": deleting a bottle and editing a
+  passed forecast that is not stored yet are refused with no connection;
+  a passed forecast stays where it was when a nap is logged over it
+  later; the dashboard shows "No activity soon" when the next event is
+  more than 30 minutes away.
 
-`DOMAIN.md` sections 2, 5 and 7 carry these. The + answer reverses
+`DOMAIN.md` sections 2, 5 and 7 carry these, apart from the last bullet, which the scope doc holds. The + answer reverses
 PR #320's behavior (ENGINE_SPEC R5.14), where a bottle logged after the
 fact removes the forecast just before it. The code still does that
 until the bottle work lands.

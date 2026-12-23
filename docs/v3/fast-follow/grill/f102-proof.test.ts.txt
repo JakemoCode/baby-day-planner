@@ -1,0 +1,64 @@
+/**
+ * Seam test (R3.1 into R3.12): a forecast nap that gave way to a logged nap leaves no slot
+ * for the FAB, so the nap that happened before the logged one must not be numbered after it.
+ */
+
+import { describe, expect, it } from "vitest";
+import { buildCreateTemplate } from "../components/shared/createEventTemplate";
+import { projectDay } from "../engine/projectDay";
+import { makeDefaultSettings } from "../firestore/settingsDefaults";
+import { withRealizeTag } from "../lib/realizeForecast";
+import type { Event } from "../schemas";
+import { aDay, aRecordedNap } from "./factories";
+
+describe("R3.12: a nap logged before a logged nap whose forecast gave way", () => {
+  const settings = makeDefaultSettings("child_test");
+  const now = 11 * 60;
+  // Wake edited to 7:30: nap_1 is forecast 9:05 to 9:50, and Nap 2 was logged at 9:40.
+  const day = aDay({ wakeTime: 7 * 60 + 30 });
+  const nap2 = aRecordedNap({
+    id: "recorded_nap_2",
+    eventKey: "nap_2",
+    label: "Nap 2",
+    start: 9 * 60 + 40,
+    end: 10 * 60 + 25,
+  });
+  const project = (actuals: Event[]) => projectDay({ day, settings, actuals, nowMinutes: now });
+
+  const logFromFab = (start: number, end: number): Event => {
+    const projection = project([nap2]);
+    const source = buildCreateTemplate({
+      type: "nap",
+      dayId: day.id,
+      actuals: [nap2],
+      settings,
+      nowMinutes: now,
+      projected: projection,
+    });
+    return withRealizeTag({
+      mode: "create",
+      source,
+      saved: {
+        ...source,
+        startTime: start,
+        endTime: end,
+        lifecycle: { state: "completed", committedAt: now },
+      },
+      projection,
+      nowMinutes: now,
+      intervalMinutes: 180,
+    });
+  };
+
+  it("the first nap of the day, logged second, is Nap 1", () => {
+    const saved = logFromFab(8 * 60 + 45, 9 * 60 + 25);
+    expect([saved.eventKey, saved.label]).toEqual(["nap_1", "Nap 1"]);
+  });
+
+  it("with two naps logged, the next forecast is Nap 3 after wake window 3", () => {
+    const out = project([nap2, logFromFab(8 * 60 + 45, 9 * 60 + 25)]);
+    const next = out.find((e) => e.id.startsWith("proj_nap_"));
+    // Awake from 10:25, wake window 3 is 110 min.
+    expect([next?.eventKey, next?.startTime]).toEqual(["nap_3", 12 * 60 + 15]);
+  });
+});
