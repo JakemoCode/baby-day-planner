@@ -10,6 +10,10 @@ not up to date** (stale / offline / disconnected) and neutral when
 current — a passive status color, not an interactive control. The
 `onRefresh` prop already exists on `SyncStatusIcon` but is intentionally
 left unwired; `AppShell` renders `<SyncStatusIcon />` with no handler.
+
+**Label is wrong today** (triage, 2026-12-23): the icon reads "tap to
+retry" and "tap to refresh", and tapping does nothing. F94 carries the
+copy fix.
 The red/neutral state can drive off the existing `useSyncStatus()`
 `online` / `lastSyncedAt` signals already in the component.
 
