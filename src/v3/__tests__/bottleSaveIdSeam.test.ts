@@ -58,7 +58,7 @@ function openDay() {
 
   const loggedFeeds = () =>
     [...stored.values()].map((e) => [e.startTime, e.amountOz]).sort((a, b) => a[0]! - b[0]!);
-  return { stored, shown, moveBottle, loggedFeeds };
+  return { shown, moveBottle, loggedFeeds };
 }
 
 describe("seam: saving a forecast bottle onto a time an edited feed was first logged at", () => {
@@ -82,32 +82,6 @@ describe("seam: saving a forecast bottle onto a time an edited feed was first lo
     ]);
     const morning = day.shown().filter((e) => e.startTime < 12 * 60);
     expect(morning.map((e) => [e.startTime, e.amountOz])).toEqual([
-      [540, 6],
-      [560, 4],
-    ]);
-  });
-
-  it("saving the same forecast twice stores one feed (ADR-0007)", async () => {
-    const day = openDay();
-    await day.moveBottle(10 * 60 + 10, 9 * 60, 4);
-    await day.moveBottle(9 * 60, 9 * 60 + 20, 4);
-    const before = new Map(day.stored);
-    await day.moveBottle(7 * 60 + 10, 9 * 60, 6);
-    const [rekeyed] = [...day.stored.keys()].filter((id) => !before.has(id));
-
-    // The retry: the forecast is still on screen while its first save is already stored.
-    const source = { ...day.stored.get(rekeyed!)!, id: "proj_bottle_t430", startTime: 430 };
-    const { result } = renderHook(() =>
-      useDrawer({
-        saveEvent: (e) => void day.stored.set(e.id, e),
-        deleteOptimistic: vi.fn(),
-        forecast: { projection: [...day.stored.values()], intervalMinutes: 180 },
-      }),
-    );
-    act(() => result.current.openEdit(source));
-    await act(() => result.current.onSave({ ...source, startTime: 540 }));
-
-    expect(day.loggedFeeds()).toEqual([
       [540, 6],
       [560, 4],
     ]);

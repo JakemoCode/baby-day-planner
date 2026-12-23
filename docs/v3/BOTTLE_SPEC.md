@@ -187,11 +187,17 @@ What #303 delivered, against the planned steps:
   day's events as the server holds them. Bottle docs are created only when absent: a
   moved `recorded_bottle_t<T>` keeps its id and must not be overwritten. The dream feed
   is not saved. A day that never opened has no forecast to save.
-- A forecast saved onto a time whose id a moved feed still holds (§F81): both feeds are
-  kept. `docIdForSave` (`eventConventions.ts`) is the one rule for the id a drawer or
-  End nap save writes. A stored doc at that id with a different start time is another
-  feed, so the save takes `recorded_bottle_t<T>_2`, `_3` and so on. One with the same
-  start time is the same feed, so saving twice still writes one doc.
+- **Revised (§F81): a saved forecast bottle gets its own id**, `recorded_bottle_t<T>_<uuid>`,
+  as §4 decided. A moved feed keeps its id, so an id made from the time alone could replace
+  another feed, and a check for that fails on a phone that has not synced. `docIdForSave`
+  (`eventConventions.ts`) is the one rule for the id a drawer or End nap save writes. The
+  day-close freeze still writes `recorded_bottle_t<T>`, so phones closing a day converge.
+  The cost is a feed stored twice, where one copy used to replace the other, in two cases:
+  two phones save the same forecast before either hears from the other, or a phone saves a
+  forecast at its own time and that save reaches the server after another phone closed the
+  day and froze it. The first can be deleted from the timeline; the second stays in History,
+  which is read-only. A replaced feed could not be recovered at all.
+  Once synced, the drawer refuses the second save (within 10 minutes of a logged bottle).
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
   recompute every render; the cascade is idempotent. Projections never persist
   except the one day-close freeze.

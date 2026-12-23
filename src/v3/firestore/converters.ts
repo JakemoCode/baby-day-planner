@@ -86,13 +86,13 @@ export const v3EventConverter: FirestoreDataConverter<Event> = {
   // Write seam guard (§F59 / BOTTLE_SPEC §3.1): projections are ephemeral and must
   // never be persisted with their engine-emitted `proj_` id — that was the
   // zombie/flicker class. A projection must be *realized* (re-keyed via
-  // recordedIdForEvent) before it reaches Firestore. Throwing here makes
+  // docIdForSave) before it reaches Firestore. Throwing here makes
   // "persisted ⇒ realized" hold by construction, so isEngineEmittedId is
   // ground-truth rather than a heuristic.
   toFirestore: (data) => {
     if (typeof data.id === "string" && isEngineEmittedId(data.id)) {
       throw new Error(
-        `Refusing to persist an unrealized projection (${data.id}). Realize via recordedIdForEvent first.`,
+        `Refusing to persist an unrealized projection (${data.id}). Realize via docIdForSave first.`,
       );
     }
     return data;

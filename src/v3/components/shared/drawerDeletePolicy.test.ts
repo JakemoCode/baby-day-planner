@@ -185,12 +185,12 @@ describe("drawerDestructiveAction", () => {
     ).toBe("reset");
   });
 
-  it("is reset for a forecast bottle saved while another feed held its time's id", () => {
+  it("is reset for a forecast bottle saved under its own id", () => {
     expect(
       drawerDestructiveAction(
         ev({
           type: "bottle",
-          id: "recorded_bottle_t540_2",
+          id: "recorded_bottle_t540_3f0c9a52-7b1e-4d53-9c1e-2a6f5d0b7e11",
           eventKey: "bottle_2",
           startTime: 540,
           lifecycle: recorded(540),

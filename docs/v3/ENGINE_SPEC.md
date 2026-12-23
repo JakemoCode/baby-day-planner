@@ -513,9 +513,8 @@ before it stays as a second feed. The drawer decides the tag
 | Time-edit of any recorded bottle | the nearest forecast slot in the projection recomputed without the doc | the create rule above holds at the new time, which for a `recorded_bottle_t<T>` doc may be after now (it began as a forecast); otherwise, or with no such projection, it is set to `false` (an update merges, so a deleted key would keep `true`) |
 
 A recorded bottle does not store which slot it stands in for, and its
-`recorded_bottle_t<T>` id names the time it was first saved, not a slot.
-If another feed still holds that id, the save takes the next free
-`recorded_bottle_t<T>_<n>` (BOTTLE_SPEC §7), read the same way everywhere.
+`recorded_bottle_t<T>_<uuid>` id (before §F81, `recorded_bottle_t<T>`)
+names the time it was first saved, not a slot.
 Recomputing the projection without the doc brings that slot back.
 
 A slot at or after the new time is taken by the re-seed, so it needs no

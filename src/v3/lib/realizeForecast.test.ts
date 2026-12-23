@@ -173,8 +173,10 @@ describe("R5.14 withRealizeTag: moving a slot", () => {
     expect(editRecorded(doc, 16 * 60 + 40, PROJECTION).realizedForecast).toBe(true);
   });
 
-  it("a realized forecast doc whose id was taken when it was saved stays tagged past now", () => {
-    const doc = bottle("recorded_bottle_t990_2", 16 * 60 + 30, { realizedForecast: true });
+  it("a realized forecast doc saved under its own id stays tagged past now", () => {
+    const doc = bottle("recorded_bottle_t990_3f0c9a52-7b1e-4d53-9c1e-2a6f5d0b7e11", 16 * 60 + 30, {
+      realizedForecast: true,
+    });
     expect(editRecorded(doc, 16 * 60 + 40, PROJECTION).realizedForecast).toBe(true);
   });
 

@@ -1,5 +1,7 @@
 /** Canonical magic strings for event naming shared across engine, drawer, and persistence. */
 
+import { newEventId } from "./newEventId";
+
 /** Prefix on engine-emitted projected event ids; replaced by `recorded_*` only on persistence. */
 export const ENGINE_PROJECTED_ID_PREFIX = "proj_";
 
@@ -41,7 +43,7 @@ export function bottlePositionFromLabel(label: string): number | null {
 }
 
 /**
- * Durable doc id for a recorded bottle, keyed off its (post-promotion, fixed)
+ * Doc id for a bottle the day-close freeze records, keyed off its (post-promotion, fixed)
  * startTime — mirrors the projected `proj_bottle_t<startTime>` id. ADR-0007:
  * the bottle `eventKey` (`bottle_N`) renumbers and diverges across unsynced
  * clients, so deriving a doc id from it orphaned docs (the zombie). startTime is
@@ -51,8 +53,8 @@ function recordedBottleIdFor(startTime: number): string {
   return `recorded_bottle_t${startTime}`;
 }
 
-/** True for a recorded-bottle doc id, `docIdForSave`'s suffix included, whatever the live startTime. */
-const RECORDED_BOTTLE_ID = /^recorded_bottle_t\d+(_\d+)?$/;
+/** True for the doc id of a bottle that began as a forecast, whatever its live startTime. */
+const RECORDED_BOTTLE_ID = /^recorded_bottle_t\d+(_[\da-f-]+)?$/;
 export function isRecordedBottleId(id: string): boolean {
   return RECORDED_BOTTLE_ID.test(id);
 }
@@ -61,6 +63,7 @@ export function isRecordedBottleId(id: string): boolean {
  * The deterministic recorded doc id for an event by create-mode (ADR-0007):
  * renumberable bottles key off startTime; naps/bedtime (and the fixed-slot
  * dream-feed) keep `recorded_<eventKey>` because their keys don't renumber.
+ * A user's save goes through `docIdForSave` instead.
  */
 export function recordedIdForEvent(event: {
   type: string;
@@ -73,22 +76,25 @@ export function recordedIdForEvent(event: {
   return recordedIdFor(event.eventKey);
 }
 
-/** The doc id a save writes. A bottle keeps its id when its time is edited (R5.9, ADR-0007), so
- * another feed can hold this time's id: a suffix keeps the save from replacing that feed. */
+/** The doc id every save of this event writes; undefined for a forecast bottle, whose saves
+ * each get their own (`docIdForSave`). */
+export function fixedDocId(event: {
+  id: string;
+  type: string;
+  eventKey: string;
+}): string | undefined {
+  if (!isEngineEmittedId(event.id)) return event.id;
+  return isRenumberableBottle(event) ? undefined : recordedIdFor(event.eventKey);
+}
+
+/** The doc id a save writes. A bottle keeps its id when its time is edited, on a phone this one may
+ * not have heard from, so an id made from the time alone can replace another feed (R5.9, ADR-0007). */
 export function docIdForSave(
   sourceId: string,
   saved: { id: string; type: string; eventKey: string; startTime: number },
-  stored: readonly { id: string; startTime: number }[],
 ): string {
   if (!isEngineEmittedId(sourceId)) return saved.id;
-  const base = recordedIdForEvent(saved);
-  if (!isRenumberableBottle(saved)) return base;
-  // Same id at the same time is this feed, saved twice or by the other phone.
-  const heldByAnotherFeed = (id: string) =>
-    stored.some((e) => e.id === id && e.startTime !== saved.startTime);
-  let id = base;
-  for (let n = 2; heldByAnotherFeed(id); n++) id = `${base}_${n}`;
-  return id;
+  return fixedDocId({ ...saved, id: sourceId }) ?? newEventId(recordedIdForEvent(saved));
 }
 
 /**

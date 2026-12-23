@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   docIdForSave,
   DREAM_FEED_EVENT_KEY,
+  isRecordedBottleId,
   ownerOverrideKeyFor,
   recordedIdForEvent,
   recordedIdFor,
@@ -45,39 +46,40 @@ describe("recordedIdForEvent — durable doc id by create-mode (ADR-0007)", () =
   });
 });
 
-describe("docIdForSave: a save never takes an id another feed holds (R5.9, ADR-0007)", () => {
-  const bottle = (id: string, startTime: number) => ({
-    id,
+describe("docIdForSave: a save never takes an id another feed can hold (R5.9, ADR-0007)", () => {
+  const forecastAt8 = {
+    id: "proj_bottle_t470",
     type: "bottle",
     eventKey: "bottle_1",
-    startTime,
-  });
-  const forecastAt8 = bottle("proj_bottle_t470", 480);
+    startTime: 480,
+  };
 
-  it("takes the time's id when it is free", () => {
-    expect(docIdForSave("proj_bottle_t470", forecastAt8, [])).toBe("recorded_bottle_t480");
-  });
-
-  it("takes the next free suffix when feeds moved off that time hold it", () => {
-    const moved = [bottle("recorded_bottle_t480", 500), bottle("recorded_bottle_t480_2", 530)];
-    expect(docIdForSave("proj_bottle_t470", forecastAt8, moved)).toBe("recorded_bottle_t480_3");
-  });
-
-  it("reuses the id of the same feed, already saved at that time", () => {
-    const saved = [bottle("recorded_bottle_t480", 500), bottle("recorded_bottle_t480_2", 480)];
-    expect(docIdForSave("proj_bottle_t470", forecastAt8, saved)).toBe("recorded_bottle_t480_2");
+  it("gives each save of a forecast bottle its own id, recognised as a recorded bottle", () => {
+    const first = docIdForSave("proj_bottle_t470", forecastAt8);
+    const second = docIdForSave("proj_bottle_t470", forecastAt8);
+    expect(first).not.toBe(second);
+    expect(isRecordedBottleId(first)).toBe(true);
   });
 
   it("a stored feed keeps its own id wherever it is moved", () => {
-    const feed = bottle("recorded_bottle_t480", 500);
-    const other = bottle("recorded_bottle_t500", 540);
-    expect(docIdForSave(feed.id, feed, [feed, other])).toBe("recorded_bottle_t480");
+    const feed = { ...forecastAt8, id: "recorded_bottle_t480", startTime: 500 };
+    expect(docIdForSave(feed.id, feed)).toBe("recorded_bottle_t480");
   });
 
-  it("a nap saves over its own slot's doc, at any time", () => {
+  it("a nap and the dream feed save over their own slot's doc, at any time", () => {
     const nap = { id: "proj_nap_1", type: "nap", eventKey: "nap_1", startTime: 540 };
-    const stored = [{ id: "recorded_nap_1", startTime: 530 }];
-    expect(docIdForSave("proj_nap_1", nap, stored)).toBe("recorded_nap_1");
+    expect(docIdForSave("proj_nap_1", nap)).toBe("recorded_nap_1");
+    const dream = {
+      id: "proj_bottle_dream",
+      type: "bottle",
+      eventKey: DREAM_FEED_EVENT_KEY,
+      startTime: 1330,
+    };
+    expect(docIdForSave("proj_bottle_dream", dream)).toBe("recorded_bottle_dream");
+  });
+
+  it("a FAB bottle's id is not a recorded forecast's", () => {
+    expect(isRecordedBottleId("bottle_3f0c9a52-7b1e-4d53-9c1e-2a6f5d0b7e11")).toBe(false);
   });
 });
 
