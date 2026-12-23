@@ -196,3 +196,42 @@ describe("useTomorrowPlanState: a write the server is slow to answer", () => {
     expect(result.current.status).toBe("confirmed");
   });
 });
+
+describe("useTomorrowPlanState: what the other phone does after this one has written", () => {
+  const edited = (wakeTime: number) => ({ wakeTime, ownerOverrides: {}, extras: [] });
+
+  it("shows no plan once the other phone has cleared the plan started here", async () => {
+    const result = openTomorrow(null);
+    await act(async () => {
+      result.current.setWakeAndTemplate({ wakeTime: 400 });
+      deliver.snapshot({ ...draft, pendingEdits: edited(400) });
+    });
+    expect(result.current.status).toBe("draft");
+    act(() => deliver.snapshot(null));
+    expect(result.current.status).toBe("no-plan");
+    expect(result.current.wakeTime).toBe(420);
+  });
+
+  it("follows a plan the other phone confirms after an edit here was refused", async () => {
+    vi.mocked(savePlanEdits).mockImplementationOnce(refused);
+    const result = openTomorrow(confirmed);
+    await act(async () => result.current.setWakeAndTemplate({ wakeTime: 400 }));
+    act(() => deliver.snapshot(structuredClone(confirmed)));
+    act(() => deliver.snapshot({ ...confirmed, wakeTime: 380 }));
+    expect(result.current.wakeTime).toBe(380);
+  });
+
+  it("does not say an edit was not saved once a confirm has saved it", async () => {
+    const [edit, confirm] = [deferred(), deferred()];
+    vi.mocked(savePlanEdits).mockReturnValueOnce(edit.promise);
+    vi.mocked(saveTomorrowPlan).mockReturnValueOnce(confirm.promise);
+    const result = openTomorrow(confirmed);
+    act(() => result.current.setWakeAndTemplate({ wakeTime: 400 }));
+    act(() => void result.current.confirm());
+    await act(async () => edit.reject(new Error("permission-denied")));
+    act(() => deliver.snapshot({ ...confirmed, wakeTime: 400 }));
+    await act(async () => confirm.resolve());
+    expect(result.current.status).toBe("confirmed");
+    expect(result.current.error).toBeNull();
+  });
+});
