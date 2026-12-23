@@ -10,14 +10,13 @@ below no longer holds.
 **Reproduced 2026-12-23** on `makeDefaultSettings`, wake 7:00: at 14:00
 open the next forecast bottle (16:05), move it to 19:25, save. By 19:30
 the forecast left behind at 16:10 counts as fed: five bottles and 30 oz
-for the day, one of them a 6 oz bottle nobody gave. Jake reported the
-same day that deleting a logged bottle and editing the nearby past
-forecast leaves the forecast in place and adds a new bottle at the
-typed time; the F81 session is checking whether that is this bug.
+for the day, one of them a 6 oz bottle nobody gave. Jake's zombie
+bottles, reported the same day, turned out to be a different trigger
+with the same root: see F97.
 
 **Do not patch alone.** PR #320, PR #332, F81 and F92 each fixed or
 found another answer to "which forecast does this feed stand for". Read
-F92 and the step-back rule before writing code here.
+F92, F97 and the step-back rule before writing code here.
 
 **What**: When a projected bottle is edited and recorded, the cascade absorbs the
 forecast slot **adjacent** to the recorded time (window = one interval before the

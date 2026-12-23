@@ -29,6 +29,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F49](./fast-follow/now/f49-sync-button-refresh-animation.md)
 - [§F73](./fast-follow/now/f73-realize-absorb-identity.md)
 - [§F81](./fast-follow/now/f81-forecast-bottle-save-overwrites-feed.md)
+- [§F97](./fast-follow/now/f97-feed-after-bedtime-cannot-replace-the-forecast.md)
 
 ## grill/
 
@@ -66,6 +67,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F94](./fast-follow/backlog/f94-stale-copy-and-a-small-tap-target.md)
 - [§F95](./fast-follow/backlog/f95-context-md-disagrees-with-lifecycle.md)
 - [§F96](./fast-follow/backlog/f96-worktree-hooks-path-and-shared-emulator.md)
+- [§F98](./fast-follow/backlog/f98-cleared-settings-number-saves-zero.md)
 
 ---
 
