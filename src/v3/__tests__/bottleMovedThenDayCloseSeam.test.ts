@@ -117,17 +117,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("a forecast logged at 10:10 and corrected to 12:00 is one feed once the day closes", async () => {
-  await saveBottle(10 * 60 + 10, 10 * 60 + 10);
-  await saveBottle(10 * 60 + 10, 12 * 60);
-  expect(stored().map((e) => e.startTime)).toEqual([12 * 60]);
-
-  await rolloverToToday({} as Firestore, CHILD, { today: "2026-11-06", defaultWakeTime: 7 * 60 });
-
-  expect(docs.get(`children/${CHILD}/days/${DAY.id}`)?.status).toBe("archived");
-  const morning = stored()
+const close = () =>
+  rolloverToToday({} as Firestore, CHILD, { today: "2026-11-06", defaultWakeTime: 7 * 60 });
+const morning = (events: Event[]) =>
+  events
+    .filter((e) => e.type === "bottle" && e.startTime < 13 * 60)
     .map((e) => e.startTime)
-    .filter((t) => t > 9 * 60 && t < 13 * 60)
     .sort((a, b) => a - b);
-  expect(morning, "the corrected feed is also in History at its old time").toEqual([12 * 60]);
+
+it.each([
+  ["10:10", 10 * 60 + 10],
+  ["10:20", 10 * 60 + 20],
+])(
+  "the 10:10 forecast logged at %s and corrected to 12:00 is one feed once the day closes",
+  async (_label, loggedAt) => {
+    await saveBottle(10 * 60 + 10, loggedAt);
+    await saveBottle(loggedAt, 12 * 60);
+    expect(stored().map((e) => e.startTime)).toEqual([12 * 60]);
+
+    await close();
+
+    expect(docs.get(`children/${CHILD}/days/${DAY.id}`)?.status).toBe("archived");
+    expect(morning(stored())).toEqual([7 * 60 + 10, 12 * 60]);
+  },
+);
+
+it("a forecast nobody logged stays in History when another feed was once saved at its time", async () => {
+  // The 7:10 forecast is saved at 10:10 by mistake, then put right.
+  await saveBottle(7 * 60 + 10, 10 * 60 + 10);
+  await saveBottle(10 * 60 + 10, 7 * 60 + 10);
+  expect(stored().map((e) => e.startTime)).toEqual([7 * 60 + 10]);
+  expect(morning(project(stored()))).toEqual([7 * 60 + 10, 10 * 60 + 10]);
+
+  await close();
+
+  expect(morning(stored())).toEqual([7 * 60 + 10, 10 * 60 + 10]);
 });
