@@ -1,19 +1,21 @@
 # Which forecast does this feed stand for: scope
 
-**Decision proposed:** a logged feed stores the time of the forecast it
-replaced, and one place, the bottle cascade, reads it. Deleted forecasts
-of every type go in one list on the Day doc. A bottle saved for later is
-a forecast the parent set.
+**Decision proposed:** stop recomputing the past. Once a forecast bottle's
+time has passed it is a bottle like any other, stored with its own id.
+Editing it edits that bottle and deleting it removes that bottle. Only
+bottles still ahead are forecast.
 
-Today a feed stores only a yes or no (`realizedForecast`), so each part
-of the app works out for itself which forecast was meant, and they
-disagree. PR #320, PR #332 and PR #353 each fixed one result of that.
-F73, F92, F97 and F99 (`docs/v3/fast-follow/`) are four more.
+This replaces the first version of this doc, which stored on each feed
+which forecast it stood for. Jake called part of that overengineering
+and asked "How can a deleted item's time shift if its deleted?"
+(2026-12-23). It can shift because the app works out every passed
+forecast again whenever any feed changes. Every zombie found so far
+needs that.
 
-Status: proposal, no code. Jake decides sections 5 and 8. File and line
-references are main at fc25e64, with PR #353 merged. Clock examples use the default
+Status: proposal, no code. One question is open (section 8). File and
+line references are main at fc25e64. Clock examples use the default
 settings: wake 7:00, a bottle every 3 hours, forecasts at 7:10, 10:10,
-1:10 and 4:10.
+1:10 and 4:10. All counts are simulated days, not days in the app.
 
 ## 1 What answers the question today
 
@@ -30,322 +32,174 @@ settings: wake 7:00, a bottle every 3 hours, forecasts at 7:10, 10:10,
 | 9 | Near-duplicate warning | Warns about another feed within 10 minutes. Ignores forecasts. | `src/v3/components/shared/EventEditDrawerV3.tsx:88`, `:178` |
 | 10 | Read defaults | Pass the tag through unchanged. | `src/v3/firestore/eventDefaults.ts:43` |
 | 11 | Snap away from naps | Moves forecast times as naps and the clock move, so a forecast's time is not fixed. | `src/v3/engine/rules/bottleSnap.ts:116` |
+| 12 | Dream feed key | A saved dream feed keeps the key `bottle_dream` for good, so it stays out of the bottle chain wherever bedtime moves. | `src/v3/lib/eventConventions.ts:18`, `bottles.ts:125` |
 
-Parts 1, 3, 4, 7 and 8 each hold their own answer. Parts 5, 10 and 11
-are sound and stay.
+Parts 1, 3, 4, 7, 8 and 12 each hold their own answer to "which forecast
+was this feed". Parts 5, 10 and 11 are sound and stay.
 
 ## 2 The model, in Jake's words
 
-From `DOMAIN.md` section 2. A feed logged after the fact stands in for
-the forecast feed it corresponds to: we are correcting the record, not
-adding a feed. If the nearest forecast is before it, within one
-interval, that one yields. If the nearest one is still ahead, that one
-yields instead, and the forecast carries on from the logged feed. A
-forecast the clock has passed counts as having happened until someone
-edits or deletes it. One that is deleted did not happen: it stops
-counting, the slot is gone for today, and later forecasts keep their
-times. The chain stops at bedtime.
+| Jake, 2026-12-23 | What it means here |
+|---|---|
+| "if I edit a passed forecast, i want it to be edited, period. I don't want any zombie bottles. None." | The bottle moves to the time and amount typed. Nothing stays at the old time and nothing new appears. No distance or bedtime rule overrules it. |
+| "No duplicates, no overlaps, one bottle at a time [...] merge/defer to the one that already exists." | The app never adds a bottle beside one that is there. |
+| "If a forecast has just passed and I enter another bottle manually, there's likely a reason. I still want to be able to delete either [...] without weird side effects either way." | A bottle added with + sits beside the forecast until one is deleted. Section 8 asks about one case. |
+| "How can a deleted item's time shift if its deleted?" | A deleted bottle is gone for the day. Deleting one never brings back, moves or removes another. |
+| "No." (should a feed after bedtime replace the last forecast before it) | It does not. Editing that forecast to a time after bedtime does move it. |
+| "Deleting bedtime doesn't make sense, just moving the bedtime start time. Deleting naps is real." | Bedtime gets no Delete. |
+| "any passed forecast event can be deleted. don't worry about History." | Passed bottles and pumps get Delete. Naps have it. History is left alone. |
+| "Maybe just nothing. 'No activity soon' or something, and disabled" | The dashboard button, when the next event is not soon. |
+
+`DOMAIN.md` section 2 already says a passed forecast counts as having
+happened, and a deleted one did not.
 
 ## 3 Where the code overflows the model
 
-| Overflow | Kind | What a parent sees |
-|---|---|---|
-| The tag says a feed replaced a forecast, never which one | Missing primitive | F73: at 2:00 PM the 4:05 forecast is moved to 7:25. By 7:30 a 4:10 bottle nobody gave counts as fed. |
-| Parts 1, 3, 4 and 7 each recompute the answer | Several passes where one would do | F92: a 10:10 forecast logged at 10:20, then corrected to 12:00, leaves both 10:10 and 12:00. |
-| The tag is set with no regard to bedtime but read only before it | Two passes that disagree | F97: bedtime 7:15, feed at 7:20, and the 7:10 forecast stays beside it. |
-| The absorb takes the first forecast inside an interval, not the nearest | Special case | F99: nap at 9:40, feed logged at 9:45: the 9:40 and the 7:10 forecasts both vanish. |
-| The tag is never revisited when an earlier feed moves the chain | Missing primitive | **New.** The midday pair below. |
-| The absorb reads the tag only on the first logged feed after the forecast | Special case | **New.** The midday repeat below. |
-| The freeze matches on an id that holds an old time | Identity used as a rule | A forecast nobody logged can be missing from History. |
-| A forecast has no Delete because it has no doc | Storage detail shown as UI | A passed forecast that did not happen cannot be removed. |
-| Deleted forecasts sit in four Day fields, one per type | Special case per type | Bottles, pumps and bedtime were never given one. |
+One cause: the past is worked out again on every change.
 
-### A midday zombie
-
-Jake cannot say whether his zombies were at bedtime, so F97 may not be
-what he saw. Three ordinary days on main leave a forecast standing 10
-or 11 minutes from a feed before bedtime:
-
-| | Steps | Result | Proposed shape |
-|---|---|---|---|
-| The pair | A feed is logged at 3:59 PM, replacing the 4:10 forecast. Then the forgotten 9:48 AM feed is added. | The chain restarts from 9:48. A 3:48 forecast appears beside the 3:59 feed and counts as given. | Fixed |
-| The repeat | The same feed is logged on two phones, at 3:49 and 3:59. Then the 9:48 feed is added. Delete 3:59, and edit the 3:48 forecast to 3:59. | The forecast stays and a new bottle appears at 3:59, every round. | Fixed |
-| Typed ahead | At 1:05 PM, + is used to log a feed at 1:20. | At 1:10 the forecast counts as given. By 1:30 the day has both. | Fixed, if Jake approves row 8 in section 5 |
-
-In the first two, the save-time tag (part 1) and the absorb (part 4)
-disagree. The tag is decided before the chain moves, and the absorb
-reads it only on the first logged feed after the forecast, here 3:49.
-In the third they agree: both treat a feed typed for later as an extra.
-
-The repeat has the steps Jake described. That is a match, not proof that
-it is what happened. The tests are local files in the main checkout,
-under `docs/code-health/fix-bottle-save-id-collision/`:
-`zombie_at_midday.txt` (the first two), `zombie_typed_ahead.txt` and
-`one_feed_erases_two_forecasts.txt` (F99).
+| What a parent sees on main | Why |
+|---|---|
+| **F97, bedtime.** Bedtime 7:15, the 7:10 forecast is edited to 7:20. The 7:10 stays and a new bottle appears. | The edit makes a new bottle and leaves a tag for the forecast to give way. The tag is ignored after bedtime. |
+| **F97, midday.** A 3:59 PM feed is logged, then a forgotten 9:48 AM feed. A 3:48 forecast appears beside the 3:59 and counts as given. | The whole afternoon is recomputed from 9:48. |
+| **F97, the repeat.** The same feed is on the day at 3:49 and 3:59. Delete 3:59, edit the 3:48 forecast to 3:59: the forecast stays and a new bottle appears, every round. | The tag is read only on the first feed after the forecast, here 3:49. These are the steps Jake described. |
+| **F99.** Nap at 9:40, feed logged at 9:45: the 9:40 and the 7:10 forecasts both vanish. | The recompute drops the first forecast in range, not the nearest. |
+| **F73.** At 2:00 PM the 4:05 forecast is moved to 7:25. The 4:05 stays, and counts as given at 4:10. | It is forecast again from the 1:10. |
+| **F92.** The 10:10 is logged at 10:20, then corrected to 12:00. The 10:10 comes back. | Same. |
+| **Dream feed** (Jake, 2026-12-23). A dream feed is logged at 7:00 PM, then bedtime moves from 6:30 to 7:15. It is still called "Dream Feed", and a 7:10 forecast appears beside it. | Part 12. It is skipped when the chain is worked out. |
+| A passed forecast has no Delete. | It has no doc to delete. |
 
 ## 4 The collapsed shape
 
 | | Proposed |
 |---|---|
-| Stored on a feed | `standsFor`: the clock time of the forecast it replaced, or `null` for an extra feed |
-| Stored on the day | `deletedForecasts`: one list for every type (below) |
-| A bottle saved for later | A forecast the parent set, stored as `recorded` (below) |
-| Written by | The drawer: on save, and on delete of a forecast |
-| Read by | The cascade, to drop the forecast. The drawer, only when it writes a new one. |
-| Day close | Freezes whatever forecasts the cascade leaves, with no matching of its own (until PR E, feeds with no stored time keep the id match) |
+| When the past is fixed | On any save that changes the day: a feed, nap, bedtime, wake time or bottle setting. Before the change, every forecast that has passed is written as a bottle, at the time and amount on screen. |
+| What is stored | Those bottles, plus one time on the Day doc, `pastFixedUntil`: now, at that save |
+| What is forecast | Only times after `pastFixedUntil`, counted from the latest bottle |
+| Editing or deleting a passed forecast | An ordinary edit or delete of its doc. Nothing refills the gap, because nothing is forecast there. |
+| A bottle set for later | The forecast moves. It is the next bottle, so nothing is forecast before it. It is stored as `recorded` with the time it had (`movedFrom`), and deleting it early does not bring that time back. |
+| A logged dream feed | An ordinary bottle. Bedtime decides what it is called. Before bedtime it joins the chain, and the next dream feed is forecast at its usual time if that is still ahead. |
+| Day close | The same step, run once more for the end of the day |
 
-**Writing it.** One function. The first row that fits decides:
+**Why at a save and not when the time passes.** Between saves nothing
+moves a passed forecast (0 moved in 21,130 clock steps), so there is
+nothing to protect. Writing docs from a timer on two phones is what
+caused the 2026-06 zombies (ADR-0007).
 
-| Save | `standsFor` |
-|---|---|
-| The time did not change on a logged feed | Unchanged |
-| A forecast, or a feed that already has a stored time, saved at that time or later | The last forecast on screen between that time and the typed time that the clock has already passed. If there is none, that time itself. |
-| A forecast moved earlier | Its own slot |
-| A feed with no stored time, saved for later today | The nearest forecast time, if within 30 minutes. Otherwise `null`: it is an extra. |
-| Any other feed: a + feed in the past, or one corrected to before its stored time | The nearest forecast time, before or ahead, within one interval. When none is ahead, within half an interval. Otherwise `null`. |
+**Two phones.** The step runs in the transaction that saves. It reads
+`pastFixedUntil` first, so the second phone adds nothing for time already
+fixed. A passed forecast's id is made from its time, the id day close
+uses today, so both phones edit the same doc.
 
-"Nearest" in the last two rows also counts times that were forecasts today
-but are gone: deleted ones, and ones another feed stands for. Without
-that, deleting the 10:10 forecast and logging the real feed at 10:00
-would erase the 7:10 too, and a second copy of a feed would claim the
-next bottle. A corrected feed is measured on the day without itself.
+**A phone with no connection** cannot run a transaction. It saves only its
+own change, and the past is fixed at the next save made online. That gap
+is the one place pinning does not reach zero (below).
 
-**Reading it, including when forecast times have moved since.** The
-cascade walks the day in order. A forecast that lands within half an
-interval of a stored time is the one meant, and each stored time is
-used once. Half an interval is the distance at which the neighbouring
-forecast becomes the nearer one.
-
-- Matched by a feed: the forecast yields and the chain carries on from
-  the next logged feed. Bedtime no longer matters.
-- Matched by a deletion: the forecast goes and later ones keep their
-  times.
-- A feed's stored time expires once the walk passes that feed. So the
-  10:10 forecast logged at 7:10 does not remove the new 10:10 forecast.
-
-This is where commit d7d6e92 lost feeds. It stored the slot in the id,
-but only the freeze read it while the cascade kept its own window, so
-one 10:20 feed removed both 7:10 and 10:10 from History.
-
-**What goes:** the `realizedForecast` tag, the one-interval absorb, the
-freeze's id matching, and the meaning of the time inside a bottle id.
-
-### A forecast the parent set
-
-Jake, on F89 (Record on a bottle hours away): "Add a 'custom' projection
-I guess? Bottles after are recalculated."
-
-A saved bottle whose time is still ahead is that custom forecast. It
-replaces the forecast it was opened from, the bottles after it are
-recalculated from it, and it counts as given once the clock passes it.
-Nothing new is stored: it is a bottle with a `standsFor` and a time ahead
-of now.
-
-| State it could have | Result in the spike |
-|---|---|
-| `recorded` (proposed) | At 2:00 PM the 4:05 forecast is moved to 7:25. The 4:05 goes, the 7:25 stays, and at 7:30 it counts as given. F73 is green. |
-| `projected`, as `CONTEXT.md` says | The 7:25 bottle vanishes, live and at day close. The cascade drops every `projected` bottle and works them out again (`bottles.ts:238`). |
-
-So `CONTEXT.md` changes to match `lifecycle.ts`, which closes F95. The
-Timeline already draws a bottle ahead of now as planned, and "Fed today"
-already waits for its time.
-
-### A deleted forecast, for every type
-
-Jake: "any passed forecast event can be deleted. don't worry about
-History." Four Day fields store deletions now: `suppressedNapKeys` (PR
-#319), `suppressedRecurringIds`, `suppressedDaycareDay` and
-`suppressedDreamFeed`. One list replaces them, and it empties itself
-because tomorrow has a new Day doc.
-
-| Type | Entry in `deletedForecasts` | Delete today |
-|---|---|---|
-| Nap | `nap_2` | Yes |
-| Daily event | `recurring_<id>` | Yes |
-| Daycare | `daycare` (drop-off and pickup together, as now) | Yes |
-| Dream feed | `bottle_dream` | Yes |
-| Pump | `pump_entry_1`, its place in the pump schedule | **New** |
-| Bedtime | `bedtime` | **New** |
-| Bottle | `bottle_t610`, its clock time | **New** |
-
-Bottles need a time because their numbers shift when an earlier feed is
-added: "bottle 3" would delete a different bottle after a forgotten 5 AM
-feed. The others keep their key all day, unless
-the pump schedule itself is edited. Putdowns and wake windows are
-worked out from the sleep beside them and get no entry of their own.
-Pump and bedtime deletion were not in the spike.
-
-A phone still running the old version would not see new entries until it
-reloads.
-
-**Docs that change with the code.** `ENGINE_MODEL.md` sections 2 and 7
-say "by position" and keep the `realizedForecast` window as it is. PRs B
-and D change those lines. D also changes ADR-0007 point 5, and the two
-places that keep the pump overlap rule "because a forecast cannot be
-deleted" (`ENGINE_SPEC.md:756`, `ENGINE_MODEL.md:424` and `:558`). C
-changes `DATA_MODEL.md` R14.7, which owns the four old fields. B and E
-change the `realizedForecast` paragraph in `AGENTS.md`.
+**What goes:** the `realizedForecast` tag, all of `realizeForecast.ts` (112
+lines), the absorb, day close's id matching, and the fixed dream feed id.
+The spike added about 50 lines. Nothing remembers deleted bottles, because
+their doc is simply gone. The four fields for deleted naps, daily events,
+daycare and the dream feed stay as they are.
 
 ### Evidence
 
-I built this as a throwaway spike on PR #353 merged with main 032f827
-(main now differs from it only in settings code),
-driving the real drawer, engine and day close. None of it is committed.
+A throwaway spike on PR #353, driving the real drawer, engine and day
+close. After every action the sweep compares the passed bottles on screen
+with what they were, plus the one change asked for. 10,000 simulated days
+per column, up to 5 actions each.
 
-| Check | Main | Proposed |
-|---|---|---|
-| Zombie sweep, about 10,300 random days | 55 zombies (51 at or after bedtime, 4 at midday) | 0 |
-| Saves in random sequences | 10,401 | 10,398 |
-| One save erased an extra passed forecast (F99) | 108 | 0 |
-| An opened forecast was moved later and nothing gave way | 260 | 0 |
-| A forecast stayed within 30 minutes of the feed just saved | 57 | 0 |
-| A forecast came back within 30 minutes of an older feed | 37 | **15** |
-| Days closed with a feed missing from History | 26 of 6,924 | 0 of 6,925 |
-| The 20 zombie, F92 and lost-feed proof cases | 11 fail | 0 fail |
-| The pair and the repeat | 2 fail | 0 fail |
-| Typed ahead, the 1:20 feed | Fails | Passes |
-| Feeds typed ahead that ever end beside a forecast (second sweep) | 76 of 1,385 | **5** of 1,378 |
-
-- **Lost feeds: none found.** Of the 1,149 save-then-close sequences,
-  291 store a different History from main. In 24 of them more of the
-  7:10, 10:10 and 1:15 forecasts were gone than feeds saved. I read all
-  24: the 10:10 had only moved to 10:20 behind a corrected 7:20 feed.
-- **Duplicated feeds: 15 in 10,398 saves.** In each, a later edit to
-  another feed, or to bedtime, puts a forecast more than half an
-  interval from the stored time, or beside a feed that stands for
-  nothing. Example: the 10:10 forecast is typed as 1:00 PM, then a 9:58
-  feed is added, and a 12:58 forecast lands beside the 1:00 feed. That
-  leftover can be deleted once PR D ships.
-- **Feeds typed ahead** have their own sweep: 10,000 more random days
-  where half the + feeds are up to 90 minutes ahead and the clock moves
-  after every step. Without the 30-minute row, 75 of 1,378 end beside a
-  forecast. With it, 5 do, when a later edit or the clock moves the
-  forecast closer:
-  a feed typed for 5:53 PM gets a 5:45 forecast beside it after the 9:55
-  forecast is logged as 2:45. No save lost a feed.
-- **A 7:10 forecast stays when the 10:10 one is typed as 7:30.** This
-  accounts for 5 of the 1,149 sequences and is the same as today.
-- **Deletes:** 2,657 deletions each removed exactly one forecast. In 106
-  of 818 later saves, the deletion then hid a forecast more than 30
-  minutes from the deleted time, and in 52 more than 60. See section 8.
-- **Existing tests:** 1,478 of 1,495 unit tests pass, including the
-  double-feed tests. The 17 failures assert the old tag or the old
-  frozen id, and the PRs rewrite them. The integration tests were not
-  run on the spike.
-
-**What the sweeps cover.** The first two are the ones F97 quotes.
-
-| Sweep | Covers | Does not cover |
-|---|---|---|
-| 2,408 plain days | One feed near one forecast, + and Record | Any earlier feed, so no chain that has moved |
-| "About 10,200" random days | Naps, bedtimes, intervals, forecasts logged first. **Only 761 distinct days**, because the generator repeated. | A + feed or a correction before the zombie; two phones |
-| The same, repeated with a fixed generator: 10,229 distinct days | Found the 4 midday zombies. All 4 have a logged feed between the forecast and the typed time. | As above |
-| 10,000 random sequences | Up to 4 saves, corrections, deletions and bedtime moves, so chains that move under older feeds. A second run allows feeds 5 minutes apart: same counts for the proposal. | A nap logged after a feed; two phones; the dream feed; a wake time changed after a save |
-| 10,000 random sequences, feeds typed ahead | The same, plus + feeds for later today and a clock that moves on | As above |
-
-A forecast that a nap pushes to another time is in every random sweep.
-A phone saving over a stale projection is in none: PR #353's tests hold
-two phones logging one forecast, and PR B should add a feed saved from a
-stale screen after the other phone moved the chain.
-
-## 5 Behaviours that change: approve or restore
-
-| # | Today | Proposed | Recommend |
+| Check | Main | + stays | + replaces |
 |---|---|---|---|
-| 1 | The 10:10 forecast is logged at 10:20, then corrected to 12:00. The 10:10 comes back. | The correction keeps its forecast, so 10:10 stays gone. | Approve |
-| 2 | The 7:10 forecast is opened and typed as exactly 10:10. The 7:10 goes. (Typed as 10:20, the 7:10 stays.) | The 7:10 stays both times: the feed replaces 10:10, the nearest. | Approve |
-| 3 | At 2:00 PM the 4:05 forecast is moved to 7:25. The 4:05 stays. | The 4:05 goes, and so does any forecast between it and 7:25. | Approve |
-| 4 | A + feed at 1:20 is changed to 6:00 PM, still ahead. It becomes an extra and the 1:10 comes back. | It keeps standing for the 1:10, and nothing is forecast between them. | Approve |
-| 5 | Bedtime 6:55, last forecast 4:10, feed at 6:50. The 4:10 goes. | The 4:10 stays, since 2 h 40 min is more than half an interval. | Approve |
-| 6 | A passed forecast bottle, pump or bedtime has no Delete. | Each has one. ADR-0007 point 5 ruled this out for bottles. | **Approved** 2026-12-23 |
-| 7 | The 7:10 forecast is logged at 7:12, and a separate feed at 8:30. Reset on the 7:12 feed brings 7:10 back. | The 7:10 stays gone: the 8:30 feed is now the nearest one to it, so it stands in. | Approve |
-| 8 | At 1:05, + is used for a 1:20 feed. It is an extra, and the 1:10 forecast counts too. | It replaces the 1:10, because they are 30 minutes apart or less. An 11:00 top-off typed at 10:30 is still an extra beside the 10:10. | Approve |
-| 9 | The 4:05 forecast is moved to 7:25, then Reset. The 7:25 goes. The 4:05 was there all along. | The 4:05 comes back. If it has passed, it can then be deleted too. | Approve |
+| Actions (edit, add, delete, nap, bedtime, interval) | 18,761 | 21,130 | 21,142 |
+| Actions after which a passed bottle had appeared or shifted | 8,529 | **0** | **0** |
+| Of those, one within 30 minutes of another bottle | 161 | **0** | **0** |
+| Deletes that brought back or shifted another passed bottle | 1,160 of 1,491 | **0** of 4,168 | **0** of 4,149 |
+| Actions that also removed or shifted a bottle not asked for | 7,519 | **0** | **0** |
+| Days where History differs from the screen | 2,525 | **0** | **0** |
+| Second phone, both online: one appears or shifts | 3,107 of 8,705 | **0** of 9,582 | **0** of 9,557 |
+| Second phone offline: one appears or shifts | 3,290 of 8,802 | **390** of 9,704 | **413** of 9,684 |
+| Of those, within 30 minutes of another bottle | 188 | **8** | **12** |
 
-These stay as they are: Reset on a feed brings its forecast back when no
-other feed stands for it, a +
-feed for later today, more than 30 minutes from any forecast, removes
-nothing before it, two feeds logged for
-one forecast both stay and either can be deleted, and a 6:30 AM feed
-before a 7:00 wake still delays the first forecast to 9:30. With the
-dream feed on, any feed after bedtime still hides it, so a 7:20 feed
-would now replace both the 7:10 forecast and the dream feed.
+- **Offline is not zero.** Example: one phone sets a 6:01 PM bottle, then
+  the other, offline since 3:00, edits the 3:10 forecast to 3:25. The next
+  forecast moves from 5:40 to 5:55, beside the 6:01. It can be deleted.
+- Most of main's 8,529 are forecasts sliding a few minutes. The 161 are
+  what a parent would call a zombie.
+- Most of main's History differences are a passed dream feed, which day
+  close leaves out. The dream feed is off by default and was on in a third
+  of the simulated days.
+- **All 17 named cases come out right** (I read each trace), including every row of section 3 and the
+  F100 session's dream feed test.
+- **A bottle added for later, then deleted while still ahead,** gives its
+  place back to the normal forecast (15 of 33 such deletes). A 10:15 PM
+  bottle deleted at 7:31 lets the 10:00 PM dream feed show again.
+- **Unit tests:** 1,479 of 1,495 pass. Of the 16 failures, 15 assert the old
+  tag or save without the new step, and 1 asserts the fixed dream feed id.
+- **Not covered:** pumps, moving the wake time, 3 phones, and the
+  integration tests.
 
-## 6 Cost: five PRs
+The spike, sweep and named cases are local files in the main checkout,
+`docs/code-health/fix-bottle-save-id-collision/fixed_past_*.txt`.
 
-PR #353, which stops one save overwriting another, is merged. This work
-builds on its ids.
+## 5 Behaviours that change
 
-| PR | Schema | Engine | Day close | Drawer | Turns green |
-|---|---|---|---|---|---|
-| **A. Store it** (small) | `standsFor`, optional | None | None | Writes it beside the old tag. A bottle saved for later is `recorded`, never `completed`. | Nothing visible. New round-trip tests. |
-| **B. Read it** (medium) | None | Match replaces absorb. The old tag is read only on a feed without `standsFor`. | Id matching kept only for feeds with no `standsFor`. Frozen docs get an id no feed can hold. | The Reset wording (question 3) and the button label (question 5) | All 10 zombie cases, F73, both F92 tests, all three midday tests, and F99 |
-| **C. One deletion list** (small) | `deletedForecasts`; the four old fields are read into it | Naps, daily events, daycare and the dream feed read the list | None | One write function replaces four | Nothing visible. The existing delete tests stay green. |
-| **D. Delete any forecast** (medium) | None | Bottles, pumps and bedtime read the list | None: the engine already dropped it | Delete on those three. The `standsFor` writer also gets the deleted times. A Bedtime entry in the + menu (question 6). | New tests per type: delete, reload, close the day |
-| **E. Remove the tag** (deletion) | `realizedForecast` and the four old fields go | Old branch goes | The last id matching goes | Old writer goes | Nothing new. Everything stays green. |
+| # | Today | Proposed | Jake |
+|---|---|---|---|
+| 1 | Editing a passed forecast can leave it behind. | It moves. Bedtime 6:55, the 4:10 edited to 6:50: the 4:10 is now the 6:50. | Asked for |
+| 2 | Bedtime 6:55, + at 6:50 removes the 4:10. | The 4:10 stays. | Follows from his answers |
+| 3 | At 1:05, + for 1:20. At 1:10 the forecast counts too and cannot be deleted. | Both count, and either can be deleted. | Asked for |
+| 4 | Deleting a logged feed ("Reset") brings its forecast back. | It is gone for the day. The button says "Delete". | Asked for |
+| 5 | Adding a forgotten morning feed, or changing the interval, rewrites the passed forecasts. | They stay. Only bottles ahead change. | Follows from his answers |
+| 6 | + within 10 minutes of a logged feed is refused. A forecast does not count. | A passed forecast is a bottle, so + 10:05 beside 10:10 is refused too. Edit the 10:10 instead. | "defer to the one that already exists" |
+| 7 | A forecast that has passed moves out of the way of a nap logged later. | It stays where it was. | Follows from his answers |
+| 8 | Dashboard says "Record bottle" hours ahead. | "No activity soon", disabled, when the next event is more than 30 minutes away. The 30 is my number. | Asked for |
 
-- C does not depend on A or B. D needs C, and its bottle half needs B.
-- B also fixes the comment at `forecastSnapshot.ts:29`, which says an
-  interval can hold half a minute. F85 ended that.
-- The double-feed tests from PR #353 are green now and must stay green
-  through all five.
-- The cascade and freeze halves of B cannot be split. Splitting them is
-  what lost feeds in d7d6e92.
-- E waits until both phones have reloaded onto a version with A and C,
-  and until the day the last one reloaded on has closed. Sooner, a nap
-  deleted under the old version would come back.
-- B rewrites R5.14 and the `BOTTLE_SPEC.md` text it touches, and closes
-  F73, F92, F95, F97 and F99. The label question in section 8 settles
-  the rest of F89.
+## 6 Cost: three PRs, down from five
+
+| PR | What changes | Turns green |
+|---|---|---|
+| **A. Fix the past** (medium) | The step in section 4, in every save that changes the day. `pastFixedUntil` and `movedFrom`. The chain skips fixed time. Day close uses the step. Dream feed saved as an ordinary bottle. | F73, F92, F97 (bedtime, midday, repeat), F99, the dream feed test. The sweep above goes in as a test. |
+| **B. Delete and the button** (small) | Delete on passed bottles and pumps, and "Delete" in place of "Reset" for bottles. "No activity soon" on the dashboard (F89). | New tests: delete, reload, close the day |
+| **C. Remove the old way** (deletion) | The tag, `realizeForecast.ts`, the absorb, id matching | Nothing new. Everything stays green. |
+
+- A cannot be split. If the past is fixed but the chain still forecasts
+  into it, every bottle shows twice.
+- The step must sit in one function that all day writes go through. A write
+  that skips it is how a zombie would return.
+- Pumps use the same step, with the schedule entry each pump already
+  stores (`pumpEntry`). That is designed and not tested.
+- C waits until both phones have reloaded onto A and that day has closed.
+- A rewrites `ENGINE_SPEC.md` R5.14 and `BOTTLE_SPEC.md` section 4, and
+  updates `ENGINE_MODEL.md` sections 2 and 7, ADR-0007 point 5,
+  `CONTEXT.md` (a bottle set for later stays `recorded`, which closes F95)
+  and the bottle paragraph in `AGENTS.md`. It fixes the comment at
+  `forecastSnapshot.ts:29`: F85 ended half-minute intervals.
 
 ## 7 Contaminated data
 
 | Already stored | Handling |
 |---|---|
-| `realizedForecast` on feeds of the open day | B still reads it, and still matches ids at day close, for a feed with no `standsFor`. That feed keeps today's behaviour until the day closes. |
-| `realizedForecast` on closed days | Harmless. History does not run the cascade. |
-| Ids carrying a time (`recorded_bottle_t610`) | Kept as opaque ids. After E no rule reads the time in them. The Reset or Delete choice still matches the pattern. |
-| History days holding a forecast and the feed that replaced it | **Not repaired.** A frozen forecast and a real feed look alike once stored, so a script would have to guess. Jake accepts this copy as it is (2026-12-23). |
-| The four old deletion fields on the open day | PR C reads them into the list, so a nap deleted that morning stays deleted. |
+| The open day when A ships | Its first save fixes the past as it stands on screen. A zombie already there becomes a bottle that can be deleted once B ships. |
+| `realizedForecast` on feeds | Still read until C, for forecasts not yet fixed. Harmless after. |
+| Ids carrying a time (`recorded_bottle_t610`) | Kept. The id says which bottle it is and no rule reads the time in it. |
+| A saved dream feed with the key `bottle_dream` | Keeps today's behaviour until its day closes. |
+| History days holding a forecast and the feed that replaced it | Not repaired. Jake accepts this copy as it is. |
 | History days missing a forecast | Not recoverable: nothing recorded that it was dropped. |
 
-## 8 Open questions for Jake
+## 8 Open question for Jake
 
-1. **Should a feed after bedtime stand in for the last forecast before
-   it?** Recommended: yes, within half an interval. With bedtime 7:15
-   and a 7:10 forecast, a feed up to 8:40 replaces it and a 9:00 feed is
-   an extra. `DOMAIN.md` says "within one interval", so it would gain
-   this line.
-2. **When a deleted forecast's neighbours move, how far does the
-   deletion reach?** Recommended: half an interval, the same as feeds.
-   If the 3:50 bottle is deleted and a morning correction moves it to
-   4:40, it stays deleted. A shorter reach would bring it back, which is
-   the complaint that started this. The cost is that twice in 818 saves
-   it hid a bottle still ahead.
-3. **What should Reset say when another feed stands for the same
-   forecast?** It now says "This returns to the app's predicted time",
-   but nothing returns while the other feed is there. Recommended:
-   "Delete this bottle? The forecast stays replaced by your other one."
-4. **Is a feed typed a few minutes ahead the forecast, or an extra?**
-   Recommended: the forecast, when they are 30 minutes apart or less
-   (row 8). `BOTTLE_SPEC.md` section 4 says a + feed for later is always
-   an extra, so that line would change. The 30 minutes is my choice. A
-   larger number starts to swallow planned top-offs.
-5. **What should the dashboard button say for a bottle hours away?** It
-   says "Record bottle", but saving it only sets a forecast.
-   Recommended: "Edit bottle" when the drawer would not offer "Log now",
-   and "Record bottle" otherwise. The drawer never offers "Log now" for a
-   pump, so a pump says "Edit pump" when it is more than 30 minutes away.
-6. **What does deleting a passed bedtime do?** The forecast block is the
-   only direct way to log bedtime: the + menu has no Bedtime. If the 7:15
-   bedtime is deleted because he is still up, there is nothing to tap at
-   8:30, and the night is missing from History. Recommended: the block
-   goes, + offers Bedtime until one is logged (saved under the same id
-   as a tapped bedtime, which day close looks for), and bottles and the last
-   wake window still end at 7:15 until then. The alternative is no
-   Delete on bedtime, since moving its time already says "not yet".
+**He was fed at 10:00 and nobody logged it. The 10:10 forecast has passed.
+At 10:30 you tap + and log 10:00. Does the 10:10 go, or stay until you
+delete it?**
 
-Answered on 2026-12-23: any passed forecast can be deleted, the History
-copy stays as it is, a bottle saved for later is a forecast the parent
-set, and Jake could not say whether his zombies were at bedtime (so
-section 3 covers midday).
+| | It stays | It goes |
+|---|---|---|
+| What happens | 10:00 and 10:10 both count until you delete one. | The 10:00 takes the place of the 10:10. |
+| Good | The app never removes a bottle you did not touch. | One step for the common case, as `DOMAIN.md` says today. |
+| Bad | Forget to delete and the day's total is one bottle too high. | The app has to guess which forecast you meant: the nearest one, within half an interval. A true extra feed removes a forecast. |
+
+The sweep is zero either way, and the answer is one condition in PR A.
+Recommended: **it stays**. It matches "I still want to be able to delete
+either", and editing the 10:10 to 10:00 is already one step.
+
+If it stays, the clock matters: at 10:05 the 10:10 is still ahead, so
+logging 10:00 moves the next bottle to 1:00 and the 10:10 goes.
