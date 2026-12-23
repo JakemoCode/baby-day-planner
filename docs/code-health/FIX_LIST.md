@@ -39,16 +39,16 @@ seven (B10 to B16) and fifteen P3s, each P2 with a failing test. Two
 more came from daily use in November (B17, B18). The list is 18 bugs,
 two of them decisions, and the structural work.
 
-## Where it stands (2026-12-23, `origin/main` 98bcfca)
+## Where it stands (2026-12-23, `origin/main` ae04cdd)
 
 Every item was re-checked against the code on main, not against PR
-titles. Of 45 items: 16 shipped, 3 moot, 4 partly done, 22 open. Every
-bug is closed except B11, which is decided and not built (F83). What is left is
-structure, lint, tests and docs.
+titles. Of 45 items: 17 shipped, 3 moot, 3 partly done, 22 open. Every
+bug on the original list is closed. What is left there is structure,
+lint, tests and docs. The open bugs are the bottle follow-ups below.
 
 | Group | Shipped or moot | Partly | Open |
 |---|---|---|---|
-| Bugs (B1 to B18) | B1, B2, B3, B4, B6, B7, B8, B9, B10, B12, B14, B15, B16, B17, B18; B5 and B13 moot | B11 | none |
+| Bugs (B1 to B18) | B1, B2, B3, B4, B6, B7, B8, B9, B10, B11, B12, B14, B15, B16, B17, B18; B5 and B13 moot | none | none |
 | Structure (S, H) | S6; S7 moot | S1 (step 1 of 6) | S2, S3, S4, S5, H1 |
 | Layering (L) | none | none | L1, L2, L3, L5, L6, L7 |
 | Lint and tests (E, T) | none | none | E1, E3, T1, T2, T3, T4, T5, T6 |
@@ -78,22 +78,28 @@ stands at the end of 2026-12-23 (`origin/main` fc25e64).
 | F85 | A bottle interval like 187.5 is saved, and logging a forecast event can then be refused | Shipped: PR #350 |
 | F84 | Nothing (two copies of one input) | Shipped: PR #352 |
 | F78 | Four screens render text at the wrong size | Shipped: PR #349 |
-| F83 | A tomorrow plan autosaves back to draft and does not apply (the B11 decision) | Decided: a confirmed plan stays confirmed and applies; later edits are pending until confirmed again, and the page says so. Not built |
-| F89 | "Record bottle" on a bottle hours away changes nothing visible | Decided: a bottle saved for later is a forecast the parent set, and later bottles follow it. Built with F97 |
+| F83 | A tomorrow plan autosaves back to draft and does not apply (the B11 decision) | Shipped: PR #358. A confirmed plan stays confirmed and applies; later edits are kept beside it until confirmed or discarded, and a bar on the page says so. Two wrong messages after a refused save are F101 |
+| F89 | "Record bottle" on a bottle hours away changes nothing visible | Decided: a bottle saved for later is a forecast the parent set, and later bottles follow it. When nothing is soon the dashboard shows a disabled "No activity soon". Built with F97 |
 | F86 | A bedtime first logged after midnight empties today | waits on a design talk; unlikely in this household |
 | F87 | The day shifts when a phone changes time zone | waits on a design talk |
 | F80 | Changing wake time recalculates events that already passed | Jake chose not to fix |
-| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Two triggers: a feed at or after bedtime, and an earlier feed added after the fact | Reproduced. No patch: scope doc first, with F73, F92 and F99 |
+| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Two triggers: a feed at or after bedtime, and an earlier feed added after the fact | Reproduced, three triggers. No patch: scope doc first (PR #356, being reworked to Jake's answers), with F73, F92, F99 and F100 |
 | F99 | One logged feed erases two passed forecasts | Same root as F97 |
 | F73 | Moving a forecast bottle hours later leaves a bottle nobody gave counted as fed | Reproduced by the triage. Same root as F97 |
 | F92 | A feed whose time was corrected can appear twice in History | Same root as F97 |
+| F100 | A logged dream feed stays "Dream Feed" after bedtime moves past it, stays out of the bottle chain, and a second "Dream Feed" can appear | Reproduced. Same family as F97. PR #359 fixed only the label being stored |
 
 F81, F97, F73, F92 and F99 are one problem: the app never stores which
 forecast a logged feed stands in for, and five places work it out again.
 PR #320, PR #332 and PR #353 each fixed one consequence. The next step
-is a scope doc against `DOMAIN.md` section 2, not a sixth fix. Jake
-decided two things it builds on: any passed forecast event can be
-deleted, and a bottle saved for later is a forecast the parent set.
+is a scope doc against `DOMAIN.md` section 2, not a sixth fix. Jake's
+answers to its first draft (2026-12-23) are the spec, and `DOMAIN.md`
+sections 2, 5 and 7 carry them: editing a passed forecast edits that
+bottle and leaves nothing behind; a bottle added with + never replaces a
+forecast; a deleted bottle is gone and deleting one never changes
+another; one bottle per feed; bedtime is moved, never deleted. He called
+the first draft's matching rules overengineering, so the doc is being
+reworked to a simpler shape.
 
 The same sessions filed F91, F93 to F96 and F98 (a refused save shows
 no error, a wake window drawn over a logged nap, stale copy, a doc that
@@ -476,14 +482,13 @@ Original analysis follows.
   gate, L9 on days already created at 7:00 (EditableWakeTime fixes
   today; past days are history and stay).
 
-### B11. A saved tomorrow plan never promotes unless it was also confirmed (decision) (race fixed, PR #337; decided 2026-12-23, not built)
+### B11. A saved tomorrow plan never promotes unless it was also confirmed (decision) (shipped, PR #337 and PR #358)
 
 - Status 2026-12-23: The autosave-over-confirm race is fixed. Jake
   decided the rest: Confirm stays, a confirmed plan keeps applying, and
   edits made after it are pending until confirmed again, with the page
-  saying so. Not built: `tomorrowPlans.ts` still applies only a
-  `confirmed` plan, and any later edit autosaves it back to `draft`. F83
-  holds the decision and the build notes.
+  saying so. PR #358 built it and deleted `useAutosaveTomorrowPlan.ts`,
+  so the paths below are the code as it was. F83 holds the decision.
 - Where: `src/v3/hooks/useAutosaveTomorrowPlan.ts:43` (every autosave
   writes `status: "draft"`), `useReconcileActiveDay.ts:59` (promotes
   only `status === "confirmed"`), `tomorrow/page.tsx:164-171` (Confirm
@@ -782,7 +787,7 @@ small PR or rides along with the item named.
 |---|---|---|---|
 | `EventEditDrawerV3.tsx:474` | nap-to-bedtime is delete then save, not atomic; a failed save leaves no nap and no bedtime | S1 step 3 | open |
 | `EventEditDrawerV3.tsx:322` | validation reads live events during the save window (the race form of B6) | B6 | closed, PR #321 |
-| `useAutosaveTomorrowPlan.ts:51` | pending debounce dropped on unmount; `void saveTomorrowPlan` never catches | B11 | open |
+| `useAutosaveTomorrowPlan.ts:51` | pending debounce dropped on unmount; `void saveTomorrowPlan` never catches | B11 | closed, PR #358 deleted the file |
 | `useV3Templates.ts:19` | `.then` with no catch leaves `loading` true forever | own PR | open |
 | every `watch*` in `days.ts` | `onSnapshot` with no error callback; a denied listener is a spinner forever | own PR | open (F82 is one case of it) |
 | `page.tsx:61`, `settings/page.tsx:72`, `day-templates/page.tsx:163`, `tomorrow/page.tsx:168` | `void` writes with no catch and no UI signal | own PR | open |
@@ -1067,11 +1072,11 @@ checked. They do not need work.
 | 0 | P1, P2, L3, L1, L2, L5, L6, E3, T5, T6 | Not started. All sm, no behavior change. Still the cheapest next step, and P2 makes every later grade pick its own mode. |
 | 1 (QOL) | B17, B18, B7 | Shipped 2026-11-05: PR #318, PR #320, PR #319. |
 | 1a | B6, B2, B12, B8, B10 | Shipped: PR #321, PR #334, PR #335, PR #326, PR #333. B10's rules were deployed 2026-12-23. |
-| 1b | B11 (decided), B15, B14, B9, B16 | Shipped except B11, which is decided and not built (F83): PR #339, PR #337, PR #330. |
+| 1b | B11, B15, B14, B9, B16 | Shipped: PR #339, PR #337, PR #330, and PR #358 for B11. |
 | 1c | B13 (decided), B5, B4, B1, B3 | Done: PR #340, PR #344, PR #339, PR #336, PR #331. |
 | 1d | F88, F82, F78, F90, F85, F84, F81 | Shipped 2026-12-23: PR #346, PR #348, PR #349, PR #351, PR #350, PR #352, PR #353. |
-| 1e | F97, F73, F92, F99, F89 | Not started. One scope doc for "which forecast does this feed stand for", then code. |
-| 1f | F83 (B11) | Decided, not built. |
+| 1e | F97, F73, F92, F99, F89, F100 | Scope doc open (PR #356), being reworked to Jake's answers. Code follows it. PR #359 shipped F100's stored-label half. |
+| 1f | F83 (B11) | Shipped 2026-12-23: PR #358. |
 | 2 | T1, T2, T3, E1, L7, P3, P4 | Not started. Test and lint infrastructure, the sweep's remaining passes, and the nine P4 rows still open. |
 | 2b | D1 | One section of eleven fixed. Decide per section against `ENGINE_MODEL.md`. |
 | 3 | S4, S2, S3, S5, H1 | Not started. Structural extractions, smallest blast radius first. S6 shipped, S7 is moot. |

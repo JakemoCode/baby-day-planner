@@ -88,12 +88,19 @@ than the nominal interval would have allowed.
 a bottle (sometimes several). This is normal at younger ages
 and tapers off as the baby grows.
 
-A feed logged after the fact stands in for the forecast feed it
-corresponds to: the household is correcting the record, not adding a
-feed. If the nearest forecast feed falls before or at that time, within
-one interval, it yields to the logged feed. If the nearest one is still
-ahead, that one yields instead, and the forecast carries on from the
-logged feed.
+**A bottle added by hand is a bottle someone meant to add.** It never
+replaces a forecast. If the 10:10 forecast has passed and a parent adds
+a 10:00 bottle, both stand until someone deletes one. A feed after
+bedtime does not replace the last forecast before it either. Forecasts
+still ahead carry on from the latest feed.
+
+**To correct a passed forecast, edit it.** It moves to the time and
+amount typed. Nothing stays at the old time and nothing new appears.
+
+**A deleted bottle is gone for the day.** Deleting one never brings
+back, moves or removes another, whether it was a passed forecast or a
+bottle added by hand. The app shows one bottle per feed: if anything
+would create a second copy, the bottle already there wins.
 
 **The "midnight rule" — bottles belong to the calendar day
 they happen on.** A bottle's day is determined by its clock
@@ -280,6 +287,10 @@ recording it manually. If a parent disables the dream-feed
 setting, the slot and the label disappear, and nothing else
 changes.
 
+A bottle given before bedtime is an ordinary bottle. If the
+dream feed is logged and bedtime then turns out to be later
+than it, that bottle is an ordinary bottle from then on.
+
 Overnight bottles are logged, not forecast. They are real
 feeds that count for the day they fall on, and nothing about
 them changes the morning. The dream feed is the only bottle
@@ -321,11 +332,12 @@ The better we know our baby, the more accurate the guesses.
 prediction, the prediction adjusts. The engine never "fixes"
 reality.
 
-**Any forecast the clock has passed can be deleted.** A passed
+**A forecast the clock has passed can be deleted.** A passed
 forecast counts as having happened until someone says
-otherwise. A parent can delete it, whatever it is: a bottle, a
-nap, a pump, a bedtime. Then it did not happen. A day that has
-closed into History is left as it is.
+otherwise. A parent can delete a bottle, a nap or a pump. Then
+it did not happen. Bedtime is the exception: it is moved, never
+deleted, because the baby goes down for the night eventually.
+A day that has closed into History is left as it is.
 
 **Owners are metadata, not biology.** Deciding in advance
 who might give baby a bottle, or who watches baby while
