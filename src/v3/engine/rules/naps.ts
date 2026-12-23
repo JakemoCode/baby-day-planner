@@ -123,7 +123,7 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
       if (!lastLogged || endOfLogged(existingNap) > endOfLogged(lastLogged)) {
         lastLogged = existingNap;
       }
-      cursor = endOfLogged(lastLogged);
+      cursor = Math.max(wakeTime, endOfLogged(lastLogged));
     } else {
       const napEnd = napStart + napLen;
       projected.push(
