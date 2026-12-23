@@ -1,13 +1,19 @@
 /**
- * Seam test for R5.9 and ADR-0007 across two phones: the REAL useDrawer, useV3Events and
- * events repository over one stored day. Each phone sees only the snapshots delivered to it.
+ * Seam test for R5.9, R5.14 and ADR-0007 across two phones: the REAL useDrawer, useV3Events,
+ * events repository, projectDay and renderProjection over one stored day. Each phone sees
+ * only the snapshots delivered to it.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { drawerDestructiveAction } from "../components/shared/drawerDeletePolicy";
+import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
+import { projectDay } from "../engine/projectDay";
+import { makeDefaultSettings } from "../firestore/settingsDefaults";
 import { useDrawer } from "../hooks/useDrawer";
 import { useV3Events } from "../hooks/useV3Events";
-import { aProjectedBottle, aRecordedBottle } from "./factories";
+import { renderProjection } from "../ui/renderProjection";
+import { aDay, aProjectedBottle, aRecordedBottle } from "./factories";
 import type { Event } from "../schemas";
 
 type Ref = { id: string; withConverter: () => Ref };
@@ -51,6 +57,21 @@ vi.mock("firebase/firestore", () => {
 });
 
 const DAY = "day-1";
+const NOW = 11 * 60;
+// Forecast with nothing logged: 7:10, 10:10, 13:10.
+const SETTINGS = makeDefaultSettings("child-1");
+
+const project = (actuals: Event[], nowMinutes = NOW) =>
+  renderProjection(
+    projectDay({
+      day: aDay({ id: DAY, wakeTime: 7 * 60 }),
+      settings: SETTINGS,
+      actuals,
+      nowMinutes,
+    }),
+    SETTINGS,
+    nowMinutes,
+  );
 
 /** A phone on the day, holding what the server had when it last synced. */
 function openPhone() {
@@ -59,7 +80,10 @@ function openPhone() {
     const drawer = useDrawer({
       saveEvent,
       deleteOptimistic,
-      forecast: { projection: events, intervalMinutes: 180 },
+      forecast: {
+        projection: project(events),
+        intervalMinutes: forecastIntervalMinutes(SETTINGS),
+      },
     });
     return { events, ...drawer };
   });
@@ -74,8 +98,15 @@ function openPhone() {
     act(() => result.current.openEdit(source));
     await act(() => result.current.onSave({ ...source, ...change }));
   };
+  const remove = async (event: Event) => {
+    expect(drawerDestructiveAction(event, { mode: "edit", hasOnDelete: true })).toBe("reset");
+    act(() => result.current.openEdit(event));
+    await act(() => result.current.onDelete(event));
+  };
+  const bottles = (nowMinutes = NOW) =>
+    project(result.current.events, nowMinutes).filter((e) => e.type === "bottle");
   sync();
-  return { sync, save };
+  return { sync, save, remove, bottles };
 }
 
 const correctedFeed = aRecordedBottle({
@@ -124,4 +155,57 @@ describe("seam: a forecast saved onto a time another phone's corrected feed was 
       [500, 4],
     ]);
   });
+});
+
+describe("seam: both phones save the same forecast bottle before either syncs", () => {
+  const SLOT = 10 * 60 + 10;
+  const aroundSlot = (bottles: Event[]) =>
+    bottles.filter((e) => Math.abs(e.startTime - SLOT) < 90).map((e) => [e.startTime, e.id]);
+
+  beforeEach(() => {
+    server.docs.clear();
+    server.listeners.length = 0;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 5, 11, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["10 minutes before its time", SLOT - 10, 0],
+    ["at its time", SLOT, 0],
+    ["at its time", SLOT, 1],
+    ["10 minutes after its time", SLOT + 10, 0],
+    ["10 minutes after its time", SLOT + 10, 1],
+  ])(
+    "logged %s (%i), deleting copy %i leaves the other and nothing refills the slot",
+    async (_label, loggedAt, deleted) => {
+      const phones = [openPhone(), openPhone()];
+      for (const phone of phones) {
+        const slot = phone.bottles().find((e) => e.startTime === SLOT)!;
+        await phone.save(slot, {
+          startTime: loggedAt,
+          amountOz: 5,
+          lifecycle: { state: "completed", committedAt: NOW },
+        });
+      }
+      phones.forEach((phone) => phone.sync());
+      const copies = phones[0]!.bottles().filter((e) => e.startTime === loggedAt);
+      expect(copies).toHaveLength(2);
+
+      await phones[0]!.remove(copies[deleted]!);
+      const kept = [[loggedAt, copies[1 - deleted]!.id]];
+      expect(aroundSlot(phones[0]!.bottles())).toEqual(kept);
+
+      phones.forEach((phone) => phone.sync());
+      const reloaded = openPhone();
+      for (const phone of [...phones, reloaded]) {
+        for (const now of [NOW, NOW + 1, 14 * 60, 23 * 60]) {
+          expect(aroundSlot(phone.bottles(now))).toEqual(kept);
+        }
+      }
+      expect([...server.docs.keys()]).toEqual([copies[1 - deleted]!.id]);
+    },
+  );
 });
