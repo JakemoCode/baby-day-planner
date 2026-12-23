@@ -35,7 +35,6 @@
 - [§F26](./fast-follow/completed/f26-putdown-chip-synthesized-for-naps-inside.md)
 - [§F27](./fast-follow/completed/f27-delete-button-extra-drawer.md)
 - [§F28](./fast-follow/completed/f28-multi-chip-collapse-instants.md) — superseded by §F55
-- [§F29](./fast-follow/completed/f29-color-audit-terracotta-sage.md) (moot)
 - [§F30](./fast-follow/completed/f30-instant-chip-vertical-align.md)
 - [§F32](./fast-follow/completed/f32-retire-endofdaycard-dashboard-always-shows-stats.md)
 - [§F34](./fast-follow/completed/f34-explicit-hue-tokens.md) (moot)
