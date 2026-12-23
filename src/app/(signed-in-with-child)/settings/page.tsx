@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
@@ -397,7 +396,7 @@ function NumberRow({
   );
 }
 
-/** Shows the typed text until blur: "85" passes through "8", which is never saved. */
+/** "85" passes through "8", which is never saved. */
 function WakeWindowInput({
   id,
   minutes,
@@ -407,20 +406,15 @@ function WakeWindowInput({
   minutes: number;
   onChange: (next: number) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
   return (
-    <input
+    <DraftNumberInput
       id={id}
-      type="number"
-      value={draft ?? minutes}
+      value={minutes}
       min={MIN_WAKE_WINDOW_MINUTES}
       aria-describedby="ww-help"
-      onChange={(e) => {
-        const text = e.target.value;
-        setDraft(text);
+      onText={(text) => {
         if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(toWholeMinutes(Number(text)));
       }}
-      onBlur={() => setDraft(null)}
       className={styles.repeaterInputFlex}
     />
   );
@@ -542,7 +536,6 @@ function PumpTimesRow({
   );
 }
 
-/** Shows the typed text until blur: "10" passes through "1", which may be below min. */
 function OzInput({
   label,
   className,
@@ -556,20 +549,13 @@ function OzInput({
   value: number | undefined;
   onChange: (next: number | undefined) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
   return (
-    <input
-      type="number"
+    <DraftNumberInput
       step={0.5}
       min={0}
       placeholder={placeholder}
-      value={draft ?? value ?? ""}
-      onChange={(e) => {
-        const text = e.target.value;
-        setDraft(text);
-        onChange(text === "" ? undefined : Number(text));
-      }}
-      onBlur={() => setDraft(null)}
+      value={value ?? ""}
+      onText={(text) => onChange(text === "" ? undefined : Number(text))}
       aria-label={label}
       className={className}
     />
