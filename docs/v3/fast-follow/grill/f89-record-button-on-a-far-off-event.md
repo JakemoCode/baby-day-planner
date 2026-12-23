@@ -11,8 +11,13 @@ are recalculated". Read as: a bottle saved at a time still ahead is not
 a logged feed. It is a forecast the parent set. It replaces the forecast
 it was opened from, later bottles are recalculated from it, and it
 counts as given once the clock passes it, like any forecast. That is
-option 4, not one of the three below. Whether the button still says
-"Record" for it is the one question left, and the scope doc asks it.
+option 4, not one of the three below.
+
+**Decision on the button, Jake 2026-12-23**: "Maybe just nothing. "No
+activity soon" or something, and disabled". So when the next event is
+not soon, the dashboard shows a disabled "No activity soon" where the
+Record button would be. "Soon" is not defined yet; the drawer's "Log
+now" rule (the bottle nearest to now) is the obvious line.
 
 **What**: the dashboard's "Record ..." button opens the next event in
 the drawer, exactly as tapping it on the Timeline does. The drawer opens
