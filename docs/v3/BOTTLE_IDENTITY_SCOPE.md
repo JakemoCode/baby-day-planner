@@ -144,7 +144,7 @@ each.
   that passed meanwhile is worked out again, as on main. At 3:24 a phone
   offline logs 12:27, and the 1:10 nobody logged becomes 2:58. No deleted
   bottle came back at its old time. But 78 cases followed an offline
-  delete, and in 36 of them the day ended one bottle too high. That is
+  delete, and in about half of them the day then showed one bottle too many. That is
   close enough to a zombie that section 4 refuses offline deletes. The
   spike did not, so those 78 are still in the 286 and 574.
 - The other offline cases are adds and edits: a wrong time or one bottle
@@ -154,7 +154,8 @@ each.
   logged offline is worth more.
 - **The 7** are forecasts next to a nap that has just ended or is held.
 - **While a nap holds a bottle back** (182 actions): in 3 a + took its place
-  and in 1 a new wake time dropped it. In 24 the change ended the hold and
+  and in 1 a new wake time dropped it (PR A should erase `nextBottleAt` only
+  while it is still ahead, which the grader tried and which ended this). In 24 the change ended the hold and
   the bottle counted at once.
 - After an interval or nap length change the next bottle can go (19 of
   3,439), mostly because it falls past bedtime. Sometimes it gives way to a
@@ -164,7 +165,8 @@ each.
   one after it is next. Another 45 shifted, released or showed one that a
   nap held back or bedtime hid.
 - **A late wake time saved twice** can move the next bottle later: in 160 of
-  1,728 runs, by at most 55 minutes.
+  1,728 runs, by at most 55 minutes. A wake time set on time and then
+  corrected can move it by up to 165 (section 8).
 - **A wrong wake time can leave a bottle.** Set to 7:15 by mistake, it
   forecasts a 7:25. If that passes before the wake time is set back, the
   7:25 stays next to the 7:10 until someone deletes it.
@@ -269,7 +271,7 @@ nap: on one phone, with a second phone online doing the delete, and with a
 second phone online saving a feed from a screen older than both. That is
 2,700 runs. Main cannot run it, because its 10:10 has no Delete.
 
-**The open question: a wake time set more than 10 minutes late.** He wakes
+**The open question: a wake time set 10 minutes late or more.** He wakes
 at 7:45 and you set it at 8:00. The 7:10 is hidden either way.
 
 | | Proposed | Restore what main does |
@@ -282,7 +284,10 @@ at 7:45 and you set it at 8:00. The 7:10 is hidden either way.
 
 It also applies later in the day: at 1:00 PM, correcting 7:00 to 7:20 takes
 away the 7:10, which had been counted. And on early mornings: woke at 6:15,
-set at 7:05, and the next is 9:25.
+set at 7:05, and the next is 9:25. A quick correction can do it as well: set
+7:50 at 7:50 and an 8:00 is forecast. Correct it to 7:40 a minute later, and
+the 8:00 goes and the next is 10:50, as on main.
 
-I recommend the proposed one. It costs a tap on + when the wake time goes in
-late. The other one costs the kind of bottle Jake asked never to see again.
+I recommend the proposed one. You add a bottle with + when the wake time
+goes in late. The other needs a fifth attempt at a rule that failed four
+times.
