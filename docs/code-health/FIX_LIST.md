@@ -65,25 +65,37 @@ Two shipped items still need something outside the code:
 ### Bugs found after this list was written
 
 The December sweep and its grades filed these as follow-ups. They live
-in `docs/v3/fast-follow/`, not here. This table tracks who is on each.
+in `docs/v3/fast-follow/`, not here. This table tracks where each one
+stands at the end of 2026-12-23 (`origin/main` e9cb2a6).
 
 | Item | What a parent sees | State on 2026-12-23 |
 |---|---|---|
-| F81 | Saving a forecast bottle silently replaces a different logged feed | session `bdp-f81-bottle-save-id` |
-| F88 | A slow save that was cancelled closes the next drawer and drops what was typed | session `bdp-f88-drawer-own-save` |
-| F82 | A new sign-up logs a permission error, and one time in four the page fails to load | session `bdp-f82-onboarding-listener` |
-| F90 | The Timeline draws the forecast bedtime on top of a logged late nap | session `bdp-f90-bedtime-after-nap` (may come back as a question) |
-| F85 | A bottle interval like 187.5 is saved, and logging a forecast event can then be refused | session `bdp-settings-minutes` |
-| F84 | Nothing (two copies of one input) | same session, second PR |
-| F78 | Four screens render text at the wrong size | session `bdp-f78-font-tokens` |
+| F81 | Saving a forecast bottle silently replaces a different logged feed | PR #353 open, graded 5/5. Waits on Jake: with two phones, a second copy that lands in History cannot be deleted |
+| F88 | A slow save that was cancelled closes the next drawer and drops what was typed | Shipped: PR #346 |
+| F82 | A new sign-up logs a permission error, and one time in four the page fails to load | Shipped: PR #348 |
+| F90 | The Timeline draws the forecast bedtime on top of a logged late nap | Shipped: PR #351. The wake-window half is F93 |
+| F85 | A bottle interval like 187.5 is saved, and logging a forecast event can then be refused | Shipped: PR #350 |
+| F84 | Nothing (two copies of one input) | Shipped: PR #352 |
+| F78 | Four screens render text at the wrong size | Shipped: PR #349 |
 | F83 | A tomorrow plan autosaves back to draft and does not apply (the B11 decision) | waits on Jake |
 | F89 | "Record bottle" on a bottle hours away changes nothing visible | waits on Jake |
 | F86 | A bedtime first logged after midnight empties today | waits on a design talk; unlikely in this household |
 | F87 | The day shifts when a phone changes time zone | waits on a design talk |
 | F80 | Changing wake time recalculates events that already passed | Jake chose not to fix |
+| F97 | A feed logged at or after bedtime leaves the forecast before it in place; editing that forecast adds another bottle (Jake's zombie bottles) | Reproduced. No patch: scope doc first, with F73 and F92 |
+| F73 | Moving a forecast bottle hours later leaves a bottle nobody gave counted as fed | Reproduced by the triage. Same root as F97 |
+| F92 | A feed whose time was corrected can appear twice in History | Same root as F97 |
 
-Items filed in May and June (F54, F57, F62, F64, F73, F75) have not been
-re-checked against main. Session `bdp-fast-follow-triage` is doing that.
+F81, F97, F73 and F92 are one problem: the app never stores which
+forecast a logged feed stands in for, and five places work it out again.
+PR #320, PR #332 and PR #353 each fixed one consequence. The next step
+is a scope doc against `DOMAIN.md` section 2, not a sixth fix.
+
+The same sessions filed F91, F93 to F96 and F98 (a refused save shows
+no error, a wake window drawn over a logged nap, stale copy, a doc that
+disagrees with the code, the worktree hook path, a cleared Settings
+field saving 0). PR #345 re-checked the 33 older items against main and
+retired 13.
 
 ## Verdict summary
 
@@ -1052,7 +1064,8 @@ checked. They do not need work.
 | 1a | B6, B2, B12, B8, B10 | Shipped: PR #321, PR #334, PR #335, PR #326, PR #333. B10 still needs the rules deploy. |
 | 1b | B11 (decide), B15, B14, B9, B16 | Shipped except the B11 decision: PR #339, PR #337, PR #330. |
 | 1c | B13 (decided), B5, B4, B1, B3 | Done: PR #340, PR #344, PR #339, PR #336, PR #331. |
-| 1d | F81, F88, F82, F90, F85, F84, F78 | In flight 2026-12-23, one session each. Bugs filed after this list was written. |
+| 1d | F88, F82, F78, F90, F85, F84, F81 | Shipped 2026-12-23 except F81: PR #346, PR #348, PR #349, PR #351, PR #350, PR #352. F81 is PR #353, open and waiting on Jake. |
+| 1e | F97, F73, F92 | Not started. One scope doc for "which forecast does this feed stand for", then code. |
 | 2 | T1, T2, T3, E1, L7, P3, P4 | Not started. Test and lint infrastructure, the sweep's remaining passes, and the nine P4 rows still open. |
 | 2b | D1 | One section of eleven fixed. Decide per section against `ENGINE_MODEL.md`. |
 | 3 | S4, S2, S3, S5, H1 | Not started. Structural extractions, smallest blast radius first. S6 shipped, S7 is moot. |

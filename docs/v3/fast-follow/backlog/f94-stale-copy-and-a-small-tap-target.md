@@ -6,7 +6,7 @@
 
 **What**:
 
-- Settings, Dream feed help text (`settings/page.tsx:232`) says the
+- Settings, Dream feed help text (`settings/page.tsx:243`) says the
   dream feed "counts toward bottles per day". PR #305 removed that
   setting.
 - The sync icon's label reads "Offline · tap to retry" and "Synced ...

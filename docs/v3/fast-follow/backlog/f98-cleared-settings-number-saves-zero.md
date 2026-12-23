@@ -5,15 +5,16 @@ Pre-existing.
 
 **Status**: `pending`
 
-**What**: select a minute field in Settings, delete its contents and
-tap away. `Number("")` is 0, so 0 is saved. The wake-window fields
-are protected by their floor; the other minute fields are not.
+**What**: select a number field in Settings, delete its contents and
+tap away. `Number("")` is 0, and `NumberRow` (`settings/page.tsx:388`)
+saves it. That covers the twelve plain number rows. Wake windows, the
+rule interval and the two duration fields are protected by a floor or
+treat empty as "use the default".
 
 **What a parent sees**: a bottle interval or nap length of 0, and a
 forecast that bunches up or disappears until the field is fixed.
 
-**Fix direction**: treat empty as "no change" on blur and restore the
-stored value, in `DraftNumberInput`'s callers. One test per field
-family. Also left from the same grade: a stored event whose end is
+**Fix direction**: in `NumberRow`, treat empty as "no change" and let
+blur restore the stored value. One test per row. Also left from the same grade: a stored event whose end is
 before its start reads as equal to it (`eventDefaults.ts`), and
 `docs/COMPONENT_INVENTORY.md` lists only one Settings component.

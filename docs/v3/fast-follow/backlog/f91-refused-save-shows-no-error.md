@@ -4,7 +4,8 @@
 
 **Status**: `pending`
 
-**What**: `submit` in `EventEditDrawerV3.tsx` awaits the save inside a
+**What**: `submit` in `src/v3/components/shared/EventEditDrawerV3.tsx` (line 371)
+awaits the save inside a
 `try` with a `finally` and no `catch`. When Firestore refuses the write
 (a rules denial, a bad field), the button goes back to "Save" and
 nothing says it failed. If the drawer was cancelled while the save was
