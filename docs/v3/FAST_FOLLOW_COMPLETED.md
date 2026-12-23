@@ -44,4 +44,5 @@
 - [§F74](./fast-follow/completed/f74-retire-bottlesperday-field.md)
 - [§F76](./fast-follow/completed/f76-pump-overlap-large-wake-move.md)
 - [§F77](./fast-follow/completed/f77-drawer-isself-bottle-key-collision.md)
+- [§F90](./fast-follow/completed/f90-forecast-bedtime-inside-a-running-nap.md)
 

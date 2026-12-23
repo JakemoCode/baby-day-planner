@@ -43,9 +43,17 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
 
   const skipped = new Set(ctx.day.suppressedNapKeys);
 
+  const endOfLogged = (nap: Event) => nap.endTime ?? nap.startTime + napLen;
+  const loggedNapAhead = (n: number, awakeSince: number) =>
+    [...existingNapByKey].some(
+      ([key, nap]) => Number(key.slice("nap_".length)) > n && endOfLogged(nap) > awakeSince,
+    );
+
   const projected: Event[] = [];
   let cursor = wakeTime;
-  // R3.11: set while skipped slots are open. The emitted wake window keeps the real
+  // Slots can be logged out of clock order, so a later slot may end before an earlier one.
+  let loggedUntil = wakeTime;
+  // R3.11: set while slots that emit no nap are open. The emitted wake window keeps the real
   // previous sleep's end and slot number; `cursor` still advances through the
   // skipped nap's span so later naps keep their times, while bedtime anchors to ww.start.
   let openWw: { n: number; start: number } | undefined;
@@ -91,13 +99,16 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
       const followingWw = wws[Math.min(n, wws.length - 1)]!;
       const crowdsManualBedtime =
         manualBedtime !== undefined && manualBedtime.startTime - projectedNapEnd < followingWw;
-      if (projectedNapEnd > threshold || crowdsManualBedtime) {
+      const endsDay = projectedNapEnd > threshold || crowdsManualBedtime;
+      // A forecast bedtime waits for every logged nap: awake time runs from the last real sleep.
+      const loggedNapFirst = endsDay && !manualBedtime && loggedNapAhead(n, ww.start);
+      if (endsDay && !loggedNapFirst) {
         // Bedtime counts the wake window from the real last sleep (ww.start), not from a
         // skipped slot's projected end, so skipping the last nap brings bedtime earlier (R3.11).
         projected.push(...terminateCascade(ctx, ww, ww.start + wwMinutes, manualBedtime));
         break;
       }
-      if (skipped.has(napKey)) {
+      if (loggedNapFirst || skipped.has(napKey)) {
         openWw = ww;
         cursor = projectedNapEnd;
         continue;
@@ -109,7 +120,8 @@ function projectSleepCascade(ctx: Context, existing: Event[]): Event[] {
 
     if (existingNap) {
       // Use raw endTime (not render-time effectiveEndOf) so past naps don't stretch future WWs.
-      cursor = existingNap.endTime ?? existingNap.startTime + napLen;
+      loggedUntil = Math.max(loggedUntil, endOfLogged(existingNap));
+      cursor = loggedUntil;
     } else {
       const napEnd = napStart + napLen;
       projected.push(
