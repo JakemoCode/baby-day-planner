@@ -188,11 +188,13 @@ What #303 delivered, against the planned steps:
   moved `recorded_bottle_t<T>` keeps its id and must not be overwritten. The dream feed
   is not saved. A day that never opened has no forecast to save.
 - **Revised (§F81): a saved forecast bottle gets its own id**, `recorded_bottle_t<T>_<uuid>`,
-  as §4 decided. A moved feed keeps its id, so an id made from the time alone could replace
-  another feed, and a check for that fails on a phone that has not synced. `docIdForSave`
+  as §4 decided. T is the forecast's own time, not the time it was saved at. A moved feed
+  keeps its id, so an id made from the time alone could replace another feed, and a check
+  for that fails on a phone that has not synced. `docIdForSave`
   (`eventConventions.ts`) is the one rule for the id a drawer or End nap save writes. The
   day-close freeze still writes `recorded_bottle_t<T>`, so phones closing a day converge,
-  and it skips a forecast time that some feed on the day was first saved at.
+  and it skips a forecast that a feed at or after it was saved from. A forecast later than
+  the feed was computed from it (R5.1), so it is saved.
   The cost is a feed stored twice, where one copy used to replace the other, in two cases:
   two phones save the same forecast before either hears from the other, or a phone saves a
   forecast at its own time and that save reaches the server after another phone closed the

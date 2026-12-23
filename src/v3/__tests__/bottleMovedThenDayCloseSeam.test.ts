@@ -153,3 +153,12 @@ it("a forecast nobody logged stays in History when another feed was once saved a
 
   expect(morning(stored())).toEqual([7 * 60 + 10, 10 * 60 + 10]);
 });
+
+it("a forecast logged one interval early leaves the next forecast, at its old time, in History (R5.1)", async () => {
+  await saveBottle(10 * 60 + 10, 7 * 60 + 10);
+  expect(morning(project(stored()))).toEqual([7 * 60 + 10, 10 * 60 + 10]);
+
+  await close();
+
+  expect(morning(stored())).toEqual([7 * 60 + 10, 10 * 60 + 10]);
+});

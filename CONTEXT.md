@@ -24,10 +24,10 @@ grill (see [ADR-0007](docs/adr/0007-uuid-storage-identity-eventkey-slot-role.md)
 - **`id`** — the **durable storage identity**: stable, assigned once, and
   **never derived from a renumbering value**. Its form depends on how the event
   is created: a random `<type>_<uuid>` (`newEventId`) for a deliberate single
-  action (FAB-add, pump); `recorded_bottle_t<startTime>_<uuid>` for a forecast
-  bottle saved from the drawer; a **deterministic `recorded_bottle_t<startTime>`**
-  for one the day-close freeze writes (so two devices closing the same day
-  converge on one doc); `recorded_<eventKey>` for naps/bedtime
+  action (FAB-add, pump); `recorded_bottle_t<T>_<uuid>` for a forecast
+  bottle saved from the drawer, T being the forecast's own time; a
+  **deterministic `recorded_bottle_t<startTime>`** for one the day-close freeze
+  writes (so two devices closing the same day converge on one doc); `recorded_<eventKey>` for naps/bedtime
   (whose `eventKey`s don't renumber).
 - **`eventKey`** — a **renumberable slot/role label** (`bottle_N`, `nap_N`,
   `recurring_<id>`, `bedtime`, `bottle_dream`) used only for engine semantics:

@@ -107,7 +107,7 @@ export default function DashboardPage() {
     if (!day || day.id === "") return;
     await saveEvent({
       ...event,
-      id: docIdForSave(event.id, event),
+      id: docIdForSave(event, event),
       endTime,
       lifecycle: reduceLifecycle(event.lifecycle, { type: "TIME_EDIT", at: endTime }),
     });

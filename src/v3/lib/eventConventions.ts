@@ -59,7 +59,7 @@ export function isRecordedBottleId(id: string): boolean {
   return RECORDED_BOTTLE_ID.test(id);
 }
 
-/** The id the day-close freeze would give the forecast this bottle was first saved as. */
+/** The id the day-close freeze would give the forecast this bottle was saved from. */
 export function frozenIdOf(id: string): string | undefined {
   return RECORDED_BOTTLE_ID.exec(id)?.[1];
 }
@@ -92,14 +92,16 @@ export function fixedDocId(event: {
   return isRenumberableBottle(event) ? undefined : recordedIdFor(event.eventKey);
 }
 
-/** The doc id a save writes. A bottle keeps its id when its time is edited, on a phone this one may
- * not have heard from, so an id made from the time alone can replace another feed (R5.9, ADR-0007). */
-export function docIdForSave(
-  sourceId: string,
-  saved: { id: string; type: string; eventKey: string; startTime: number },
-): string {
-  if (!isEngineEmittedId(sourceId)) return saved.id;
-  return fixedDocId({ ...saved, id: sourceId }) ?? newEventId(recordedIdForEvent(saved));
+type SavedEvent = { id: string; type: string; eventKey: string; startTime: number };
+
+/** The doc id a save writes. Unique for a forecast bottle, since the bottle keeps it when its time is
+ * edited (R5.9, ADR-0007). It names the forecast's time, which the day-close freeze reads. */
+export function docIdForSave(source: SavedEvent, saved: SavedEvent): string {
+  if (!isEngineEmittedId(source.id)) return saved.id;
+  return (
+    fixedDocId({ ...saved, id: source.id }) ??
+    newEventId(recordedBottleIdFor(Math.round(source.startTime)))
+  );
 }
 
 /**
