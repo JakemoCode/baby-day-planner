@@ -76,7 +76,7 @@ const TABS: Tab[] = [
 ];
 
 export type BottomTabsProps = {
-  /** When provided, subscribes to TomorrowPlan drafts and shows a notification dot on the Tomorrow tab. */
+  /** When provided, shows a dot on the Tomorrow tab while a coming plan has something to confirm. */
   childId?: string;
 };
 
@@ -112,6 +112,10 @@ function TomorrowDot({ childId }: { childId: string }) {
   const draftCount = useV3TomorrowDraftCount(childId);
   if (draftCount === 0) return null;
   return (
-    <span className={styles.dot} aria-label="Unconfirmed plan" data-testid="tomorrow-draft-dot" />
+    <span
+      className={styles.dot}
+      aria-label="Plan not fully confirmed"
+      data-testid="tomorrow-draft-dot"
+    />
   );
 }

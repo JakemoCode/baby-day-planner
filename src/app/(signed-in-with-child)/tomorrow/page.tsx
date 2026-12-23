@@ -52,9 +52,6 @@ export default function TomorrowPage() {
   const { settings, loading: settingsLoading } = useV3Settings(CHILD_ID);
   const { templates, loading: templatesLoading } = useV3Templates(CHILD_ID);
 
-  const [pickedEvent, setPickedEvent] = useState<Event | null>(null);
-  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
-
   // Settings required before hook setup (reads defaultWakeTime as baseline).
   if (settingsLoading || !settings || templatesLoading) {
     return (
@@ -71,10 +68,6 @@ export default function TomorrowPage() {
       tomorrowDate={TOMORROW}
       settings={settings}
       templates={templates}
-      pickedEvent={pickedEvent}
-      setPickedEvent={setPickedEvent}
-      clearConfirmOpen={clearConfirmOpen}
-      setClearConfirmOpen={setClearConfirmOpen}
     />
   );
 }
@@ -84,23 +77,13 @@ type TomorrowPageInnerProps = {
   tomorrowDate: string;
   settings: NonNullable<ReturnType<typeof useV3Settings>["settings"]>;
   templates: ReturnType<typeof useV3Templates>["templates"];
-  pickedEvent: Event | null;
-  setPickedEvent: (e: Event | null) => void;
-  clearConfirmOpen: boolean;
-  setClearConfirmOpen: (v: boolean) => void;
 };
 
-function TomorrowPageInner({
-  childId,
-  tomorrowDate,
-  settings,
-  templates,
-  pickedEvent,
-  setPickedEvent,
-  clearConfirmOpen,
-  setClearConfirmOpen,
-}: TomorrowPageInnerProps) {
+function TomorrowPageInner({ childId, tomorrowDate, settings, templates }: TomorrowPageInnerProps) {
   const planState = useTomorrowPlanState(childId, tomorrowDate, settings);
+  // Held here, inside the date's key: a dialog left open at midnight must not act on the next plan.
+  const [pickedEvent, setPickedEvent] = useState<Event | null>(null);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const changed = planState.status === "changed";
 

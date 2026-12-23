@@ -15,14 +15,7 @@ import {
   savePlanEdits,
   saveTomorrowPlan,
 } from "../repositories/tomorrowPlans";
-import type {
-  Event,
-  OwnerRef,
-  Settings,
-  TimeMin,
-  TomorrowPlan,
-  TomorrowPlanContent,
-} from "../schemas";
+import type { Event, OwnerRef, Settings, TimeMin, TomorrowPlanContent } from "../schemas";
 import { currentLocalDate, currentLocalMinutes } from "../ui/time";
 import { useV3TomorrowPlan } from "./useV3TomorrowPlan";
 
@@ -50,11 +43,11 @@ export type UseTomorrowPlanStateResult = {
   promoteNow: () => Promise<void>;
 };
 
-type Writing = {
+type Write = {
   content: TomorrowPlanContent | null;
-  /** The stored plan when the write began. */
-  over: TomorrowPlan | null;
-  answered: boolean;
+  /** `snapshots` when it was sent. */
+  sentAt: number;
+  error: string | null;
 };
 
 /**
@@ -66,47 +59,42 @@ export function useTomorrowPlanState(
   date: string,
   settings: Settings,
 ): UseTomorrowPlanStateResult {
-  const { plan, loading } = useV3TomorrowPlan(childId, date);
-  // Shown in place of the stored plan until the server has answered and a newer snapshot is in.
-  // Either can come first, and the stored plan holds old values until both have.
-  const [writing, setWriting] = useState<Writing | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { plan, loading, snapshots } = useV3TomorrowPlan(childId, date);
+  const [lastWrite, setLastWrite] = useState<Write | null>(null);
 
-  const landed = writing?.answered && writing.over !== plan;
-  const shown = writing && !landed ? writing.content : plan && shownContent(plan);
+  // Firestore puts a write in its next local snapshot, sent or not, and takes a refused one out
+  // again. That snapshot is a moment late, and a controlled input cannot wait for it.
+  const ahead = lastWrite !== null && !lastWrite.error && lastWrite.sentAt === snapshots;
+  const shown = ahead ? lastWrite.content : plan && shownContent(plan);
   const wakeTime = shown?.wakeTime ?? settings.defaultWakeTime;
   const content: TomorrowPlanContent = { ownerOverrides: {}, extras: [], ...shown, wakeTime };
 
   const write = async (
     next: TomorrowPlanContent | null,
     send: () => Promise<void>,
-    onFailure: { message: string; keepShown: boolean },
+    failure: string,
   ) => {
-    const mine: Writing = { content: next, over: plan, answered: false };
-    const replaceMine = (by: Writing | null) =>
-      setWriting((current) => (current === mine ? by : current));
-    setWriting(mine);
-    setError(null);
+    const mine: Write = { content: next, sentAt: snapshots, error: null };
+    setLastWrite(mine);
     try {
       await send();
-      replaceMine({ ...mine, answered: true });
     } catch (err) {
       console.error("[useTomorrowPlanState] write failed", err);
-      if (!onFailure.keepShown) replaceMine(null);
-      setError(onFailure.message);
+      setLastWrite((last) => (last === mine ? { ...mine, error: failure } : last));
     }
   };
 
   const edit = (next: TomorrowPlanContent) =>
-    void write(next, () => savePlanEdits(db, childId, date, next), {
-      message: "That change was not saved. Try it again.",
-      keepShown: true,
-    });
+    void write(
+      next,
+      () => savePlanEdits(db, childId, date, next),
+      "Your last change was not saved. Make it again.",
+    );
 
   return {
     loading,
     status: !shown ? "no-plan" : plan ? planStatus(plan, shown) : "draft",
-    error,
+    error: lastWrite?.error ?? null,
     wakeTime,
     templateId: content.startTemplateId,
     extras: content.extras,
@@ -143,18 +131,20 @@ export function useTomorrowPlanState(
             status: "confirmed",
             confirmedAt: currentLocalMinutes(),
           }),
-        { message: "The plan was not confirmed. Try again.", keepShown: true },
+        "The plan was not confirmed. Try again.",
       ),
     discard: () =>
-      write(plan && savedContent(plan), () => discardPlanEdits(db, childId, date), {
-        message: "Your changes were not discarded. Try again.",
-        keepShown: false,
-      }),
+      write(
+        plan && savedContent(plan),
+        () => discardPlanEdits(db, childId, date),
+        "Your changes were not discarded. Try again.",
+      ),
     clear: () =>
-      write(null, () => deleteTomorrowPlan(db, childId, date), {
-        message: "The plan was not cleared. Try again.",
-        keepShown: false,
-      }),
+      write(
+        null,
+        () => deleteTomorrowPlan(db, childId, date),
+        "The plan was not cleared. Try again.",
+      ),
     promoteNow: async () => {
       await promoteFromPlan(db, childId, {
         ...content,

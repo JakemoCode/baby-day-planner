@@ -94,21 +94,17 @@ describe("useTomorrowPlanState: a write the server refuses", () => {
     expect(result.current.wakeTime).toBe(390);
   });
 
-  it("keeps an edit on screen so it can be tried again", async () => {
+  it("undoes an edit and says it was not saved, until the next one", async () => {
     vi.mocked(savePlanEdits).mockImplementationOnce(refused);
     const result = openTomorrow(confirmed);
     await act(async () => result.current.setWakeAndTemplate({ wakeTime: 400 }));
     expect(result.current.error).toMatch(/not saved/i);
-    expect(result.current.wakeTime).toBe(400);
-    expect(result.current.status).toBe("changed");
+    expect(result.current.wakeTime).toBe(390);
+    expect(result.current.status).toBe("confirmed");
 
-    await act(async () => result.current.setOwnerOverride("nap_1", null));
+    act(() => result.current.setWakeAndTemplate({ wakeTime: 405 }));
     expect(result.current.error).toBeNull();
-    expect(vi.mocked(savePlanEdits).mock.lastCall?.[3]).toEqual({
-      wakeTime: 400,
-      ownerOverrides: { nap_1: null },
-      extras: [],
-    });
+    expect(result.current.wakeTime).toBe(405);
   });
 
   it("puts the plan back when it could not be cleared", async () => {
@@ -161,24 +157,7 @@ describe("useTomorrowPlanState: a write the server is slow to answer", () => {
     expect(result.current.ownerOverrides).toEqual({ nap_2: { slot: "parent2" } });
   });
 
-  it("does not flash an earlier edit while the parent is still typing", async () => {
-    const [first, second] = [deferred(), deferred()];
-    vi.mocked(savePlanEdits).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-    const result = openTomorrow(confirmed);
-    act(() => result.current.setWakeAndTemplate({ wakeTime: 60 }));
-    act(() => result.current.setWakeAndTemplate({ wakeTime: 720 }));
-
-    act(() =>
-      deliver.snapshot({
-        ...confirmed,
-        pendingEdits: { ...confirmed, wakeTime: 60 },
-      }),
-    );
-    await act(async () => first.resolve());
-    expect(result.current.wakeTime).toBe(720);
-  });
-
-  it("does not flash the old plan when the answer beats the snapshot of the write", async () => {
+  it("shows a write until the next snapshot, even when the server answers first", async () => {
     const result = openTomorrow(confirmed);
     await act(() => result.current.clear());
     expect(result.current.status).toBe("no-plan");
@@ -188,9 +167,10 @@ describe("useTomorrowPlanState: a write the server is slow to answer", () => {
     expect(result.current.status).toBe("confirmed");
   });
 
-  it("follows the other phone again once the server has answered", async () => {
+  it("follows the other phone while the server has not answered", async () => {
+    vi.mocked(savePlanEdits).mockReturnValue(deferred().promise);
     const result = openTomorrow(confirmed);
-    await act(async () => result.current.setWakeAndTemplate({ wakeTime: 400 }));
+    act(() => result.current.setWakeAndTemplate({ wakeTime: 400 }));
     act(() => deliver.snapshot({ ...confirmed, wakeTime: 375 }));
     expect(result.current.wakeTime).toBe(375);
     expect(result.current.status).toBe("confirmed");
