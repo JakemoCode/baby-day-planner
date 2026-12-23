@@ -1410,6 +1410,21 @@ describe("R3.1: the forecast bedtime comes after every logged nap", () => {
     expect(span(out, "bedtime")?.[0]).toBe(21 * 60 + 55);
   });
 
+  it("a nap that ended before a wake time edited later does not start the day early", () => {
+    // Factory settings: wake 9:00 + wake window 2 of 135 min = 11:15.
+    const out = projectDay(
+      {
+        day: aDay({ wakeTime: 9 * 60 }),
+        settings: aSettings(),
+        actuals: [loggedNap(1, 7 * 60 + 15, 8 * 60)],
+        nowMinutes: 9 * 60,
+      },
+      { rules: ALL_RULES },
+    );
+    expect(span(out, "wake_window_2")).toEqual([9 * 60, 11 * 60 + 15]);
+    expect(span(out, "nap_2")?.[0]).toBe(11 * 60 + 15);
+  });
+
   it("a logged bedtime still ends the day with a nap logged after it", () => {
     const bedtime = aRecordedBedtime({ start: 21 * 60, end: 31 * 60 });
     const out = run(appDefaults, [bedtime, loggedNap(6, 22 * 60, 22 * 60 + 45)]);
