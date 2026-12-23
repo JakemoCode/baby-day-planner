@@ -10,7 +10,7 @@ Jake asked "How can a deleted item's time shift if its deleted?"
 whenever any feed changes. Every zombie found so far needs that.
 
 Status: proposal, no code, no open question. File and line references are
-main at 481e0aa. Clock examples use the default settings: wake 7:00, a
+main at c58fe79. Clock examples use the default settings: wake 7:00, a
 bottle every 3 hours, forecasts at 7:10, 10:10, 1:10 and 4:10. All counts
 are simulated days, not days in the app.
 
@@ -48,8 +48,7 @@ was this feed". Parts 5, 10 and 11 are sound and stay.
 | "any passed forecast event can be deleted. don't worry about History." | Passed bottles and pumps get Delete. Naps have it. History is left alone. |
 | "Maybe just nothing. 'No activity soon' or something, and disabled" | The dashboard button, when the next event is not soon. |
 
-`DOMAIN.md` section 2 already says a passed forecast counts as having
-happened, and a deleted one did not.
+`DOMAIN.md` sections 2 and 5 carry these answers since PR #360.
 
 ## 3 Where the code overflows the model
 
@@ -72,16 +71,16 @@ One cause: the past is worked out again on every change.
 | | Proposed |
 |---|---|
 | When the past is fixed | On any save that can move a bottle: a feed, nap, bedtime, wake time, or a bottle or nap setting. Before the change, every forecast that has passed is written as a bottle. |
-| What is stored | Those bottles, each marked `passedForecast` until someone edits it, and two times on the Day doc: that of the save, `pastFixedUntil`, and the next bottle's own time, `nextBottleAt` |
+| What is stored | Those bottles, each marked `passedForecast` until someone edits it, and two times on the Day doc: that of the save, `pastFixedUntil`, and the next bottle's own time, `nextBottleAt`. That one is erased when no bottle is ahead (`deleteField()`), unless bedtime is what hides it: a bedtime set too early and corrected brings the 4:10 back. |
 | What is forecast | Nothing at or before `pastFixedUntil`, except the next bottle. Later ones count from the latest bottle. |
 | Why the next bottle is kept | It has not been given, even if its time is behind the clock. At 4:30 the 4:10 shows as 5:05 because he is asleep, and it still counts when the nap ends. At 4:05, correcting the 1:10 to 12:55 would make it 3:55, already past, so it stays the 4:10. |
 | A + before the next bottle | The next bottle is counted from the +, as today: at 10:05, logging 10:00 moves the 10:10 to 1:00. This is the one forecast a + can move, because it is still ahead. If the + is deleted after the old time has passed, that forecast does not come back. |
 | Editing or deleting a passed forecast | An ordinary edit or delete of its doc. Nothing refills the gap, because nothing is forecast there. |
 | A forecast moved later | It is stored as `recorded` with the time it had (`movedFrom`). Forecasts from half an interval before its old time up to its new time give way. Earlier ones stay: at 10:30, moving the 4:05 to 4:30 keeps the 1:10. Moving the 1:10 to 5:00 also removes the 4:05. |
 | Deleting it before its time comes | The day is forecast as if it had not been moved. If the old time has passed, it does not come back. |
-| Correcting the wake time | The first bottle after waking follows it, if nobody touched it. Woke at 7:45, set at 8:00: the 7:10 becomes 7:55. A night feed does not change that. If the next bottle is within half an interval, it is dropped instead: wake 9:30 gives no 9:40 beside the 10:10. Untouched forecasts before the new wake time go. Every other passed bottle stays. |
+| Correcting the wake time | No bottle's stored time changes and none is deleted. The screen works out which untouched ones to show: those before the new wake time are hidden, and the first one moves as far as the wake time did (`followsWake`). Woke at 7:45: the 7:10 shows as 7:55. If that puts it within half an interval of another bottle or ahead of the clock, it is hidden too (`hiddenForWake`): wake 9:30 gives no 9:40 beside the 10:10. Mistype 9:00 and set it back, and the day is as it was. A first bottle timed by a night feed does not move. |
 | A logged dream feed | An ordinary bottle. Bedtime decides what it is called. Before bedtime it joins the chain, and the next dream feed is forecast at its usual time if that is still ahead. |
-| Day close | The same step, run once more for the end of the day |
+| Day close | The same step, run once more for the end of the day. It writes what the screen shows and drops what the wake time hides. |
 
 **Why at a save and not when the time passes.** Between saves a passed
 forecast holds still: 1 moved in 19,573 clock steps on main. Writing docs
@@ -89,12 +88,14 @@ from a timer on two phones is what caused the 2026-06 zombies (ADR-0007).
 
 **Two phones.** The save reads the Day doc and then the day's events from
 the server, as day close does (`days.ts:499`). A phone's own list can be
-behind: when the grader let the save trust it, 366 of 3,923 saves went
-wrong, and 0 of 3,917 with the server's list. The web SDK cannot query
+behind: when the grader let the save trust it, a deleted bottle came back
+626 times in 9,681, and never with the server's list. The web SDK cannot query
 inside a transaction, so the transaction reads the Day doc again and
 starts over if another save got in between. That needs a counter on the
 Day doc, raised by every such save. A passed forecast's id is made from
 its time, the id day close uses today, so both phones edit the same doc.
+If the other phone has already deleted that bottle, the edit is refused
+with "This bottle was deleted" and nothing is written.
 
 **No connection.** The step needs the server.
 
@@ -106,7 +107,7 @@ its time, the id day close uses today, so both phones edit the same doc.
 
 **What goes:** the `realizedForecast` tag, the bottle half of
 `realizeForecast.ts` (the nap half stays, R3.12), the absorb, day close's
-id matching, and the fixed dream feed id. The spike added about 75 lines
+id matching, and the fixed dream feed id. The spike added about 100 lines
 to the app's files, without the database code. Nothing remembers deleted
 bottles, because their doc is simply gone. The four fields for deleted
 naps, daily events, daycare and the dream feed stay as they are.
@@ -121,28 +122,29 @@ each.
 
 | Check | Main | Proposed |
 |---|---|---|
-| Actions (edit, add, move, delete, nap, bedtime, wake, settings) | 19,573 | 20,996 |
+| Actions (edit, add, move, delete, nap, bedtime, wake, settings) | 19,573 | 20,995 |
 | Actions after which a passed bottle had appeared or shifted | 8,951 | **0** |
 | Of those, one within 30 minutes of another bottle | 147 | **0** |
 | Actions that removed or shifted a passed bottle not asked for | 8,115 | **0** |
-| Deletes that brought back or shifted another passed bottle | 1,192 of 1,916 | **0** of 3,902 |
+| Deletes that brought back or shifted another passed bottle | 1,192 of 1,916 | **0** of 3,901 |
 | Moves of a forecast ahead that lost an earlier one | 2 | **0** |
 | Days where History differs from the screen | 2,577 | **0** |
+| Wake time changed and set back: a passed bottle lost | not measured | **0** of 6,723 |
 | Saves that change nothing, but change the rest of the day | 0 of 25,253 | 3 of 25,205 |
 | Jake's 10:00 and 10:10 test (section 8) | cannot run | **0** failures in 2,700 runs |
-| Second phone online, acting on an old screen: one appears or shifts | 2,800 of 6,731 | **0** of 9,664 |
+| Second phone online, acting on an old screen: one appears or shifts | 2,800 of 6,731 | **0** of 9,648 |
 | Same, one removed or shifted | 2,826 | **0** |
-| Second phone offline: one appears or shifts | 2,865 of 6,615 | **144** of 6,765 |
+| Second phone offline: one appears or shifts | 2,865 of 6,615 | **142** of 6,758 |
 | Of those, within 30 minutes of another bottle | 123 | **0** |
-| Same phone, one removed or shifted | 2,820 | **312** |
+| Same phone, one removed or shifted | 2,820 | **316** |
 
 - **Offline is not zero.** That phone saves without the step, so a forecast
   that passed meanwhile is worked out again, as on main. At 3:24 a phone
   offline logs 12:27, and the 1:10 nobody logged becomes 2:58. No deleted
-  bottle came back at its old time. But 30 cases followed an offline
-  delete, and in 16 of them the day ended one bottle too high. That is
+  bottle came back at its old time. But 28 cases followed an offline
+  delete, and in 14 of them the day ended one bottle too high. That is
   close enough to a zombie that section 4 refuses offline deletes. The
-  spike did not, so those 30 are still in the 144 and 312.
+  spike did not, so those 28 are still in the 142 and 316.
 - The other offline cases are adds and edits: a wrong time or one bottle
   too few, and in 11 cases one too many, which can be deleted once online.
   Refusing every offline save would make it zero. I would not: a feed
@@ -151,10 +153,15 @@ each.
 - **While a nap holds a bottle back** (198 actions): in 7 a + or an edited
   feed took its place, and in 2 a longer nap held it further.
 - After an interval or nap length change the next bottle can go (29 of
-  2,505): 28 fell past bedtime and 1 gave way to a feed moved later.
-- **The wake rule can land on a deleted time**, once in 9,664 second-phone
-  runs: the first bottle followed a new wake time to 9:25, where another
-  had been deleted. The number of bottles did not change.
+  2,506): 28 fell past bedtime and 1 gave way to a feed moved later.
+- **The limits of setting it back.** With a second phone, 18 of 6,731 lost
+  the first bottle: a + had been added within half an interval of it, and
+  the wake time then changed twice. On one phone, 38 of 6,723 changed a
+  forecast still ahead, and 13 shifted or released one a nap held back.
+- With a second phone, 1 bottle appeared on the first phone's next save. A
+  forecast bedtime had hidden an 18:45, and a nap moved bedtime later.
+- **Held bottles count when released:** 14 one-phone actions ended a nap's
+  hold, and the bottle counted at its own time or up to 35 minutes later.
 - Main's counts include wake changes, where the first bottle is meant to
   move (1,713 actions). The 147 are what a parent would call a zombie.
 - **All 32 named cases come out right** (I read each trace), including
@@ -179,15 +186,16 @@ The spike, sweep and tests are local files in the main checkout,
 | 5 | Adding a forgotten morning feed, or changing the interval, rewrites the passed forecasts. | They stay. Only bottles ahead change. | Follows from his answers |
 | 6 | + within 10 minutes of a logged feed is refused. A forecast does not count. | The same. The check skips bottles marked `passedForecast`, because + always adds. | Follows from section 8 |
 | 7 | A forecast that has passed moves out of the way of a nap logged later. | It stays where it was, inside the nap, until someone edits it. | Follows from his answers |
-| 8 | Correcting the wake time moves every bottle nobody logged. | Only the first one moves. The rest stay. | My proposal, settles F80 for bottles |
-| 9 | Offline, a passed forecast can be edited and a bottle deleted. | Both refused until there is a connection. | My proposal |
-| 10 | Dashboard says "Record bottle" hours ahead. | "No activity soon", disabled, when the next event is more than 30 minutes away. The 30 is my number. | Asked for |
+| 8 | Correcting the wake time moves every bottle nobody logged. | Only the first one moves. The rest stay, unless he was still asleep then. | My proposal, settles F80 for bottles |
+| 9 | At 10:05, + 10:00 by mistake, deleted at 10:12: the 10:10 comes back. | It does not. The next is 1:00. Deleted before 10:10, it does. | "Deleting one never brings back [...] another", `DOMAIN.md` 2 |
+| 10 | Offline, a passed forecast can be edited and a bottle deleted. | Both refused until there is a connection. | My proposal |
+| 11 | Dashboard says "Record bottle" hours ahead. | "No activity soon", disabled, when the next event is more than 30 minutes away. The 30 is my number. | Asked for |
 
 ## 6 Cost: three PRs, down from five
 
 | PR | What changes | Turns green |
 |---|---|---|
-| **A. Fix the past** (large) | The step in section 4, `pastFixedUntil`, `nextBottleAt`, `movedFrom`, `passedForecast` and the save counter. The chain skips fixed time. The server read and the wake rule. The two offline refusals. Day close uses the step. Dream feed saved as an ordinary bottle. Delete on passed bottles, and "Delete" in place of "Reset" for every bottle. | F73, F92, F97 (bedtime, midday, repeat), F99, F80 for bottles, the dream feed test. The sweep above and section 8 go in as tests. |
+| **A. Fix the past** (large) | The step in section 4, `pastFixedUntil`, `nextBottleAt`, `movedFrom`, `passedForecast`, `followsWake`, `hiddenForWake` and the save counter. The chain skips fixed time. The server read and the wake rule. The two offline refusals. Day close uses the step. Dream feed saved as an ordinary bottle. Delete on passed bottles, and "Delete" in place of "Reset" for every bottle. | F73, F92, F97 (bedtime, midday, repeat), F99, F80 for bottles, the dream feed test. The sweep above and section 8 go in as tests. |
 | **B. Pumps and the button** (small) | The step and Delete for pumps. "No activity soon" on the dashboard (F89). | New tests: delete, reload, close the day |
 | **C. Remove the old way** (deletion) | The tag, the bottle half of `realizeForecast.ts`, the absorb, id matching | Nothing new. Everything stays green. |
 
@@ -219,12 +227,7 @@ The spike, sweep and tests are local files in the main checkout,
   `CONTEXT.md` (a bottle set for later stays `recorded`, which closes F95)
   and the bottle paragraph in `AGENTS.md`. It fixes the comment at
   `forecastSnapshot.ts:29`: F85 ended half-minute intervals.
-- **`DOMAIN.md` section 2 changes first.** Its paragraph "A
-  feed logged after the fact stands in for the forecast feed" becomes: "A
-  feed logged after the fact is one more feed. A forecast whose time has
-  passed stays until someone edits or deletes it. If the next forecast is
-  still ahead, it is counted from the logged feed." It also gains a line
-  for row 7.
+- `DOMAIN.md` already says what A builds. It lacks only a line for row 7.
 
 ## 7 Contaminated data
 
