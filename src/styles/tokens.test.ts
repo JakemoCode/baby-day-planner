@@ -1,24 +1,32 @@
 // @vitest-environment node
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ownerStyleVar } from "@/v3/ui/ownerStyle";
 
 // A var() naming a missing property fails silently in the browser: the style just inherits.
 const SRC = join(__dirname, "..");
 
-// Only a CSS declaration or a quoted object key, so prose and ternaries do not count.
-function declaredIn(name: string, text: string): string[] {
-  const matches = name.endsWith(".css")
-    ? text.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[{;])\s*(--[\w-]+)\s*:/g)
-    : text.matchAll(/[{,]\s*["'](--[\w-]+)["']\s*:/g);
-  return [...matches].map((m) => m[1]!);
-}
+// Strings are matched first so a slash-star inside one does not open a comment.
+const stripComments = (css: string) =>
+  css.replace(/("[^"\n]*"|'[^'\n]*')|\/\*[\s\S]*?\*\//g, (_, quoted?: string) => quoted ?? " ");
 
-function undeclaredVars(files: Record<string, string>): string[] {
-  // Any file may declare one: a shared CSS module or a component's `style` object.
-  const declared = new Set(Object.entries(files).flatMap(([name, text]) => declaredIn(name, text)));
-  // Uses are read from raw text: a stripper that misreads a string would hide them.
-  return Object.entries(files).flatMap(([name, text]) =>
-    [...text.matchAll(/var\(\s*(--[\w-]+)/gi)]
+// Declarations come from CSS, or from calling the code that sets one: parsing TypeScript
+// for them kept counting comments and ternaries.
+function undeclaredVars(files: Record<string, string>, setByCode: string[] = []): string[] {
+  const sources = Object.entries(files).map(([name, text]) => {
+    const isCss = name.endsWith(".css");
+    return { name, isCss, text: isCss ? stripComments(text) : text };
+  });
+  const declared = new Set([
+    ...setByCode,
+    ...sources
+      .filter(({ isCss }) => isCss)
+      .flatMap(({ text }) =>
+        [...text.matchAll(/(?:^|[{};])\s*(--[^\s:;{}]+)\s*:/g)].map((m) => m[1]!),
+      ),
+  ]);
+  return sources.flatMap(({ name, text }) =>
+    [...text.matchAll(/var\(\s*(--[^\s,)]+)/gi)]
       .map((m) => m[1]!)
       .filter((property) => !declared.has(property))
       .map((property) => `${name}: ${property}`),
@@ -33,7 +41,7 @@ describe("design tokens", () => {
     const files = Object.fromEntries(
       names.map((name) => [name, readFileSync(join(SRC, name), "utf8")]),
     );
-    expect(undeclaredVars(files)).toEqual([]);
+    expect(undeclaredVars(files, Object.keys(ownerStyleVar("red")!))).toEqual([]);
   });
 
   const use = { "a.css": ".a {\n  font-size: var(--text-md);\n}\n" };
@@ -65,10 +73,9 @@ describe("design tokens", () => {
     expect(undeclaredVars({ "a.css": css })).toEqual(["a.css: --text-md"]);
   });
 
-  it.each([
-    ["a rule", { "b.css": ":root {\n  --text-md: 1rem;\n}\n" }],
-    ["a style object", { "b.tsx": 'const s = { "--text-md": "1rem" };\n' }],
-  ])("accepts a property declared by %s", (_, declaring) => {
-    expect(undeclaredVars({ ...use, ...declaring })).toEqual([]);
+  it("accepts a property declared in CSS or passed in as set by code", () => {
+    const rule = { "b.css": ":root {\n  --text-md: 1rem;\n}\n" };
+    expect(undeclaredVars({ ...use, ...rule })).toEqual([]);
+    expect(undeclaredVars(use, ["--text-md"])).toEqual([]);
   });
 });
