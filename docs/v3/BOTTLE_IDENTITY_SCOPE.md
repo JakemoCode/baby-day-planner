@@ -7,7 +7,7 @@ forecast is stored as the same kind of time on the Day doc.
 Today a feed stores only a yes or no (`realizedForecast`), so each part
 of the app works out for itself which forecast was meant, and they
 disagree. PR #320, PR #332 and PR #353 each fixed one result of that.
-F73, F92 and F97 (`docs/v3/fast-follow/`) are three more.
+F73, F92, F97 and F99 (`docs/v3/fast-follow/`) are four more.
 
 Status: proposal, no code. Jake decides sections 5 and 8. File and line
 references are main at e9cb2a6, before PR #353. Clock examples use the default
@@ -52,7 +52,7 @@ times. The chain stops at bedtime.
 | The tag says a feed replaced a forecast, never which one | Missing primitive | F73: at 2:00 PM the 4:05 forecast is moved to 7:25. By 7:30 a 4:10 bottle nobody gave counts as fed. |
 | Parts 1, 3, 4 and 7 each recompute the answer | Several passes where one would do | F92: a 10:10 forecast logged at 10:20, then corrected to 12:00, leaves both 10:10 and 12:00. |
 | The tag is set with no regard to bedtime but read only before it | Two passes that disagree | F97: bedtime 7:15, feed at 7:20, and the 7:10 forecast stays beside it. |
-| The absorb takes the first forecast inside an interval, not the nearest | Special case | **New.** Nap at 9:40, feed logged at 9:45: the 9:40 and the 7:10 forecasts both vanish. |
+| The absorb takes the first forecast inside an interval, not the nearest | Special case | F99: nap at 9:40, feed logged at 9:45: the 9:40 and the 7:10 forecasts both vanish. |
 | The tag is never revisited when an earlier feed moves the chain | Missing primitive | **New.** The midday pair below. |
 | The absorb reads the tag only on the first logged feed after the forecast | Special case | **New.** The midday repeat below. |
 | The freeze matches on an id that holds an old time | Identity used as a rule | A forecast nobody logged can be missing from History. |
@@ -61,20 +61,25 @@ times. The chain stops at bedtime.
 ### A midday zombie
 
 Jake cannot say whether his zombies were at bedtime, so F97 may not be
-what he saw. For a forecast to stand 10 to 15 minutes from a feed before
-bedtime, the save-time tag (part 1) and the absorb (part 4) have to
-disagree. Two ordinary days do that on main, clock at 4:30 PM:
+what he saw. Three ordinary days on main leave a forecast standing 10
+or 11 minutes from a feed before bedtime:
 
-| | Steps | Result |
-|---|---|---|
-| The pair | A feed is logged at 3:59, replacing the 4:10 forecast. Then the forgotten 9:48 AM feed is added. | The chain restarts from 9:48. A 3:48 forecast appears beside the 3:59 feed and counts as given. |
-| The repeat | The same feed is logged on two phones, at 3:53 and 3:59. Then the 9:48 feed is added. Delete 3:59, and edit the 3:48 forecast to 3:59. | The forecast stays and a new bottle appears at 3:59, every round. The 3:53 feed sits between them, so the tag on 3:59 is never read. |
+| | Steps | Result | Proposed shape |
+|---|---|---|---|
+| The pair | A feed is logged at 3:59 PM, replacing the 4:10 forecast. Then the forgotten 9:48 AM feed is added. | The chain restarts from 9:48. A 3:48 forecast appears beside the 3:59 feed and counts as given. | Fixed |
+| The repeat | The same feed is logged on two phones, at 3:49 and 3:59. Then the 9:48 feed is added. Delete 3:59, and edit the 3:48 forecast to 3:59. | The forecast stays and a new bottle appears at 3:59, every round. | Fixed |
+| Typed ahead | At 1:05 PM, + is used to log a feed at 1:20. | At 1:10 the forecast counts as given. By 1:30 the day has both. | Fixed, if Jake approves row 8 in section 5 |
 
-The repeat is Jake's sequence, step for step. It is a match, not proof
-that it is what happened. Both are tests now
-(`zombie_at_midday.txt`, kept with the F97 proof): red on main, green
-with the shape in section 4. That shape does not depend on the trigger,
-because the feed names its forecast wherever the chain or bedtime moves.
+In the first two, the save-time tag (part 1) and the absorb (part 4)
+disagree. The tag is decided before the chain moves, and the absorb
+reads it only on the first logged feed after the forecast, here 3:49.
+In the third they agree: both treat a feed typed for later as an extra.
+
+The repeat has the steps Jake described. That is a match, not proof that
+it is what happened. The tests are local files in the main checkout,
+under `docs/code-health/fix-bottle-save-id-collision/`:
+`zombie_at_midday.txt` (the first two), `zombie_typed_ahead.txt` and
+`one_feed_erases_two_forecasts.txt` (F99).
 
 ## 4 The collapsed shape
 
@@ -93,10 +98,10 @@ because the feed names its forecast wherever the chain or bedtime moves.
 | The time did not change on a logged feed | Unchanged |
 | A forecast, or a feed that already has a stored time, saved at that time or later | The last forecast on screen between that time and the typed time that the clock has already passed. If there is none, that time itself. |
 | A forecast moved earlier | Its own slot |
-| A feed with no stored time, saved for later today | `null`: it is an extra |
+| A feed with no stored time, saved for later today | The nearest forecast time, if within 30 minutes. Otherwise `null`: it is an extra. |
 | Any other feed: a + feed in the past, or one corrected to before its stored time | The nearest forecast time, before or ahead, within one interval. When none is ahead, within half an interval. Otherwise `null`. |
 
-"Nearest" in the last row also counts times that were forecasts today
+"Nearest" in the last two rows also counts times that were forecasts today
 but are gone: deleted ones, and ones another feed stands for. Without
 that, deleting the 10:10 forecast and logging the real feed at 10:00
 would erase the 7:10 too, and a second copy of a feed would claim the
@@ -140,13 +145,15 @@ driving the real drawer, engine and day close. None of it is committed.
 |---|---|---|
 | Zombie sweep, about 10,300 random days | 55 zombies (51 at or after bedtime, 4 at midday) | 0 |
 | Saves in random sequences | 10,401 | 10,398 |
-| One save erased an extra passed forecast | 108 | 0 |
+| One save erased an extra passed forecast (F99) | 108 | 0 |
 | An opened forecast was moved later and nothing gave way | 260 | 0 |
 | A forecast stayed within 30 minutes of the feed just saved | 57 | 0 |
 | A forecast came back within 30 minutes of an older feed | 37 | **15** |
 | Days closed with a feed missing from History | 26 of 6,924 | 0 of 6,925 |
 | The 20 zombie, F92 and lost-feed proof cases | 11 fail | 0 fail |
-| The 2 midday proof cases | 2 fail | 0 fail |
+| The pair and the repeat | 2 fail | 0 fail |
+| Typed ahead, the 1:20 feed | Fails | Passes |
+| Feeds typed ahead that leave a forecast within 30 minutes (second sweep) | 68 of 1,563 | **1** of 1,558 |
 
 - **Lost feeds: none found.** Of the 1,149 save-then-close sequences,
   291 store a different History from main. In 24 of them more of the
@@ -158,6 +165,12 @@ driving the real drawer, engine and day close. None of it is committed.
   nothing. Example: the 10:10 forecast is typed as 1:00 PM, then a 9:58
   feed is added, and a 12:58 forecast lands beside the 1:00 feed. That
   leftover can be deleted once PR C ships.
+- **Feeds typed ahead** have their own sweep: 10,000 more random days
+  where half the + feeds are up to 90 minutes ahead and the clock moves
+  after every step. Without the 30-minute row, 66 of 1,558 left a pair.
+  The 1 that remains is a feed typed exactly 35 minutes from its
+  forecast, which then moved 10 minutes closer. No save lost a feed. The
+  same sweep left 13 pairs from other edits, the kind described above.
 - **A 7:10 forecast stays when the 10:10 one is typed as 7:30.** This
   accounts for 5 of the 1,149 sequences and is the same as today.
 - **Deletes:** 2,657 deletions each removed exactly one forecast. In 106
@@ -175,7 +188,8 @@ driving the real drawer, engine and day close. None of it is committed.
 | 2,408 plain days | One feed near one forecast, + and Record | Any earlier feed, so no chain that has moved |
 | "About 10,200" random days | Naps, bedtimes, intervals, forecasts logged first. **Only 761 distinct days**, because the generator repeated. | A + feed or a correction before the zombie; two phones |
 | The same, repeated with a fixed generator: 10,229 distinct days | Found the 4 midday zombies. All 4 have a logged feed between the forecast and the typed time. | As above |
-| 10,000 random sequences | Up to 4 saves, corrections, deletions and bedtime moves, so chains that move under older feeds. A second run allows feeds 5 minutes apart: same counts for the proposal. | Two phones; the dream feed; a wake time changed after a save |
+| 10,000 random sequences | Up to 4 saves, corrections, deletions and bedtime moves, so chains that move under older feeds. A second run allows feeds 5 minutes apart: same counts for the proposal. | A nap logged after a feed; two phones; the dream feed; a wake time changed after a save |
+| 10,000 random sequences, feeds typed ahead | The same, plus + feeds for later today and a clock that moves on | As above |
 
 A forecast that a nap pushes to another time is in every random sweep.
 A phone saving over a stale projection is in none: PR #353's tests hold
@@ -192,9 +206,13 @@ stale screen after the other phone moved the chain.
 | 4 | A + feed at 1:20 is changed to 6:00 PM, still ahead. It becomes an extra and the 1:10 comes back. | It keeps standing for the 1:10, and nothing is forecast between them. | Approve |
 | 5 | Bedtime 6:55, last forecast 4:10, feed at 6:50. The 4:10 goes. | The 4:10 stays, since 2 h 40 min is more than half an interval. | Approve |
 | 6 | A passed forecast bottle has no Delete. | It has one. ADR-0007 point 5 ruled this out; the 2026-11-06 decision in `DOMAIN.md` replaced it. | Approve |
+| 7 | The 7:10 forecast is logged at 7:12, and a separate feed at 8:30. Reset on the 7:12 feed brings 7:10 back. | The 7:10 stays gone: the 8:30 feed is now the nearest one to it, so it stands in. | Approve |
+| 8 | At 1:05, + is used for a 1:20 feed. It is an extra, and the 1:10 forecast counts too. | It replaces the 1:10, because they are 30 minutes apart or less. An 11:00 top-off typed at 10:30 is still an extra beside the 10:10. | Approve |
 
-These stay as they are: Reset on a feed brings its forecast back, a +
-feed for later today removes nothing before it, two feeds logged for
+These stay as they are: Reset on a feed brings its forecast back when no
+other feed stands for it, a +
+feed for later today, more than 30 minutes from any forecast, removes
+nothing before it, two feeds logged for
 one forecast both stay and either can be deleted, and a 6:30 AM feed
 before a 7:00 wake still delays the first forecast to 9:30. With the
 dream feed on, any feed after bedtime still hides it, so a 7:20 feed
@@ -208,7 +226,7 @@ work builds on its ids.
 | PR | Schema | Engine | Day close | Drawer | Turns green |
 |---|---|---|---|---|---|
 | **A. Store it** (small) | `standsFor`, optional | None | None | Writes it beside the old tag | Nothing visible. New round-trip tests. |
-| **B. Read it** (medium) | None | Match replaces absorb. The old tag is read only on a feed without `standsFor`. | Id matching kept only for feeds with no `standsFor`. Frozen docs get an id no feed can hold. | None | All 10 zombie cases, F73, both F92 tests, both midday tests, and the 9:45 nap case in section 3 |
+| **B. Read it** (medium) | None | Match replaces absorb. The old tag is read only on a feed without `standsFor`. | Id matching kept only for feeds with no `standsFor`. Frozen docs get an id no feed can hold. | None | All 10 zombie cases, F73, both F92 tests, all three midday tests, and F99 |
 | **C. Delete a passed forecast** (small) | `dismissedBottleTimes`, default empty | Same match, no feed | None: the cascade already dropped it | Delete on a passed forecast bottle | New tests: delete, reload, close the day |
 | **D. Remove the tag** (deletion) | `realizedForecast` goes | Old branch goes | The last id matching goes | Old writer goes | Nothing new. Everything stays green. |
 
@@ -218,7 +236,7 @@ work builds on its ids.
   what lost feeds in d7d6e92.
 - D waits until every day opened before A has closed.
 - B rewrites R5.14 and the `BOTTLE_SPEC.md` text it touches, and closes
-  F73, F92 and F97.
+  F73, F92, F97 and F99.
 
 ## 7 Contaminated data
 
@@ -249,10 +267,15 @@ work builds on its ids.
 4. **Should a feed in History be deletable?** Recommended: yes, as a
    separate small PR. A day that closed with a duplicate has no delete
    today, and nothing here repairs old days.
-5. **What should Reset say when a second copy of the feed exists?** It
-   now says "This returns to the app's predicted time", but the other
-   copy still stands for that forecast, so nothing returns until both
-   are gone. Recommended: "Delete this copy? The other one stays."
+5. **What should Reset say when another feed stands for the same
+   forecast?** It now says "This returns to the app's predicted time",
+   but nothing returns while the other feed is there. Recommended:
+   "Delete this bottle? The forecast stays replaced by your other one."
+6. **Is a feed typed a few minutes ahead the forecast, or an extra?**
+   Recommended: the forecast, when they are 30 minutes apart or less
+   (row 8). `BOTTLE_SPEC.md` section 4 says a + feed for later is always
+   an extra, so that line would change. The 30 minutes is my choice. A
+   larger number starts to swallow planned top-offs.
 
 Answered: Jake could not say whether his zombies were at bedtime
 (2026-12-23), so section 3 covers midday as well.
