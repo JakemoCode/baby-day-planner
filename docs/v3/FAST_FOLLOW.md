@@ -62,7 +62,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F82](./fast-follow/backlog/f82-onboarding-listener-before-child-exists.md)
 - [§F84](./fast-follow/backlog/f84-settings-draft-number-input-twice.md)
 - [§F85](./fast-follow/backlog/f85-settings-saves-decimal-minutes.md)
-- [§F88](./fast-follow/backlog/f88-abandoned-save-closes-next-drawer.md)
 
 ---
 

@@ -605,4 +605,105 @@ describe("useDrawer", () => {
     expect(deleteOptimistic).toHaveBeenCalledWith("recorded_recurring:rec-tummy");
     expect(result.current.drawer).toEqual({ open: false });
   });
+
+  describe("a write that lands after its drawer was cancelled", () => {
+    const slow = () => {
+      let settle!: { ack: () => void; fail: (e: Error) => void };
+      const write = vi.fn(
+        () => new Promise<void>((ack, fail) => (settle = { ack, fail })),
+      ) as never;
+      return { write, ack: () => settle.ack(), fail: () => settle.fail(new Error("denied")) };
+    };
+    const projected = makeEvent();
+    const recorded = makeActualEvent();
+    const recurring = makeEvent({
+      id: "proj_recurring:rec-tummy",
+      eventKey: "recurring:rec-tummy",
+      type: "daily_recurring",
+    });
+    const reowned: Event = { ...projected, owner: { slot: "parent1" } };
+    type Hook = ReturnType<typeof setup>["result"]["current"];
+
+    const paths: [
+      string,
+      Event,
+      (write: never) => Parameters<typeof setup>[0],
+      (hook: Hook) => Promise<void>,
+    ][] = [
+      [
+        "forecast save",
+        projected,
+        (saveEvent) => ({ saveEvent }),
+        (h) => h.onSave({ ...projected, startTime: 550 }),
+      ],
+      ["recorded save", recorded, (saveEvent) => ({ saveEvent }), (h) => h.onSave(recorded)],
+      [
+        "owner override",
+        projected,
+        (setOwnerOverride) => ({ setOwnerOverride }),
+        (h) => h.onSave(reowned),
+      ],
+      [
+        "delete",
+        recorded,
+        (deleteOptimistic) => ({ deleteOptimistic }),
+        (h) => h.onDelete(recorded),
+      ],
+      [
+        "skip for today",
+        recurring,
+        (suppressRecurring) => ({ suppressRecurring }),
+        (h) => h.onDelete(recurring),
+      ],
+    ];
+
+    it.each(paths)(
+      "%s leaves the same event's reopened drawer open",
+      async (_n, event, opts, go) => {
+        const { write, ack } = slow();
+        const { result } = setup(opts(write));
+        act(() => result.current.openEdit(event));
+        let pending!: Promise<void>;
+        act(() => void (pending = go(result.current)));
+        expect(write).toHaveBeenCalledTimes(1);
+        act(() => result.current.close());
+        act(() => result.current.openEdit(event));
+        await act(async () => {
+          ack();
+          await pending;
+        });
+        expect(result.current.drawer).toEqual({ open: true, mode: "edit", event });
+      },
+    );
+
+    it("a new event's save leaves the next new event's drawer open", async () => {
+      const { write, ack } = slow();
+      const { result } = setup({ saveNewEvent: write });
+      act(() => result.current.openCreate(projected));
+      let pending!: Promise<void>;
+      act(() => void (pending = result.current.onSave(projected)));
+      act(() => result.current.close());
+      act(() => result.current.openCreate(recorded));
+      await act(async () => {
+        ack();
+        await pending;
+      });
+      expect(result.current.drawer).toEqual({ open: true, mode: "create", template: recorded });
+    });
+
+    it("a refused write leaves the next drawer open", async () => {
+      const { write, fail } = slow();
+      const { result } = setup({ saveEvent: write });
+      act(() => result.current.openEdit(recorded));
+      let pending!: Promise<void>;
+      act(() => void (pending = result.current.onSave(recorded)));
+      act(() => result.current.close());
+      act(() => result.current.openEdit(projected));
+      await act(async () => {
+        fail();
+        await expect(pending).rejects.toThrow("denied");
+      });
+      expect(result.current.drawer).toEqual({ open: true, mode: "edit", event: projected });
+    });
+  });
 });
