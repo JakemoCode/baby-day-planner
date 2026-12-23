@@ -103,3 +103,13 @@ describe("withV3EventDefaults — decimal minutes", () => {
     expect(out).toMatchObject({ startTime: 541, endTime: 586 });
   });
 });
+
+describe("withV3EventDefaults — a block under half a minute", () => {
+  it.each([
+    [480, 480.4, 480, 481],
+    [480.6, 481.2, 481, 482],
+  ])("keeps %s to %s at least a minute long", (startTime, endTime, start, end) => {
+    const out = withV3EventDefaults({ type: "pump", startTime, endTime });
+    expect(out).toMatchObject({ startTime: start, endTime: end });
+  });
+});
