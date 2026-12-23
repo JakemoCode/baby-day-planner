@@ -178,6 +178,16 @@ describe("useTomorrowPlanState: a write the server is slow to answer", () => {
     expect(result.current.wakeTime).toBe(720);
   });
 
+  it("does not flash the old plan when the answer beats the snapshot of the write", async () => {
+    const result = openTomorrow(confirmed);
+    await act(() => result.current.clear());
+    expect(result.current.status).toBe("no-plan");
+    act(() => deliver.snapshot(null));
+    expect(result.current.status).toBe("no-plan");
+    act(() => deliver.snapshot(structuredClone(confirmed)));
+    expect(result.current.status).toBe("confirmed");
+  });
+
   it("follows the other phone again once the server has answered", async () => {
     const result = openTomorrow(confirmed);
     await act(async () => result.current.setWakeAndTemplate({ wakeTime: 400 }));

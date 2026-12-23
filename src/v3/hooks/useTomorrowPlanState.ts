@@ -15,7 +15,14 @@ import {
   savePlanEdits,
   saveTomorrowPlan,
 } from "../repositories/tomorrowPlans";
-import type { Event, OwnerRef, Settings, TimeMin, TomorrowPlanContent } from "../schemas";
+import type {
+  Event,
+  OwnerRef,
+  Settings,
+  TimeMin,
+  TomorrowPlan,
+  TomorrowPlanContent,
+} from "../schemas";
 import { currentLocalDate, currentLocalMinutes } from "../ui/time";
 import { useV3TomorrowPlan } from "./useV3TomorrowPlan";
 
@@ -43,6 +50,13 @@ export type UseTomorrowPlanStateResult = {
   promoteNow: () => Promise<void>;
 };
 
+type Writing = {
+  content: TomorrowPlanContent | null;
+  /** The stored plan when the write began. */
+  over: TomorrowPlan | null;
+  answered: boolean;
+};
+
 /**
  * State for /tomorrow. The page shows the stored plan, and only a parent's action writes: an edit
  * goes beside a confirmed plan (`pendingEdits`) and never replaces it.
@@ -53,12 +67,13 @@ export function useTomorrowPlanState(
   settings: Settings,
 ): UseTomorrowPlanStateResult {
   const { plan, loading } = useV3TomorrowPlan(childId, date);
-  // Shown in place of the stored plan until the server answers, so a snapshot of an earlier
-  // write cannot flash old values under a parent who is still typing.
-  const [writing, setWriting] = useState<{ content: TomorrowPlanContent | null } | null>(null);
+  // Shown in place of the stored plan until the server has answered and a newer snapshot is in.
+  // Either can come first, and the stored plan holds old values until both have.
+  const [writing, setWriting] = useState<Writing | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const shown = writing ? writing.content : plan && shownContent(plan);
+  const landed = writing?.answered && writing.over !== plan;
+  const shown = writing && !landed ? writing.content : plan && shownContent(plan);
   const wakeTime = shown?.wakeTime ?? settings.defaultWakeTime;
   const content: TomorrowPlanContent = { ownerOverrides: {}, extras: [], ...shown, wakeTime };
 
@@ -67,16 +82,17 @@ export function useTomorrowPlanState(
     send: () => Promise<void>,
     onFailure: { message: string; keepShown: boolean },
   ) => {
-    const mine = { content: next };
-    const release = () => setWriting((current) => (current === mine ? null : current));
+    const mine: Writing = { content: next, over: plan, answered: false };
+    const replaceMine = (by: Writing | null) =>
+      setWriting((current) => (current === mine ? by : current));
     setWriting(mine);
     setError(null);
     try {
       await send();
-      release();
+      replaceMine({ ...mine, answered: true });
     } catch (err) {
       console.error("[useTomorrowPlanState] write failed", err);
-      if (!onFailure.keepShown) release();
+      if (!onFailure.keepShown) replaceMine(null);
       setError(onFailure.message);
     }
   };
