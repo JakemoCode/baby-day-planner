@@ -888,12 +888,12 @@
 - **Rule(s)**: R18.1
 - **Source**: fbb1687 (2026-05-07)
 
-### EC-DA4: NextBottlePanel always renders
+### EC-DA4: The fed total always renders
 - **Given**: nextEvent.type === "bottle"
 - **When**: dashboard renders
-- **Then**: NextBottlePanel still renders (§F32 retired the R18.5 smart-suppression rule; stat panels are unconditional).
+- **Then**: the Scoreboard still shows "Fed today" with ounces and bottle count (§F32 retired the R18.5 smart-suppression rule; the totals are unconditional). "Pumped today" is absent only on a day with no pumps.
 - **Rule(s)**: (R18.5 retired in §F32 2026-05-17)
-- **Source**: §F32 acceptance — "All panels render even when their event type is 'next' (no suppression)"
+- **Source**: §F32 acceptance — "All panels render even when their event type is 'next' (no suppression)". PR #344 (2026-12-22) replaced NextBottlePanel with the Scoreboard.
 
 ### EC-DA5: End-of-day view after bedtime threshold
 - **Given**: nowMinutes >= bedtimeThreshold; no upcoming events

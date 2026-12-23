@@ -14,6 +14,11 @@ event as planned and does not count it until its time. F75 is the same
 state reached from the nap-to-bedtime confirm, and the triage session
 recommends closing F75 for that reason.
 
+**Since**: Jake closed F75 on 2026-12-23, and his answer on F89 ("a
+custom projection") points at the document being right: an event saved
+at a time still ahead is a forecast the parent set. The bottle scope doc
+(F97) settles it.
+
 **Fix direction**: decide which is right, then change the other. If the
 document is right, a stored `recorded` event with a future time needs a
-defaulter. If the code is right, fix the paragraph and close F75.
+defaulter. If the code is right, fix the paragraph.

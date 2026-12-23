@@ -62,6 +62,7 @@
 - [§F71](./fast-follow/completed/f71-reset-vs-delete-engine-derived.md)
 - [§F72](./fast-follow/completed/f72-drawer-field-schema.md)
 - [§F74](./fast-follow/completed/f74-retire-bottlesperday-field.md)
+- [§F75](./fast-follow/completed/f75-bedtime-confirm-future-recorded.md)
 - [§F76](./fast-follow/completed/f76-pump-overlap-large-wake-move.md)
 - [§F77](./fast-follow/completed/f77-drawer-isself-bottle-key-collision.md)
 - [§F78](./fast-follow/completed/f78-undefined-font-size-tokens.md)

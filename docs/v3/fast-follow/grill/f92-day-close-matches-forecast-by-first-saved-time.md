@@ -17,9 +17,10 @@ can also be missing from History.
 Main and PR #353 store the same History in all but two, where main
 overwrote a feed (the F81 bug). It tried naming the forecast in the
 saved id; that changed History in 442 sequences and lost feeds in some,
-so it was reverted under the step-back rule. Two grader tests are kept
-as `.txt` beside the screenshots in
-`docs/code-health/fix-bottle-save-id-collision/`.
+so it was reverted under the step-back rule. Two failing tests are
+kept beside this note: `f92-proof-forecast-corrected.test.ts.txt` and
+`f92-proof-plus-button.test.ts.txt`. Each runs from `src/v3/__tests__/`
+with the `.txt` dropped.
 
 **Why grill**: "which forecast does this feed stand for" is answered in
 four places today (the drawer, `useDrawer`, the cascade's

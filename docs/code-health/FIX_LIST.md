@@ -43,7 +43,7 @@ two of them decisions, and the structural work.
 
 Every item was re-checked against the code on main, not against PR
 titles. Of 45 items: 16 shipped, 3 moot, 4 partly done, 22 open. Every
-bug is closed except B11, which waits on a decision. What is left is
+bug is closed except B11, which is decided and not built (F83). What is left is
 structure, lint, tests and docs.
 
 | Group | Shipped or moot | Partly | Open |
@@ -56,9 +56,10 @@ structure, lint, tests and docs.
 
 Two shipped items still need something outside the code:
 
-- **B10.** The rules change is merged, not deployed. Production runs the
-  old rules until Jake runs the Firestore rules deploy by hand. Child
-  ids a user granted themselves before the fix are not removed.
+- **B10.** Deployed 2026-12-23, after production was serving the new
+  app. Nobody has reloaded and signed in on both accounts since, which
+  is the check PR #333 asks for. Child ids a user granted themselves
+  before the fix are not removed.
 - **B8.** Fixed by filtering in the client, so no index is needed.
   Nobody has opened `/history` in production to confirm.
 
@@ -66,30 +67,33 @@ Two shipped items still need something outside the code:
 
 The December sweep and its grades filed these as follow-ups. They live
 in `docs/v3/fast-follow/`, not here. This table tracks where each one
-stands at the end of 2026-12-23 (`origin/main` e9cb2a6).
+stands at the end of 2026-12-23 (`origin/main` fc25e64).
 
 | Item | What a parent sees | State on 2026-12-23 |
 |---|---|---|
-| F81 | Saving a forecast bottle silently replaces a different logged feed | PR #353 open, graded 5/5. Waits on Jake: with two phones, a second copy that lands in History cannot be deleted |
+| F81 | Saving a forecast bottle silently replaces a different logged feed | Shipped: PR #353. With two phones, a second copy that lands in History cannot be deleted; Jake accepted that |
 | F88 | A slow save that was cancelled closes the next drawer and drops what was typed | Shipped: PR #346 |
 | F82 | A new sign-up logs a permission error, and one time in four the page fails to load | Shipped: PR #348 |
 | F90 | The Timeline draws the forecast bedtime on top of a logged late nap | Shipped: PR #351. The wake-window half is F93 |
 | F85 | A bottle interval like 187.5 is saved, and logging a forecast event can then be refused | Shipped: PR #350 |
 | F84 | Nothing (two copies of one input) | Shipped: PR #352 |
 | F78 | Four screens render text at the wrong size | Shipped: PR #349 |
-| F83 | A tomorrow plan autosaves back to draft and does not apply (the B11 decision) | waits on Jake |
-| F89 | "Record bottle" on a bottle hours away changes nothing visible | waits on Jake |
+| F83 | A tomorrow plan autosaves back to draft and does not apply (the B11 decision) | Decided: a confirmed plan stays confirmed and applies; later edits are pending until confirmed again, and the page says so. Not built |
+| F89 | "Record bottle" on a bottle hours away changes nothing visible | Decided: a bottle saved for later is a forecast the parent set, and later bottles follow it. Built with F97 |
 | F86 | A bedtime first logged after midnight empties today | waits on a design talk; unlikely in this household |
 | F87 | The day shifts when a phone changes time zone | waits on a design talk |
 | F80 | Changing wake time recalculates events that already passed | Jake chose not to fix |
-| F97 | A feed logged at or after bedtime leaves the forecast before it in place; editing that forecast adds another bottle (Jake's zombie bottles) | Reproduced. No patch: scope doc first, with F73 and F92 |
+| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Two triggers: a feed at or after bedtime, and an earlier feed added after the fact | Reproduced. No patch: scope doc first, with F73, F92 and F99 |
+| F99 | One logged feed erases two passed forecasts | Same root as F97 |
 | F73 | Moving a forecast bottle hours later leaves a bottle nobody gave counted as fed | Reproduced by the triage. Same root as F97 |
 | F92 | A feed whose time was corrected can appear twice in History | Same root as F97 |
 
-F81, F97, F73 and F92 are one problem: the app never stores which
+F81, F97, F73, F92 and F99 are one problem: the app never stores which
 forecast a logged feed stands in for, and five places work it out again.
 PR #320, PR #332 and PR #353 each fixed one consequence. The next step
-is a scope doc against `DOMAIN.md` section 2, not a sixth fix.
+is a scope doc against `DOMAIN.md` section 2, not a sixth fix. Jake
+decided two things it builds on: any passed forecast event can be
+deleted, and a bottle saved for later is a forecast the parent set.
 
 The same sessions filed F91, F93 to F96 and F98 (a refused save shows
 no error, a wake window drawn over a logged nap, stale copy, a doc that
@@ -472,13 +476,14 @@ Original analysis follows.
   gate, L9 on days already created at 7:00 (EditableWakeTime fixes
   today; past days are history and stay).
 
-### B11. A saved tomorrow plan never promotes unless it was also confirmed (decision) (race fixed, PR #337; decision open)
+### B11. A saved tomorrow plan never promotes unless it was also confirmed (decision) (race fixed, PR #337; decided 2026-12-23, not built)
 
-- Status 2026-12-23: The autosave-over-confirm race is fixed. The
-  decision is not made: `tomorrowPlans.ts` still applies only a
+- Status 2026-12-23: The autosave-over-confirm race is fixed. Jake
+  decided the rest: Confirm stays, a confirmed plan keeps applying, and
+  edits made after it are pending until confirmed again, with the page
+  saying so. Not built: `tomorrowPlans.ts` still applies only a
   `confirmed` plan, and any later edit autosaves it back to `draft`. F83
-  holds the open question and two more ways an unwanted draft gets
-  written.
+  holds the decision and the build notes.
 - Where: `src/v3/hooks/useAutosaveTomorrowPlan.ts:43` (every autosave
   writes `status: "draft"`), `useReconcileActiveDay.ts:59` (promotes
   only `status === "confirmed"`), `tomorrow/page.tsx:164-171` (Confirm
@@ -577,11 +582,11 @@ Original analysis follows.
   UI). L4 on every `isDreamFeed` caller, L9 on recorded
   `bottle_dream` docs.
 
-### B10. Any signed-in user can grant themselves access to any child id (shipped, PR #333; deploy pending)
+### B10. Any signed-in user can grant themselves access to any child id (shipped, PR #333; deployed 2026-12-23)
 
-- Status 2026-12-23: Merged, not deployed. Production runs the old
-  rules until Jake runs the Firestore rules deploy by hand against the
-  production project. Ids self-granted before the fix are not removed.
+- Status 2026-12-23: Merged and deployed. The sign-in check on both
+  accounts has not been done. Ids self-granted before the fix are not
+  removed.
 - Where: `firestore.rules:52` (`allow read, write` on `users/{uid}` with
   no field constraints), `:41-44` (`isLinkedToChild` trusts
   `childIds`), `:82` (invites readable by any signed-in user by token).
@@ -1061,11 +1066,12 @@ checked. They do not need work.
 |---|---|---|
 | 0 | P1, P2, L3, L1, L2, L5, L6, E3, T5, T6 | Not started. All sm, no behavior change. Still the cheapest next step, and P2 makes every later grade pick its own mode. |
 | 1 (QOL) | B17, B18, B7 | Shipped 2026-11-05: PR #318, PR #320, PR #319. |
-| 1a | B6, B2, B12, B8, B10 | Shipped: PR #321, PR #334, PR #335, PR #326, PR #333. B10 still needs the rules deploy. |
-| 1b | B11 (decide), B15, B14, B9, B16 | Shipped except the B11 decision: PR #339, PR #337, PR #330. |
+| 1a | B6, B2, B12, B8, B10 | Shipped: PR #321, PR #334, PR #335, PR #326, PR #333. B10's rules were deployed 2026-12-23. |
+| 1b | B11 (decided), B15, B14, B9, B16 | Shipped except B11, which is decided and not built (F83): PR #339, PR #337, PR #330. |
 | 1c | B13 (decided), B5, B4, B1, B3 | Done: PR #340, PR #344, PR #339, PR #336, PR #331. |
-| 1d | F88, F82, F78, F90, F85, F84, F81 | Shipped 2026-12-23 except F81: PR #346, PR #348, PR #349, PR #351, PR #350, PR #352. F81 is PR #353, open and waiting on Jake. |
-| 1e | F97, F73, F92 | Not started. One scope doc for "which forecast does this feed stand for", then code. |
+| 1d | F88, F82, F78, F90, F85, F84, F81 | Shipped 2026-12-23: PR #346, PR #348, PR #349, PR #351, PR #350, PR #352, PR #353. |
+| 1e | F97, F73, F92, F99, F89 | Not started. One scope doc for "which forecast does this feed stand for", then code. |
+| 1f | F83 (B11) | Decided, not built. |
 | 2 | T1, T2, T3, E1, L7, P3, P4 | Not started. Test and lint infrastructure, the sweep's remaining passes, and the nine P4 rows still open. |
 | 2b | D1 | One section of eleven fixed. Decide per section against `ENGINE_MODEL.md`. |
 | 3 | S4, S2, S3, S5, H1 | Not started. Structural extractions, smallest blast radius first. S6 shipped, S7 is moot. |

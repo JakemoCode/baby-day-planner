@@ -18,6 +18,12 @@ with the same root: see F97.
 found another answer to "which forecast does this feed stand for". Read
 F92, F97 and the step-back rule before writing code here.
 
+**Jake's direction, 2026-12-23** (given on F89, which is this case): a
+bottle saved at a time still ahead is "a custom projection", and
+"bottles after are recalculated". So the moved forecast is a forecast
+the parent set, it replaces the one it was opened from, and nothing is
+left behind at the old time.
+
 **What**: When a projected bottle is edited and recorded, the cascade absorbs the
 forecast slot **adjacent** to the recorded time (window = one interval before the
 anchor; see [`bottles.ts`](../../../../src/v3/engine/rules/bottles.ts) R5 realize
