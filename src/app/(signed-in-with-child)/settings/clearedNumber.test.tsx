@@ -69,11 +69,19 @@ describe.each(ROWS)("Settings: emptying %s", (label, stored, read) => {
     expect(read(saved.at(-1) ?? makeDefaultSettings("child-1"))).toBe(stored);
   });
 
-  it("still saves a typed 0", async () => {
+  const refusesZero = [
+    "Default nap length (min)",
+    "Default pump duration (min)",
+    "Default interval (min)",
+    "Default amount (oz)",
+    "Timeline space — px per hour",
+  ].includes(label);
+
+  it(refusesZero ? "never saves a typed 0" : "saves a typed 0", async () => {
     renderWithAuth(<SettingsPage />);
     const input = screen.getByLabelText(label);
     await userEvent.clear(input);
     await userEvent.type(input, "0");
-    expect(saved.map(read)).toEqual([0]);
+    expect(saved.map(read)).toEqual(refusesZero ? [] : [0]);
   });
 });
