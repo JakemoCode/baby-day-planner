@@ -1,0 +1,66 @@
+# §F97: A passed forecast bottle stays beside the feed that replaced it
+
+**Source**: Jake, 2026-12-23 ("zombie bottles that repopulate after
+being deleted"). Reproduced the same day by the F81 session on main
+(dc7528b) and on PR #353 alike. Two triggers are known, one at bedtime
+and one at midday.
+
+**Status**: `pending`. Do not patch alone: see "Why not a patch".
+
+**What a parent sees, at bedtime**: bedtime is logged at 7:15 PM, the last forecast
+bottle sits at 7:10, and the feed is logged at 7:20. The 7:10 forecast
+stays beside the logged feed and counts as given. Delete the feed and
+edit the 7:10 forecast to the real time and amount: the forecast stays
+where it was and a new bottle appears at the typed time. It repeats
+every time, and a passed forecast has no Delete. Two more effects of
+the same cause: correcting bedtime from 7:45 to 7:15 brings back a
+forecast a feed had already replaced, and closing the day writes both
+into History, so the day's total is too high.
+
+**What a parent sees, at midday** (clock at 4:30 PM, no bedtime
+involved): a feed is logged at 3:59 PM and replaces the 4:10 forecast.
+Then a forgotten 9:48 AM feed is added. The chain restarts from 9:48,
+and a 3:48 PM forecast appears 11 minutes before the 3:59 feed and
+counts as given. If the 3:59 feed had been logged twice (3:53 and 3:59,
+two phones), the repeat is exactly Jake's: delete 3:59, edit the 3:48
+forecast to 3:59, and the forecast stays while a new bottle appears,
+every round.
+
+**How sure**: on `makeDefaultSettings`, wake 7:00, a feed 10 or 15
+minutes after the forecast is wrong through the + button and through
+Record; 10 or 15 minutes before is right. 10,229 distinct randomized
+days gave 55 cases: 51 with the feed at or after bedtime and 4 at
+midday, all 4 with another logged feed between the forecast and the
+typed time. (An earlier count of 74 in "about 10,200 days" came from a
+generator that repeated; it held only 761 distinct days.) Jake could not
+say which of the two he hit.
+
+**Cause, at bedtime**: `realizeForecast.ts` (lines 43 and 49) tags the feed
+`realizedForecast: true` without looking at bedtime.
+`engine/rules/bottles.ts:120-127` accepts only feeds before bedtime as
+anchors, and `:195` reads the tag only from an anchor. So the tag is
+stored and never read, and no slot yields. `drawerDeletePolicy.ts:48`
+returns "none" for a forecast bottle, so the leftover cannot be
+removed.
+
+**Cause, at midday**: the tag is decided once, at save time, and never
+revisited when an earlier feed moves the chain. The absorb at
+`bottles.ts:195` then reads it only on the first logged feed after the
+forecast, so a second logged feed in between gets it instead.
+
+**Decided, Jake 2026-12-23**: any passed forecast event can be deleted,
+of every type. A copy that lands in History stays as it is.
+
+**Why not a patch**: `DOMAIN.md` §2 already says the nearest forecast
+yields to a feed logged after the fact, and that a passed forecast can
+be deleted. The code never stores which forecast a feed stands in for.
+Five places work it out again: the save-time tag, the cascade's
+anchors, the cascade's absorb, the day-close freeze, and the delete
+policy. F73, F92 and this are the same gap, and PR #320, PR #332 and
+PR #353 each fixed one more consequence of it. Next step is a scope
+doc against `DOMAIN.md` §2, then code.
+
+**Proof**: beside this note, both red on main. `f97-proof-bedtime.test.ts.txt`
+(6 of 10 cases red) and `f97-proof-midday.test.ts.txt` (2 of 2 red).
+Each runs from `src/v3/__tests__/` with the `.txt` dropped. See F99 for
+a third effect of the same absorb.
