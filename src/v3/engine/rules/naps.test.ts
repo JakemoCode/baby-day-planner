@@ -284,6 +284,12 @@ describe("R3.7 — short recorded nap shortens the FOLLOWING wake window", () =>
 
 describe("R3.6 — inverted nap data collapses the wake window to zero", () => {
   it("with a recorded nap_2 BEFORE the previous nap ended, ww_2 is zero-length (not inverted)", () => {
+    const recordedNap1 = aRecordedNap({
+      id: "actual_nap_1",
+      eventKey: "nap_1",
+      start: 9 * 60,
+      end: 10 * 60,
+    });
     // nap_1 ends at 10:00; recorded nap_2 starts at 9:30 → ww_2 clamped to zero-length.
     const recordedNap2 = aRecordedNap({
       id: "actual_nap_2_inverted",
@@ -298,7 +304,7 @@ describe("R3.6 — inverted nap data collapses the wake window to zero", () => {
         wakeWindowsMinutes: [120, 90],
         defaultNapLengthMinutes: 60,
       }),
-      actuals: [recordedNap2],
+      actuals: [recordedNap1, recordedNap2],
     });
 
     const out = projectDay(
@@ -698,6 +704,15 @@ describe("R3.11: a skipped nap slot emits no nap; its wake window runs on to the
     );
     expect(span(out, "nap_3")).toEqual([12 * 60, 12 * 60 + 45]);
     expect(span(out, "wake_window_2")).toEqual([10 * 60, 12 * 60]);
+  });
+
+  it("R3.7: a short nap shortens the window right after it, not the one after a skipped slot", () => {
+    // nap_1 ends 09:20: nap_2's span is 09:20 + (150 - 10) = 11:40 to 12:40, then a full 180.
+    const out = run(
+      ["nap_2"],
+      [aRecordedNap({ eventKey: "nap_1", start: 9 * 60, end: 9 * 60 + 20 })],
+    );
+    expect(span(out, "nap_3")?.[0]).toBe(15 * 60 + 40);
   });
 
   it("skipping a slot that would become bedtime changes nothing", () => {
@@ -1558,9 +1573,12 @@ describe("R3.1: the forecast bedtime comes after every logged nap", () => {
     expect(span(out, "wake_window_1")).toEqual([9 * 60 + 45, 19 * 60]);
   });
 
-  it("a nap logged inside a forecast nap, in a later slot, removes no later forecast", () => {
-    // Factory settings: nap_1 is forecast 9:00 to 10:00, nap_2 12:15 to 13:15.
-    const out = run(aSettings(), [loggedNap(4, 9 * 60 + 20, 9 * 60 + 40)]);
+  it("a nap logged inside another logged nap, in a later slot, removes no later forecast", () => {
+    // Factory settings: awake from 10:00, so nap_2 is forecast 12:15 and nap_3 15:30.
+    const out = run(aSettings(), [
+      loggedNap(1, 9 * 60, 10 * 60),
+      loggedNap(4, 9 * 60 + 20, 9 * 60 + 40),
+    ]);
     expect(span(out, "nap_2")).toEqual([12 * 60 + 15, 13 * 60 + 15]);
     expect(span(out, "nap_3")).toEqual([15 * 60 + 30, 16 * 60 + 30]);
   });
