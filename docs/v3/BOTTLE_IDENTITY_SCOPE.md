@@ -119,7 +119,7 @@ with "This bottle was deleted" and nothing is written.
 
 **What goes:** the `realizedForecast` tag, the bottle half of
 `realizeForecast.ts` (the nap half stays, R3.12), the absorb, day close's
-id matching, and the fixed dream feed id. The spike added about 112 lines
+id matching, and the fixed dream feed id. The spike added about 120 lines
 to the app's files, without the database code. Nothing remembers deleted
 bottles, because their doc is simply gone. The four fields for deleted
 naps, daily events, daycare and the dream feed stay as they are.
@@ -218,7 +218,7 @@ The spike, sweep and tests are local files in the main checkout,
 | 9 | At 10:05, + 10:00 by mistake, deleted at 10:12: the 10:10 comes back. | It does not. The next is 1:00. Deleted before 10:10, it does. | "Deleting one never brings back [...] another", `DOMAIN.md` 2 |
 | 10 | Offline, a passed forecast can be edited and a bottle deleted. | Both refused until there is a connection. | Approved |
 | 11 | Dashboard says "Record bottle" hours ahead. | "No activity soon", disabled, when the next event is more than 30 minutes away. | Approved |
-| 12 | A feed before waking delays the first bottle: fed at 5:30, woke 7:45, the first is 8:30. | It does not: 7:55. Fed at 7:19, woke 7:20: a 7:30 is forecast. | Decided 2026-11-06 for the engine rewrite (`ENGINE_MODEL.md`). `DOMAIN.md` 2 says so too. A does it now |
+| 12 | A feed before waking delays the first bottle: fed at 5:30, woke 7:45, the first is 8:30. | It does not: 7:55. Fed at 7:19, woke 7:20: a 7:30 is forecast. | Decided 2026-11-06 for the engine rewrite (`ENGINE_MODEL.md`). `DOMAIN.md` 2 says so too. A does it now. **One case open**, section 8 |
 
 ## 6 Cost: three PRs, down from five
 
@@ -331,5 +331,8 @@ late.** You log a feed at 7:19. At 9:00 you correct waking from 7:00 to 7:20.
 | Proposed: a feed before waking never counts (row 12) | 9:40 (9:10, nudged by a nap) |
 | Main today | 10:19, 3 hours after the feed |
 
-I would keep the proposed row, because the other needs a rule for how close
-to waking a feed must be. Setting the wake time to 7:15 makes the 7:19 count.
+I would keep the proposed row. Main counts from any feed before waking, so
+a 5:30 feed delays the first bottle too, which is what you dropped. Keeping
+only the 7:19 case needs a rule for how close to waking a feed must be.
+Setting the wake time to 7:15 makes the 7:19 count, if done before the new
+forecast passes. After that the forecast has to be deleted.
