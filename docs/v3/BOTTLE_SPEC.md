@@ -187,6 +187,11 @@ What #303 delivered, against the planned steps:
   day's events as the server holds them. Bottle docs are created only when absent: a
   moved `recorded_bottle_t<T>` keeps its id and must not be overwritten. The dream feed
   is not saved. A day that never opened has no forecast to save.
+- A forecast saved onto a time whose id a moved feed still holds (§F81): both feeds are
+  kept. `docIdForSave` (`eventConventions.ts`) is the one rule for the id a drawer or
+  End nap save writes. A stored doc at that id with a different start time is another
+  feed, so the save takes `recorded_bottle_t<T>_2`, `_3` and so on. One with the same
+  start time is the same feed, so saving twice still writes one doc.
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
   recompute every render; the cascade is idempotent. Projections never persist
   except the one day-close freeze.

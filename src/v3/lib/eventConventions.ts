@@ -51,8 +51,8 @@ function recordedBottleIdFor(startTime: number): string {
   return `recorded_bottle_t${startTime}`;
 }
 
-/** True for the deterministic recorded-bottle doc id, independent of the live startTime. */
-const RECORDED_BOTTLE_ID = /^recorded_bottle_t\d+$/;
+/** True for a recorded-bottle doc id, `docIdForSave`'s suffix included, whatever the live startTime. */
+const RECORDED_BOTTLE_ID = /^recorded_bottle_t\d+(_\d+)?$/;
 export function isRecordedBottleId(id: string): boolean {
   return RECORDED_BOTTLE_ID.test(id);
 }
@@ -71,6 +71,24 @@ export function recordedIdForEvent(event: {
     return recordedBottleIdFor(event.startTime);
   }
   return recordedIdFor(event.eventKey);
+}
+
+/** The doc id a save writes. A bottle keeps its id when its time is edited (R5.9, ADR-0007), so
+ * another feed can hold this time's id: a suffix keeps the save from replacing that feed. */
+export function docIdForSave(
+  sourceId: string,
+  saved: { id: string; type: string; eventKey: string; startTime: number },
+  stored: readonly { id: string; startTime: number }[],
+): string {
+  if (!isEngineEmittedId(sourceId)) return saved.id;
+  const base = recordedIdForEvent(saved);
+  if (!isRenumberableBottle(saved)) return base;
+  // Same id at the same time is this feed, saved twice or by the other phone.
+  const heldByAnotherFeed = (id: string) =>
+    stored.some((e) => e.id === id && e.startTime !== saved.startTime);
+  let id = base;
+  for (let n = 2; heldByAnotherFeed(id); n++) id = `${base}_${n}`;
+  return id;
 }
 
 /**

@@ -26,7 +26,8 @@ grill (see [ADR-0007](docs/adr/0007-uuid-storage-identity-eventkey-slot-role.md)
   is created: a random `<type>_<uuid>` (`newEventId`) for a deliberate single
   action (FAB-add, pump); a **deterministic `recorded_bottle_t<startTime>`** for
   an auto-promoted bottle (so two devices promoting the same feed converge on
-  one doc — a random uuid would diverge); `recorded_<eventKey>` for naps/bedtime
+  one doc — a random uuid would diverge), with a `_<n>` suffix when a feed moved
+  off that time still holds the id; `recorded_<eventKey>` for naps/bedtime
   (whose `eventKey`s don't renumber).
 - **`eventKey`** — a **renumberable slot/role label** (`bottle_N`, `nap_N`,
   `recurring_<id>`, `bedtime`, `bottle_dream`) used only for engine semantics:

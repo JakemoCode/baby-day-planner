@@ -18,11 +18,11 @@ import {
 } from "../../lifecycle";
 import { isRenderSynthetic } from "../../lib/syntheticEvents";
 import {
+  docIdForSave,
   isDreamFeed,
   isEngineEmittedId,
   isSkippableNap,
   recordedIdFor,
-  recordedIdForEvent,
 } from "../../lib/eventConventions";
 import { useEscapeKey } from "../../ui/useEscapeKey";
 import { formatHM24, formatTimeForDisplay, nextDayAt, parseHM24 } from "../../ui/time";
@@ -351,11 +351,11 @@ export function EventEditDrawerV3({
     {
       id: sourceEvent.id,
       eventKey: sourceEvent.eventKey,
-      // Mirrors useDrawer: only a projected source is written under a new id.
-      savedId:
-        isEngineEmittedId(sourceEvent.id) && form.startTime !== undefined
-          ? recordedIdForEvent({ type, eventKey: sourceEvent.eventKey, startTime: form.startTime })
-          : sourceEvent.id,
+      savedId: docIdForSave(
+        sourceEvent.id,
+        { ...sourceEvent, startTime: form.startTime ?? sourceEvent.startTime },
+        siblings,
+      ),
     },
     existingEvents,
     dayWakeTime,

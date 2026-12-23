@@ -8,11 +8,7 @@
 
 import { useState } from "react";
 import type { Event } from "../schemas";
-import {
-  isEngineEmittedId,
-  ownerOverrideKeyFor,
-  recordedIdForEvent,
-} from "../lib/eventConventions";
+import { docIdForSave, isEngineEmittedId, ownerOverrideKeyFor } from "../lib/eventConventions";
 import { withRealizeTag } from "../lib/realizeForecast";
 import { currentLocalMinutes } from "../ui/time";
 
@@ -68,7 +64,8 @@ type UseDrawerOptions = {
   /**
    * The projection the drawer is opened over, one forecast interval, and the projection
    * recomputed without a given doc. Without it a bottle logged after the fact cannot
-   * realize its forecast slot, and a recorded bottle's time-edit drops its tag (R5.14).
+   * realize its forecast slot, a recorded bottle's time-edit drops its tag (R5.14), and a
+   * forecast's save cannot see that another feed holds its doc id (ADR-0007).
    */
   forecast?: {
     projection: readonly Event[];
@@ -146,7 +143,10 @@ export function useDrawer({
         // Projected with time/amount/label change: re-ID deterministically so
         // subsequent edits route through update rather than create. ADR-0007:
         // bottles key off startTime (renumber-independent), naps/bedtime off eventKey.
-        await saveEvent({ ...realize("edit", source, event), id: recordedIdForEvent(event) });
+        await saveEvent({
+          ...realize("edit", source, event),
+          id: docIdForSave(originalId, event, forecast.projection),
+        });
       } else {
         await saveEvent(realize("edit", source, event));
       }

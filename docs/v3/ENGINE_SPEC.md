@@ -514,6 +514,8 @@ before it stays as a second feed. The drawer decides the tag
 
 A recorded bottle does not store which slot it stands in for, and its
 `recorded_bottle_t<T>` id names the time it was first saved, not a slot.
+If another feed still holds that id, the save takes the next free
+`recorded_bottle_t<T>_<n>` (BOTTLE_SPEC §7), read the same way everywhere.
 Recomputing the projection without the doc brings that slot back.
 
 A slot at or after the new time is taken by the re-seed, so it needs no
