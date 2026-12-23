@@ -180,8 +180,11 @@ reloads.
 
 **Docs that change with the code.** `ENGINE_MODEL.md` sections 2 and 7
 say "by position" and keep the `realizedForecast` window as it is. PRs B
-and D change those lines, and B and E change the `realizedForecast`
-paragraph in `AGENTS.md`.
+and D change those lines. D also changes ADR-0007 point 5, and the two
+places that keep the pump overlap rule "because a forecast cannot be
+deleted" (`ENGINE_SPEC.md:756`, `ENGINE_MODEL.md:424` and `:558`). C
+changes `DATA_MODEL.md` R14.7, which owns the four old fields. B and E
+change the `realizedForecast` paragraph in `AGENTS.md`.
 
 ### Evidence
 
@@ -201,7 +204,7 @@ driving the real drawer, engine and day close. None of it is committed.
 | The 20 zombie, F92 and lost-feed proof cases | 11 fail | 0 fail |
 | The pair and the repeat | 2 fail | 0 fail |
 | Typed ahead, the 1:20 feed | Fails | Passes |
-| Feeds typed ahead that leave a forecast within 30 minutes (second sweep) | 68 of 1,563 | **1** of 1,558 |
+| Feeds typed ahead that ever end beside a forecast (second sweep) | 76 of 1,385 | **5** of 1,378 |
 
 - **Lost feeds: none found.** Of the 1,149 save-then-close sequences,
   291 store a different History from main. In 24 of them more of the
@@ -215,10 +218,10 @@ driving the real drawer, engine and day close. None of it is committed.
   leftover can be deleted once PR D ships.
 - **Feeds typed ahead** have their own sweep: 10,000 more random days
   where half the + feeds are up to 90 minutes ahead and the clock moves
-  after every step. Without the 30-minute row, 66 of 1,558 left a pair.
-  The 1 that remains is a feed typed exactly 35 minutes from its
-  forecast, which then moved 10 minutes closer. No save lost a feed. The
-  same sweep left 13 pairs from other edits, the kind described above.
+  after every step. Without the 30-minute row, 75 of 1,378 end beside a
+  forecast. With it, 5 do, when a later edit moves the forecast closer:
+  a feed typed for 5:53 PM gets a 5:45 forecast beside it after the 9:55
+  forecast is logged as 2:45. No save lost a feed.
 - **A 7:10 forecast stays when the 10:10 one is typed as 7:30.** This
   accounts for 5 of the 1,149 sequences and is the same as today.
 - **Deletes:** 2,657 deletions each removed exactly one forecast. In 106
@@ -275,19 +278,21 @@ builds on its ids.
 | PR | Schema | Engine | Day close | Drawer | Turns green |
 |---|---|---|---|---|---|
 | **A. Store it** (small) | `standsFor`, optional | None | None | Writes it beside the old tag. A bottle saved for later is `recorded`, never `completed`. | Nothing visible. New round-trip tests. |
-| **B. Read it** (medium) | None | Match replaces absorb. The old tag is read only on a feed without `standsFor`. | Id matching kept only for feeds with no `standsFor`. Frozen docs get an id no feed can hold. | None | All 10 zombie cases, F73, both F92 tests, all three midday tests, and F99 |
+| **B. Read it** (medium) | None | Match replaces absorb. The old tag is read only on a feed without `standsFor`. | Id matching kept only for feeds with no `standsFor`. Frozen docs get an id no feed can hold. | The Reset wording (question 3) and the button label (question 5) | All 10 zombie cases, F73, both F92 tests, all three midday tests, and F99 |
 | **C. One deletion list** (small) | `deletedForecasts`; the four old fields are read into it | Naps, daily events, daycare and the dream feed read the list | None | One write function replaces four | Nothing visible. The existing delete tests stay green. |
-| **D. Delete any forecast** (medium) | None | Bottles, pumps and bedtime read the list | None: the engine already dropped it | Delete on those three | New tests per type: delete, reload, close the day |
+| **D. Delete any forecast** (medium) | None | Bottles, pumps and bedtime read the list | None: the engine already dropped it | Delete on those three. The `standsFor` writer also gets the deleted times. A Bedtime entry in the + menu (question 6). | New tests per type: delete, reload, close the day |
 | **E. Remove the tag** (deletion) | `realizedForecast` and the four old fields go | Old branch goes | The last id matching goes | Old writer goes | Nothing new. Everything stays green. |
 
-- C and D do not depend on A. D's bottle half needs B.
+- C does not depend on A or B. D needs C, and its bottle half needs B.
 - B also fixes the comment at `forecastSnapshot.ts:29`, which says an
   interval can hold half a minute. F85 ended that.
 - The double-feed tests from PR #353 are green now and must stay green
   through all five.
 - The cascade and freeze halves of B cannot be split. Splitting them is
   what lost feeds in d7d6e92.
-- E waits until every day opened before A has closed.
+- E waits until every day opened before the later of A and C has closed,
+  and until both phones have reloaded onto that version. Sooner, a nap
+  deleted under the old version would come back.
 - B rewrites R5.14 and the `BOTTLE_SPEC.md` text it touches, and closes
   F73, F92, F95, F97 and F99. The label question in section 8 settles
   the rest of F89.
@@ -328,10 +333,15 @@ builds on its ids.
 5. **What should the dashboard button say for a bottle hours away?** It
    says "Record bottle", but saving it only sets a forecast.
    Recommended: "Edit bottle" when the drawer would not offer "Log now",
-   and "Record bottle" otherwise. The same for a pump.
-6. **What does deleting a passed bedtime do?** Recommended: the bedtime
-   block goes and stops counting, and bottles still stop at the time it
-   had. Otherwise deleting it would add bottles through the evening.
+   and "Record bottle" otherwise. The drawer never offers "Log now" for a
+   pump, so a pump says "Edit pump" when it is more than 30 minutes away.
+6. **What does deleting a passed bedtime do?** The forecast block is the
+   only way to log bedtime: the + menu has no Bedtime. If the 7:15
+   bedtime is deleted because he is still up, there is nothing to tap at
+   8:30, and the night is missing from History. Recommended: the block
+   goes, + offers Bedtime until one is logged, and bottles and the last
+   wake window still end at 7:15 until then. The alternative is no
+   Delete on bedtime, since moving its time already says "not yet".
 
 Answered on 2026-12-23: any passed forecast can be deleted, the History
 copy stays as it is, a bottle saved for later is a forecast the parent
