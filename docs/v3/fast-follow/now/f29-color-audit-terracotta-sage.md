@@ -2,7 +2,10 @@
 
 **Source**: Jake, 2026-05-14 click-test of PR #141.
 
-**Status**: `pending`
+**Status**: `pending`. PR #338 removed the timeline case below: the owner
+color is now a stripe and block text uses the foreground colors. One
+owner-colored text remains, the name in `GroupedEventsSheet.module.css`
+(`.owner`), and by day it is under 4.5:1 on the sheet (parent 2 is 2.65:1).
 
 **What**: Kelly's owner color (`--color-owner-parent-2: #ce8e7e`, terracotta/coral) renders as text on top of sage-tinted nap and bedtime blocks (`--color-accent-soft: #b5c8b3`). Resulting contrast is low and the owner name is hard to read.
 

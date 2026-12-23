@@ -57,18 +57,18 @@ vi.mock("@/v3/repositories/events", () => ({
 }));
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
 
-describe("proof: a save abandoned with Cancel", () => {
-  it("does not close the drawer opened after it", async () => {
+describe("a save abandoned with Cancel", () => {
+  it("keeps the drawer opened after it, and what was typed there", async () => {
     renderWithAuth(<DashboardPage />);
     await userEvent.click(screen.getByRole("button", { name: "Record bottle" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await userEvent.click(screen.getByRole("button", { name: "Record bottle" }));
-    expect(screen.getByRole("dialog")).toBeVisible();
+    const amount = screen.getByLabelText("Amount (oz)");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "3.5");
     await act(async () => ack());
-    expect(
-      screen.queryByRole("dialog"),
-      "the first write's ack closed the second drawer",
-    ).not.toBeNull();
+    expect(screen.getByRole("dialog")).toBeVisible();
+    expect(screen.getByLabelText("Amount (oz)")).toHaveValue(3.5);
   });
 });
