@@ -47,7 +47,7 @@ export function drawerDestructiveAction(
   // Engine-emitted ids have no persisted doc — acting would be a visual no-op.
   if (isEngineEmittedId(event.id)) return "none";
   if (!isRecorded(event.lifecycle)) return "none";
-  // A recorded rhythm slot uses its deterministic doc id (ADR-0007); deleting it
+  // A recorded rhythm slot is known by its doc id (ADR-0007); deleting it
   // re-projects the slot, so the action is a reset, not a delete.
   // (§F71 — nap/bottle/bedtime; extra/pump and uuid-id one-offs delete.)
   // Bottles match the recorded_bottle_t* PATTERN, not a startTime-derived id: a

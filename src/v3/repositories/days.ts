@@ -210,8 +210,7 @@ async function readDaysToClose(tx: Transaction, db: Firestore, childId: string, 
 
 /**
  * A closing day's forecast bottles that nobody logged. They count as having happened
- * (DOMAIN.md §2). A bottle keeps its id when its time is edited, so an id already on the
- * day is that bottle, and is left alone (R5.14).
+ * (DOMAIN.md §2). An id already on the day is that bottle, and is left alone (R5.14).
  */
 async function readPassedForecast(
   tx: Transaction,

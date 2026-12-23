@@ -181,7 +181,7 @@ What #303 delivered, against the planned steps:
 - ~~§4: supersede vs. build-on #301.~~ **Superseded #301** (keepers extracted), but
   recorded bottles kept `recorded_bottle_t<startTime>` rather than moving to uuid —
   the no-persist-on-view change alone closed the zombie/dup, so the migration wasn't
-  needed.
+  needed. (Revised by §F81 below.)
 - ~~Day-close snapshot: which device writes it / what triggers archival.~~ Written by
   the rollover (`rolloverToToday`), in the transaction that archives the day, from the
   day's events as the server holds them. Bottle docs are created only when absent: a
@@ -191,12 +191,13 @@ What #303 delivered, against the planned steps:
   as §4 decided. A moved feed keeps its id, so an id made from the time alone could replace
   another feed, and a check for that fails on a phone that has not synced. `docIdForSave`
   (`eventConventions.ts`) is the one rule for the id a drawer or End nap save writes. The
-  day-close freeze still writes `recorded_bottle_t<T>`, so phones closing a day converge.
+  day-close freeze still writes `recorded_bottle_t<T>`, so phones closing a day converge,
+  and it skips a forecast time that some feed on the day was first saved at.
   The cost is a feed stored twice, where one copy used to replace the other, in two cases:
   two phones save the same forecast before either hears from the other, or a phone saves a
   forecast at its own time and that save reaches the server after another phone closed the
-  day and froze it. The first can be deleted from the timeline; the second stays in History,
-  which is read-only. A replaced feed could not be recovered at all.
+  day and froze it. While the day is open a copy can be deleted from the timeline. In
+  History, which is read-only, it stays. A replaced feed could not be recovered at all.
   Once synced, the drawer refuses the second save (within 10 minutes of a logged bottle).
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
   recompute every render; the cascade is idempotent. Projections never persist

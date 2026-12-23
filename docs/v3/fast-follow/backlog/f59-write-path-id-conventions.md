@@ -20,15 +20,15 @@ Firestore doc use *divergent* id-resolution, and one constructs lifecycle inline
 
 | Caller | Doc id written | Note |
 |---|---|---|
-| `useDrawer.onSave` (drawer edits on projected) | `recordedIdForEvent(event)` | authoritative — bottles key off `startTime` (ADR-0007) |
-| `handleEndNap` (`page.tsx`, contextual button) | `recordedIdFor(event.eventKey)` | **wrong sibling** — safe only because it fires for nap/bedtime (non-renumbering) |
+| `useDrawer.onSave` (drawer edits on projected) | `docIdForSave(...)` | authoritative since §F81 (BOTTLE_SPEC §7) |
+| `handleEndNap` (`page.tsx`) | `docIdForSave(...)` | done (§F81) |
 | `EventEditDrawerV3` change-to-bedtime confirm | `recordedIdFor("bedtime")` + hand-built `lifecycle` | bypasses `reduceLifecycle` (a 3rd lifecycle author) |
 
 PR #232 hides duplicate docs at the render layer; this fast-follow still wants to
 eliminate the orphan write at the source.
 
 **Direction (corrected)**: all commit-as-recorded sites resolve their durable id
-through the single `recordedIdForEvent` (ADR-0007), and lifecycle is authored only
+through the single `docIdForSave` (ADR-0007, BOTTLE_SPEC §7), and lifecycle is authored only
 by `reduceLifecycle` / the `recordedLifecycle` factory — never hand-constructed.
 Fewer breaking changes for existing data than flipping the drawer to bare-eventKey.
 

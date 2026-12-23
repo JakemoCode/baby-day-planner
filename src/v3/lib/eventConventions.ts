@@ -54,9 +54,14 @@ function recordedBottleIdFor(startTime: number): string {
 }
 
 /** True for the doc id of a bottle that began as a forecast, whatever its live startTime. */
-const RECORDED_BOTTLE_ID = /^recorded_bottle_t\d+(_[\da-f-]+)?$/;
+const RECORDED_BOTTLE_ID = /^(recorded_bottle_t\d+)(_[\da-f-]+)?$/;
 export function isRecordedBottleId(id: string): boolean {
   return RECORDED_BOTTLE_ID.test(id);
+}
+
+/** The id the day-close freeze would give the forecast this bottle was first saved as. */
+export function frozenIdOf(id: string): string | undefined {
+  return RECORDED_BOTTLE_ID.exec(id)?.[1];
 }
 
 /**

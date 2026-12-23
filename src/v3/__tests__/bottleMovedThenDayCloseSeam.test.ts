@@ -47,7 +47,10 @@ vi.mock("firebase/firestore", async (importOriginal) => {
     ...(await importOriginal<object>()),
     doc: (_db: unknown, path: string) => ref(path),
     collection: (_db: unknown, path: string) => ref(path),
-    query: (r: Ref, ...filters: (Filter | undefined)[]) => ({ ...r, filters: filters.filter(Boolean) }),
+    query: (r: Ref, ...filters: (Filter | undefined)[]) => ({
+      ...r,
+      filters: filters.filter(Boolean),
+    }),
     where: (field: string, op: string, value: unknown) => ({ field, op, value }),
     getDocs: list,
     getDocsFromServer: list,
@@ -55,8 +58,7 @@ vi.mock("firebase/firestore", async (importOriginal) => {
       run({
         get: async (r: Ref) => snapOf(r.path),
         set: (r: Ref, data: Record<string, unknown>) => void docs.set(r.path, data),
-        update: (r: Ref, patch: object) =>
-          void docs.set(r.path, { ...docs.get(r.path), ...patch }),
+        update: (r: Ref, patch: object) => void docs.set(r.path, { ...docs.get(r.path), ...patch }),
       }),
   };
 });
