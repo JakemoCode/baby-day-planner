@@ -219,7 +219,8 @@ driving the real drawer, engine and day close. None of it is committed.
 - **Feeds typed ahead** have their own sweep: 10,000 more random days
   where half the + feeds are up to 90 minutes ahead and the clock moves
   after every step. Without the 30-minute row, 75 of 1,378 end beside a
-  forecast. With it, 5 do, when a later edit moves the forecast closer:
+  forecast. With it, 5 do, when a later edit or the clock moves the
+  forecast closer:
   a feed typed for 5:53 PM gets a 5:45 forecast beside it after the 9:55
   forecast is logged as 2:45. No save lost a feed.
 - **A 7:10 forecast stays when the 10:10 one is typed as 7:30.** This
@@ -290,8 +291,8 @@ builds on its ids.
   through all five.
 - The cascade and freeze halves of B cannot be split. Splitting them is
   what lost feeds in d7d6e92.
-- E waits until every day opened before the later of A and C has closed,
-  and until both phones have reloaded onto that version. Sooner, a nap
+- E waits until both phones have reloaded onto a version with A and C,
+  and until the day the last one reloaded on has closed. Sooner, a nap
   deleted under the old version would come back.
 - B rewrites R5.14 and the `BOTTLE_SPEC.md` text it touches, and closes
   F73, F92, F95, F97 and F99. The label question in section 8 settles
@@ -336,10 +337,11 @@ builds on its ids.
    and "Record bottle" otherwise. The drawer never offers "Log now" for a
    pump, so a pump says "Edit pump" when it is more than 30 minutes away.
 6. **What does deleting a passed bedtime do?** The forecast block is the
-   only way to log bedtime: the + menu has no Bedtime. If the 7:15
+   only direct way to log bedtime: the + menu has no Bedtime. If the 7:15
    bedtime is deleted because he is still up, there is nothing to tap at
    8:30, and the night is missing from History. Recommended: the block
-   goes, + offers Bedtime until one is logged, and bottles and the last
+   goes, + offers Bedtime until one is logged (saved under the same id
+   as a tapped bedtime, which day close looks for), and bottles and the last
    wake window still end at 7:15 until then. The alternative is no
    Delete on bedtime, since moving its time already says "not yet".
 
