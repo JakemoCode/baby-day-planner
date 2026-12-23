@@ -1026,9 +1026,11 @@ configurable owner system (R1.7).
 ### R13.5 Templates can be assigned for a future day via /tomorrow
 
 The /tomorrow page lets the user pick which template the next-day
-projection should use. Persists as `day.ownershipTemplateId` on the
-new Day record when "Start New Day" runs (or, if the new Day already
-exists in `planned` status, updates that doc).
+projection should use. It is stored as `startTemplateId` on the
+`TomorrowPlan`. At rollover a confirmed plan, as it was last confirmed,
+becomes the new Day, and the template lands on `day.templateId`. A
+template picked after Confirm waits in `pendingEdits` until the next
+Confirm (`F17_F12_SCOPE.md` decision 4).
 
 ### R13.6 Assignable event types via /day-templates picker: `{nap, wake_window, bottle, bedtime, dailyRecurring}`
 

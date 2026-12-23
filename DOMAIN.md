@@ -339,6 +339,14 @@ stays blank, and the app never derives one ("whoever did not
 do bedtime"). Putting an owner on a forecast leaves it a
 forecast.
 
+**Planning tomorrow.** Some evenings we set up the next day
+ahead of time: when baby will wake, who has which nap, the
+appointment at two. Once we confirm that plan, it is
+tomorrow's plan and it will apply. Changing something
+afterward does not take that away. The changes only count
+once we confirm them, and until then the app has to tell us
+clearly that they do not count yet.
+
 ---
 
 ## §8 Reference notes — supporting context from research
