@@ -55,18 +55,41 @@ revisited when an earlier feed moves the chain. The absorb at
 `bottles.ts:195` then reads it only on the first logged feed after the
 forecast, so a second logged feed in between gets it instead.
 
-**Decided, Jake 2026-12-23**: any passed forecast event can be deleted,
-of every type. A copy that lands in History stays as it is.
+**Decided, Jake 2026-12-23**, in his words, answering the first draft
+of the scope doc:
 
-**Why not a patch**: `DOMAIN.md` §2 already says the nearest forecast
-yields to a feed logged after the fact, and that a passed forecast can
-be deleted. The code never stores which forecast a feed stands in for.
+- "if I edit a passed forecast, i want it to be edited, period. I don't
+  want any zombie bottles. None."
+- A feed after bedtime standing in for the last forecast before it:
+  "No."
+- "No duplicates, no overlaps, one bottle at a time, if the reset would
+  create a duplicate, merge/defer to the one that already exists. This
+  si overengineering."
+- "If a forecast has just passed and I enter another bottle manually,
+  there's likely a reason. I still want to be able to delete either the
+  passed forecast or the one I just entered in the future without weird
+  side effects either way."
+- A 10:00 bottle added with + after the 10:10 forecast has passed: the
+  10:10 stays. "A as long as the 10:10 bottle can be deleted without
+  zombifying."
+- "Deleting bedtime doesn't make sense, just moving the bedtime start
+  time. Deleting naps is real."
+- A copy that lands in History stays as it is.
+
+`DOMAIN.md` sections 2, 5 and 7 carry these. The + answer reverses
+PR #320's behavior (ENGINE_SPEC R5.14), where a bottle logged after the
+fact removes the forecast just before it. The code still does that
+until the bottle work lands.
+
+**Why not a patch**: the code never stores which forecast a feed stands
+in for.
 Five places work it out again: the save-time tag, the cascade's
 anchors, the cascade's absorb, the day-close freeze, and the delete
 policy. F73, F92 and this are the same gap, and PR #320, PR #332 and
 PR #353 each fixed one more consequence of it. The scope doc is
-`docs/v3/BOTTLE_IDENTITY_SCOPE.md` (PR #356); code follows Jake's
-answers to it.
+`docs/v3/BOTTLE_IDENTITY_SCOPE.md` (PR #356), being reworked to the
+answers above; code follows it. F100 is the dream feed's form of the
+same gap.
 
 **Proof**: beside this note, both red on main. `f97-proof-bedtime.test.ts.txt`
 (6 of 10 cases red), `f97-proof-midday.test.ts.txt` (2 of 2 red) and

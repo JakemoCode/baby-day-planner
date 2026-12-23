@@ -5,9 +5,10 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { within } from "@testing-library/react";
 import { renderWithAuth, screen } from "@/test-utils";
 import userEvent from "@testing-library/user-event";
-import type { Event, OwnersConfig, OwnershipTemplate, TomorrowPlan } from "@/v3/schemas";
+import type { OwnersConfig, OwnershipTemplate } from "@/v3/schemas";
 import { aSettings } from "@/v3/__tests__/factories";
 import { useV3Settings } from "@/v3/hooks/useV3Settings";
 import { useV3Templates } from "@/v3/hooks/useV3Templates";
@@ -37,42 +38,22 @@ const templates: OwnershipTemplate[] = [];
 const stubPlanState = (
   overrides: Partial<UseTomorrowPlanStateResult> = {},
 ): UseTomorrowPlanStateResult => ({
-  plan: null,
   loading: false,
   status: "no-plan",
   wakeTime: settings.defaultWakeTime,
   templateId: undefined,
   extras: [],
   ownerOverrides: {},
-  hasEdits: false,
-  setWakeTime: vi.fn(),
-  setTemplateId: vi.fn(),
+  error: null,
+  setWakeAndTemplate: vi.fn(),
   upsertExtra: vi.fn(),
   removeExtra: vi.fn(),
   setOwnerOverride: vi.fn(),
   confirm: vi.fn(async () => undefined),
+  discard: vi.fn(async () => undefined),
   clear: vi.fn(async () => undefined),
   promoteNow: vi.fn(async () => undefined),
   ...overrides,
-});
-
-const aConfirmedPlan = (extras: Event[] = []): TomorrowPlan => ({
-  childId: "test-child-id",
-  date: "2026-05-22",
-  status: "confirmed",
-  wakeTime: 7 * 60,
-  ownerOverrides: {},
-  extras,
-  confirmedAt: 19 * 60,
-});
-
-const aDraftPlan = (extras: Event[] = []): TomorrowPlan => ({
-  childId: "test-child-id",
-  date: "2026-05-22",
-  status: "draft",
-  wakeTime: 7 * 60,
-  ownerOverrides: {},
-  extras,
 });
 
 describe("TomorrowPage (V3 + F12 PR 3)", () => {
@@ -103,12 +84,12 @@ describe("TomorrowPage (V3 + F12 PR 3)", () => {
     expect(screen.getByRole("button", { name: /clear plan/i })).toBeVisible();
   });
 
-  it("Confirm is disabled when there are no edits", () => {
+  it("Confirm is disabled when there is nothing to confirm", () => {
     renderWithAuth(<TomorrowPage />);
     expect(screen.getByRole("button", { name: /confirm plan/i })).toBeDisabled();
   });
 
-  it("Clear is disabled when no plan doc exists", () => {
+  it("Clear is disabled when there is no plan", () => {
     renderWithAuth(<TomorrowPage />);
     expect(screen.getByRole("button", { name: /clear plan/i })).toBeDisabled();
   });
@@ -116,34 +97,31 @@ describe("TomorrowPage (V3 + F12 PR 3)", () => {
   it("status pill flips to 'Draft' when planState.status is draft", () => {
     vi.mocked(useTomorrowPlanState).mockReturnValue(
       stubPlanState({
-        plan: aDraftPlan(),
         status: "draft",
-        hasEdits: true,
       }),
     );
     renderWithAuth(<TomorrowPage />);
     expect(screen.getByText(/^draft$/i)).toBeVisible();
   });
 
-  it("status pill shows 'Confirmed' message when planState.status is confirmed", () => {
+  it("says a confirmed plan applies when the app is opened tomorrow, and has nothing to confirm", () => {
     vi.mocked(useTomorrowPlanState).mockReturnValue(
       stubPlanState({
-        plan: aConfirmedPlan(),
         status: "confirmed",
-        hasEdits: true,
       }),
     );
     renderWithAuth(<TomorrowPage />);
-    expect(screen.getByText(/will auto-apply at midnight/i)).toBeVisible();
+    expect(screen.getByText("Confirmed")).toBeVisible();
+    expect(screen.getByText(/first time you open the Dashboard or Timeline/i)).toBeVisible();
+    expect(screen.getByRole("button", { name: /confirm plan/i })).toBeDisabled();
+    expect(screen.queryByText(/changes are not confirmed/i)).toBeNull();
   });
 
-  it("Confirm button calls planState.confirm when there are edits", async () => {
+  it("Confirm button calls planState.confirm for a draft", async () => {
     const confirm = vi.fn(async () => undefined);
     vi.mocked(useTomorrowPlanState).mockReturnValue(
       stubPlanState({
-        plan: aDraftPlan(),
         status: "draft",
-        hasEdits: true,
         confirm,
       }),
     );
@@ -156,15 +134,62 @@ describe("TomorrowPage (V3 + F12 PR 3)", () => {
     const clear = vi.fn(async () => undefined);
     vi.mocked(useTomorrowPlanState).mockReturnValue(
       stubPlanState({
-        plan: aConfirmedPlan(),
         status: "confirmed",
         clear,
       }),
     );
     renderWithAuth(<TomorrowPage />);
     await userEvent.click(screen.getByRole("button", { name: /clear plan/i }));
-    expect(screen.getByText(/draft \/ confirmed plan for tomorrow will be deleted/i)).toBeVisible();
+    expect(screen.getByText(/the plan will be deleted/i)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /^clear$/i }));
     expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the stored plan before showing a form that could be edited", () => {
+    vi.mocked(useTomorrowPlanState).mockReturnValue(stubPlanState({ loading: true }));
+    renderWithAuth(<TomorrowPage />);
+    expect(screen.getByText(/loading tomorrow/i)).toBeVisible();
+    expect(screen.queryByLabelText(/wake time/i)).toBeNull();
+  });
+
+  describe("with changes to a confirmed plan", () => {
+    it("says which plan applies, and confirms the changes", async () => {
+      const state = stubPlanState({ status: "changed" });
+      vi.mocked(useTomorrowPlanState).mockReturnValue(state);
+      renderWithAuth(<TomorrowPage />);
+      const notice = within(screen.getByRole("region", { name: /plan status/i }));
+      expect(notice.getByText(/tomorrow will use the plan you confirmed/i)).toBeVisible();
+      expect(screen.getByRole("heading", { name: "Preview with your changes" })).toBeVisible();
+
+      await userEvent.click(notice.getByRole("button", { name: "Confirm changes" }));
+      expect(state.confirm).toHaveBeenCalledTimes(1);
+      expect(state.discard).not.toHaveBeenCalled();
+    });
+
+    it("asks before discarding them", async () => {
+      const state = stubPlanState({ status: "changed" });
+      vi.mocked(useTomorrowPlanState).mockReturnValue(state);
+      renderWithAuth(<TomorrowPage />);
+      await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+      expect(state.discard).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+      expect(state.discard).toHaveBeenCalledTimes(1);
+    });
+
+    it("warns that Clear deletes the confirmed plan too", async () => {
+      vi.mocked(useTomorrowPlanState).mockReturnValue(stubPlanState({ status: "changed" }));
+      renderWithAuth(<TomorrowPage />);
+      await userEvent.click(screen.getByRole("button", { name: /clear plan/i }));
+      expect(screen.getByText(/plan you confirmed and your changes/i)).toBeVisible();
+    });
+  });
+
+  it("shows why a confirm failed", () => {
+    vi.mocked(useTomorrowPlanState).mockReturnValue(
+      stubPlanState({ status: "draft", error: "The plan was not confirmed. Try again." }),
+    );
+    renderWithAuth(<TomorrowPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent("The plan was not confirmed. Try again.");
+    expect(screen.queryByRole("button", { name: "Discard changes" })).toBeNull();
   });
 });

@@ -30,13 +30,13 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F73](./fast-follow/now/f73-realize-absorb-identity.md)
 - [§F97](./fast-follow/now/f97-zombie-forecast-beside-its-feed.md)
 - [§F99](./fast-follow/now/f99-one-feed-erases-two-forecasts.md)
+- [§F100](./fast-follow/now/f100-logged-dream-feed-stays-dream-feed.md)
 
 ## grill/
 
 - [§F14](./fast-follow/grill/f14-settings-defaults-audit.md)
 - [§F35](./fast-follow/grill/f35-named-multi-templates.md)
 - [§F41](./fast-follow/grill/f41-onboarding-tutorial.md)
-- [§F83](./fast-follow/grill/f83-tomorrow-autosave-on-user-edit.md)
 - [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
 - [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
 - [§F89](./fast-follow/grill/f89-record-button-on-a-far-off-event.md)
@@ -65,6 +65,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F95](./fast-follow/backlog/f95-context-md-disagrees-with-lifecycle.md)
 - [§F96](./fast-follow/backlog/f96-worktree-hooks-path-and-shared-emulator.md)
 - [§F98](./fast-follow/backlog/f98-cleared-settings-number-saves-zero.md)
+- [§F101](./fast-follow/backlog/f101-tomorrow-message-after-a-refused-save.md)
 
 ---
 

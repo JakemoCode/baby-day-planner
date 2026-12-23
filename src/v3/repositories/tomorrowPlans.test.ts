@@ -13,10 +13,10 @@ import {
 } from "../../../tests/integration/firestore-test-utils";
 import type { TomorrowPlan } from "../schemas";
 import {
-  confirmTomorrowPlan,
   deleteTomorrowPlan,
+  discardPlanEdits,
   loadTomorrowPlan,
-  markPlanDraft,
+  savePlanEdits,
   saveTomorrowPlan,
   watchTomorrowDraftCount,
   watchTomorrowPlan,
@@ -110,23 +110,45 @@ describe("v3 tomorrowPlans repository", () => {
     expect(got).toBeNull();
   });
 
-  // Caller passes TimeMin so tests stay deterministic; prod stamps with
-  // currentLocalMinutes().
-  it("confirmTomorrowPlan flips a draft plan to confirmed and stamps confirmedAt", async () => {
-    await saveTomorrowPlan(db(), "aden", aPlan({ status: "draft" }));
-    await confirmTomorrowPlan(db(), "aden", "2026-05-19", 19 * 60 + 42);
-    const got = await loadTomorrowPlan(db(), "aden", "2026-05-19");
-    expect(got?.status).toBe("confirmed");
-    expect(got?.confirmedAt).toBe(19 * 60 + 42);
+  const edits = { wakeTime: 8 * 60, ownerOverrides: { nap_2: null }, extras: [] };
+
+  it("savePlanEdits leaves the confirmed plan as it was", async () => {
+    const plan = aPlan({
+      status: "confirmed",
+      confirmedAt: 19 * 60 + 42,
+      ownerOverrides: { nap_1: { slot: "parent1" } },
+    });
+    await saveTomorrowPlan(db(), "aden", plan);
+    await savePlanEdits(db(), "aden", "2026-05-19", edits);
+    expect(await loadTomorrowPlan(db(), "aden", "2026-05-19")).toEqual({
+      ...plan,
+      pendingEdits: edits,
+    });
   });
 
-  // Called whenever the user edits a confirmed plan — they must re-confirm.
-  it("markPlanDraft reverts a confirmed plan back to draft and clears confirmedAt", async () => {
-    await saveTomorrowPlan(db(), "aden", aPlan({ status: "confirmed", confirmedAt: 19 * 60 + 42 }));
-    await markPlanDraft(db(), "aden", "2026-05-19");
-    const got = await loadTomorrowPlan(db(), "aden", "2026-05-19");
-    expect(got?.status).toBe("draft");
-    expect(got?.confirmedAt).toBeUndefined();
+  it("savePlanEdits replaces earlier edits, so a dropped owner or template stays dropped", async () => {
+    const database = db();
+    await savePlanEdits(database, "aden", "2026-05-19", {
+      ...edits,
+      ownerOverrides: { nap_1: null },
+      startTemplateId: "tpl-saturday",
+    });
+    await savePlanEdits(database, "aden", "2026-05-19", edits);
+    expect((await loadTomorrowPlan(database, "aden", "2026-05-19"))?.pendingEdits).toEqual(edits);
+  });
+
+  it("reads a plan that was only ever edited as a draft", async () => {
+    await savePlanEdits(db(), "aden", "2026-05-19", edits);
+    expect(await loadTomorrowPlan(db(), "aden", "2026-05-19")).toEqual(
+      aPlan({ pendingEdits: edits }),
+    );
+  });
+
+  it("discardPlanEdits goes back to the confirmed plan", async () => {
+    const plan = aPlan({ status: "confirmed", wakeTime: 7 * 60 });
+    await saveTomorrowPlan(db(), "aden", { ...plan, pendingEdits: edits });
+    await discardPlanEdits(db(), "aden", "2026-05-19");
+    expect(await loadTomorrowPlan(db(), "aden", "2026-05-19")).toEqual(plan);
   });
 
   it("round-trips status, wakeTime, and confirmedAt", async () => {
@@ -169,15 +191,16 @@ describe("v3 tomorrowPlans repository", () => {
     expect(last?.wakeTime).toBe(7 * 60);
   });
 
-  it("watchTomorrowDraftCount counts only draft plans, live", async () => {
+  it("watchTomorrowDraftCount counts coming plans with something to confirm, live", async () => {
     const database = db();
     const counts: number[] = [];
-    const unsub = watchTomorrowDraftCount(database, "aden", (n) => counts.push(n));
+    const unsub = watchTomorrowDraftCount(database, "aden", "2026-05-18", (n) => counts.push(n));
     await new Promise((r) => setTimeout(r, 100));
-    // Two drafts + one confirmed → count should settle at 2.
+    await saveTomorrowPlan(database, "aden", aPlan({ date: "2026-05-18", status: "draft" }));
     await saveTomorrowPlan(database, "aden", aPlan({ date: "2026-05-19", status: "draft" }));
-    await saveTomorrowPlan(database, "aden", aPlan({ date: "2026-05-20", status: "draft" }));
+    await saveTomorrowPlan(database, "aden", aPlan({ date: "2026-05-20", status: "confirmed" }));
     await saveTomorrowPlan(database, "aden", aPlan({ date: "2026-05-21", status: "confirmed" }));
+    await savePlanEdits(database, "aden", "2026-05-21", edits);
     await new Promise((r) => setTimeout(r, 200));
     unsub();
     expect(counts[0]).toBe(0); // empty collection on first snapshot

@@ -25,15 +25,15 @@ Pre-deploy gating: **without F17, prod users literally cannot start a day** — 
 | 1 | **Trigger** — calendar-rollover, time-based (not first-event) |
 | 2 | **Location** — client-side, runs on every dashboard mount |
 | 3 | **Lifecycle** — `TomorrowPlan` has `status: "draft" \| "confirmed"`; only confirmed plans auto-promote |
-| 4 | **Edit-revert** — any edit on a confirmed plan reverts it to draft; user must re-confirm |
+| 4 | **Edits after Confirm** (reversed 2026-12-23, F83): a confirmed plan stays confirmed and applies as it was confirmed. Later edits are kept beside it, shown as not confirmed, and replace it only on the next Confirm |
 | 5 | **Clear** — explicit "Clear plan" button always available; deletes the plan doc |
-| 6 | **Dashboard hint** — no banner; a notification dot on the Tomorrow bottom-tab indicates an unconfirmed draft |
+| 6 | **Dashboard hint** — no banner; a notification dot on the Tomorrow bottom-tab indicates a draft or changes not confirmed, for a coming day only |
 | 7 | **Stale-day rollover** — archive prior active day; create only today (no backfill for missed days) |
 | 8 | **Stale-plan rollover** — if `plan.date < today`, delete it and promote today from settings defaults |
 | 9 | **Concurrent rollover** — deterministic `day-${childId}-${date}` id; idempotent `setDoc` transaction makes second writer a no-op |
 | 10 | **Dev StartDayButton** — stays `NODE_ENV === "development"` gated; tap → confirm dialog → archive today + re-promote (from confirmed plan if any, else defaults) |
 | 11 | **Onboarding handoff** — final wizard step renders projected day preview; tap-to-assign owner picker on each chip with explicit Skip; "Start tracking" commits Day 1 directly without persisting a TomorrowPlan |
-| 12 | **/tomorrow display** — same editable form in all three states; status pill at top: "No plan yet" / "Draft" / "Confirmed — will auto-apply at midnight" |
+| 12 | **/tomorrow display** — same editable form in all three states; status pill at top: "No plan yet" / "Draft" / "Confirmed" / "Changes not confirmed". The plan applies the first time the Dashboard or Timeline is open on the new day |
 
 ---
 
@@ -51,6 +51,7 @@ export type TomorrowPlan = {
   ownerOverrides: Record<string, OwnerRef | null>; // unchanged
   extras: Event[];             // unchanged
   startTemplateId?: string;    // unchanged
+  pendingEdits?: TomorrowPlanContent; // F83: every edit since the last Confirm
 };
 ```
 
@@ -87,7 +88,7 @@ No changes to evaluator core. Rule reads `ctx.day.ownerOverrides` and rewrites `
 
 ### `src/v3/repositories/tomorrowPlans.ts`
 
-- `confirmTomorrowPlan(db, childId, date, confirmedAt)` and `markPlanDraft(db, childId, date)` helpers for the draft↔confirmed lifecycle.
+- `saveTomorrowPlan` replaces the whole plan and is what Confirm calls. `savePlanEdits` writes only `pendingEdits`, so it cannot undo a confirm it has not seen. `discardPlanEdits` drops them.
 - `deleteTomorrowPlan` already exists; reused for Clear and for stale-plan GC.
 
 ---
@@ -111,7 +112,7 @@ All writes happen in a Firestore transaction. The deterministic `day-${childId}-
 
 ### `src/v3/hooks/useV3TomorrowDraftCount` (NEW)
 
-Lightweight subscription that returns 1 when there's any unconfirmed `TomorrowPlan` for a future date, 0 otherwise. Consumed by `BottomTabs` to show the dot.
+Lightweight subscription that counts the `TomorrowPlan`s for a future date that are drafts or have changes not confirmed. Consumed by `BottomTabs` to show the dot.
 
 ---
 
@@ -119,10 +120,10 @@ Lightweight subscription that returns 1 when there's any unconfirmed `TomorrowPl
 
 ### `/tomorrow` page
 
-- Autosave on every form change (debounced ~250ms; writes draft `TomorrowPlan` to Firestore).
-- Top status pill: `"No plan yet"` / `"Draft"` / `"Confirmed — will auto-apply at midnight"`.
-- Bottom-row buttons: `[ Clear plan ]` (always) + `[ Confirm plan ]` (enabled when state ≠ confirmed and form differs from settings defaults).
-- Any edit when status === "confirmed" auto-reverts to "draft" with an inline nudge: "Changes detected — re-confirm to keep auto-promote."
+- Every edit is saved at once to `pendingEdits`. Nothing else writes: a changed default or an idle second phone saves nothing.
+- Top status pill: see decision 12.
+- Bottom-row buttons: `[ Clear plan ]` (always) + `[ Confirm plan ]` (enabled for a draft).
+- Any edit to a confirmed plan shows a notice that stays at the top while scrolling: tomorrow will use the plan they confirmed, with `[ Confirm changes ]` and `[ Discard changes ]`.
 
 ### `BottomTabs`
 
@@ -159,7 +160,6 @@ Each PR ships with full test coverage (unit + integration where applicable), get
 
 ## §9 Open implementation details (to settle during PR work, not now)
 
-- Debounce interval for `/tomorrow` autosave (start at 250ms, tune if needed).
 - Tab-dot color: `--color-accent` (sage; matches branding) vs `--color-warning` (terracotta; more attention-grabbing). Default to accent; revisit during click-test.
 - Whether "Confirm" should also dismiss the dot, or only Clear/auto-promote dismisses. Default: yes, Confirm dismisses (the dot is for "unfinished planning," not "any planning exists").
 - Whether the onboarding "First day preview" step needs its own tests beyond the integration-style verification that "complete onboarding → Day 1 has wakeTime + ownerOverrides applied." Default: minimal — one happy-path integration test, no exhaustive permutations.

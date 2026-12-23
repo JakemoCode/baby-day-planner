@@ -13,36 +13,44 @@ import { OwnerPickerV3 } from "@/v3/components/shared/OwnerPickerV3";
 import { AddEventFAB } from "@/v3/components/shared/AddEventFAB";
 import { TomorrowForm } from "@/v3/components/Tomorrow/TomorrowForm";
 import { TomorrowPreview } from "@/v3/components/Tomorrow/TomorrowPreview";
+import { UnconfirmedChangesNotice } from "@/v3/components/Tomorrow/UnconfirmedChangesNotice";
 import { ActionButton } from "@/v3/components/Dashboard/ActionButton";
 import { useDrawer } from "@/v3/hooks/useDrawer";
-import { useTomorrowPlanState } from "@/v3/hooks/useTomorrowPlanState";
+import { useCurrentLocalDate } from "@/v3/hooks/useCurrentLocalDate";
+import {
+  useTomorrowPlanState,
+  type UseTomorrowPlanStateResult,
+} from "@/v3/hooks/useTomorrowPlanState";
 import styles from "./page.module.css";
 import { useCurrentChild } from "@/v3/context/ChildProvider";
 import { ownerOverrideKeyFor } from "@/v3/lib/eventConventions";
+import { addDays } from "@/v3/lib/history/series";
 
 // Anchors "now" to noon so drawer constraints land mid-day regardless of wall-clock time.
 const TOMORROW_ANCHOR_MINUTES = 12 * 60;
 
-function tomorrowDateString(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+type PlanStatus = UseTomorrowPlanStateResult["status"];
 
-const STATUS_LABEL: Record<"no-plan" | "draft" | "confirmed", string> = {
+const STATUS_LABEL: Record<PlanStatus, string> = {
   "no-plan": "No plan yet",
   draft: "Draft",
-  confirmed: "Confirmed — will auto-apply at midnight",
+  confirmed: "Confirmed",
+  changed: "Changes not confirmed",
+};
+
+// The notice at the top of the page says it for `changed`.
+const STATUS_HELP: Record<Exclude<PlanStatus, "changed">, string> = {
+  "no-plan": "Tomorrow will open on your usual settings.",
+  draft: "Tomorrow will open on your usual settings unless you confirm this plan.",
+  confirmed:
+    "Tomorrow will use this plan. It takes over the first time you open the Dashboard or Timeline tomorrow.",
 };
 
 export default function TomorrowPage() {
   const CHILD_ID = useCurrentChild().id;
-  const TOMORROW = tomorrowDateString();
+  const TOMORROW = addDays(useCurrentLocalDate(), 1);
   const { settings, loading: settingsLoading } = useV3Settings(CHILD_ID);
   const { templates, loading: templatesLoading } = useV3Templates(CHILD_ID);
-
-  const [pickedEvent, setPickedEvent] = useState<Event | null>(null);
-  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   // Settings required before hook setup (reads defaultWakeTime as baseline).
   if (settingsLoading || !settings || templatesLoading) {
@@ -55,14 +63,11 @@ export default function TomorrowPage() {
 
   return (
     <TomorrowPageInner
+      key={TOMORROW}
       childId={CHILD_ID}
       tomorrowDate={TOMORROW}
       settings={settings}
       templates={templates}
-      pickedEvent={pickedEvent}
-      setPickedEvent={setPickedEvent}
-      clearConfirmOpen={clearConfirmOpen}
-      setClearConfirmOpen={setClearConfirmOpen}
     />
   );
 }
@@ -72,23 +77,15 @@ type TomorrowPageInnerProps = {
   tomorrowDate: string;
   settings: NonNullable<ReturnType<typeof useV3Settings>["settings"]>;
   templates: ReturnType<typeof useV3Templates>["templates"];
-  pickedEvent: Event | null;
-  setPickedEvent: (e: Event | null) => void;
-  clearConfirmOpen: boolean;
-  setClearConfirmOpen: (v: boolean) => void;
 };
 
-function TomorrowPageInner({
-  childId,
-  tomorrowDate,
-  settings,
-  templates,
-  pickedEvent,
-  setPickedEvent,
-  clearConfirmOpen,
-  setClearConfirmOpen,
-}: TomorrowPageInnerProps) {
+function TomorrowPageInner({ childId, tomorrowDate, settings, templates }: TomorrowPageInnerProps) {
   const planState = useTomorrowPlanState(childId, tomorrowDate, settings);
+  // Held here, inside the date's key: a dialog left open at midnight must not act on the next plan.
+  const [pickedEvent, setPickedEvent] = useState<Event | null>(null);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const changed = planState.status === "changed";
 
   const { drawer, openCreate, openEdit, close, onSave, onDelete } = useDrawer({
     saveEvent: (event) => planState.upsertExtra(event),
@@ -120,11 +117,6 @@ function TomorrowPageInner({
     return templates.find((t) => t.id === planState.templateId);
   }, [planState.templateId, templates]);
 
-  const handleClear = async () => {
-    setClearConfirmOpen(false);
-    await planState.clear();
-  };
-
   // Chip-tap handler: writes to plan.ownerOverrides. undefined/NO_OWNER → null in the map (un-assigned).
   const handleOwnerOverrideChange = (event: Event, owner: OwnerRef | undefined) => {
     const key = ownerOverrideKeyFor(event); // bottles → positional key (§F66)
@@ -142,8 +134,23 @@ function TomorrowPageInner({
     return event.owner ?? NO_OWNER;
   };
 
+  // An edit made before the stored plan arrives would start from an empty one.
+  if (planState.loading) {
+    return (
+      <div className={styles.page}>
+        <LoadingState label="Loading tomorrow" />
+      </div>
+    );
+  }
+
   return (
     <div className={styles.page}>
+      <UnconfirmedChangesNotice
+        changed={changed}
+        error={planState.error}
+        onConfirm={() => void planState.confirm()}
+        onDiscard={() => setDiscardOpen(true)}
+      />
       <section className={styles.section}>
         <div className={styles.planHeader}>
           <h2 className={styles.sectionTitle}>Plan</h2>
@@ -157,23 +164,22 @@ function TomorrowPageInner({
             ...(planState.templateId !== undefined ? { templateId: planState.templateId } : {}),
           }}
           templates={templates}
-          onChange={(next) => {
-            planState.setWakeTime(next.wakeTime);
-            planState.setTemplateId(next.templateId);
-          }}
+          onChange={planState.setWakeAndTemplate}
         />
         <div className={styles.planActions}>
-          <ActionButton
-            variant="primary"
-            onClick={() => void planState.confirm()}
-            disabled={!planState.hasEdits || planState.status === "confirmed"}
-          >
-            Confirm plan
-          </ActionButton>
+          {!changed && (
+            <ActionButton
+              variant="primary"
+              onClick={() => void planState.confirm()}
+              disabled={planState.status !== "draft"}
+            >
+              Confirm plan
+            </ActionButton>
+          )}
           <ActionButton
             variant="danger"
             onClick={() => setClearConfirmOpen(true)}
-            disabled={planState.plan === null}
+            disabled={planState.status === "no-plan"}
           >
             Clear plan
           </ActionButton>
@@ -181,19 +187,19 @@ function TomorrowPageInner({
             <ActionButton
               variant="secondary"
               onClick={() => void planState.promoteNow()}
-              disabled={planState.plan === null}
+              disabled={planState.status === "no-plan"}
             >
               Promote now (dev)
             </ActionButton>
           )}
         </div>
-        <p className={styles.helperText}>
-          Confirmed plans apply automatically when tomorrow begins.
-        </p>
+        {planState.status !== "changed" && (
+          <p className={styles.helperText}>{STATUS_HELP[planState.status]}</p>
+        )}
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>Preview</h2>
+        <h2 className={styles.sectionTitle}>{changed ? "Preview with your changes" : "Preview"}</h2>
         <TomorrowPreview
           day={tomorrowDay}
           settings={settings}
@@ -260,11 +266,31 @@ function TomorrowPageInner({
       <ConfirmDialog
         open={clearConfirmOpen}
         title="Clear this plan?"
-        body="The draft / confirmed plan for tomorrow will be deleted. You can start over from scratch."
+        body={
+          changed
+            ? "The plan you confirmed and your changes to it will both be deleted. Tomorrow will open on your usual settings."
+            : "The plan will be deleted. Tomorrow will open on your usual settings."
+        }
         confirmLabel="Clear"
         cancelLabel="Cancel"
-        onConfirm={() => void handleClear()}
+        onConfirm={() => {
+          setClearConfirmOpen(false);
+          void planState.clear();
+        }}
         onCancel={() => setClearConfirmOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={discardOpen}
+        title="Discard your changes?"
+        body="This goes back to the plan you confirmed."
+        confirmLabel="Discard"
+        cancelLabel="Keep changes"
+        onConfirm={() => {
+          setDiscardOpen(false);
+          void planState.discard();
+        }}
+        onCancel={() => setDiscardOpen(false)}
       />
     </div>
   );

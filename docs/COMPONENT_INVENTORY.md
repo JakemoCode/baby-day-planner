@@ -75,6 +75,7 @@ stats now.
 | Component | Purpose |
 |---|---|
 | `TomorrowForm` | Wake time + template + extras editor |
+| `UnconfirmedChangesNotice` | Says a confirmed plan has changes that will not apply; confirm or discard |
 | `TomorrowPreview` | Projected-day preview using the same engine |
 | `PromoteTomorrowButton` | Promote plan → today (or auto-fires next morning if setting on) |
 
