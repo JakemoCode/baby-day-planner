@@ -35,4 +35,28 @@ describe("design tokens", () => {
     );
     expect(undeclaredVars(files)).toEqual([]);
   });
+
+  const use = { "a.css": ".a {\n  font-size: var(--text-md);\n}\n" };
+  const inTs = 'export const s = { fontSize: "var(--text-md)" };\n';
+
+  it.each([
+    ["a line comment", "// --text-md: removed, use --text-base\n"],
+    ["a ternary branch", 'export const b = (on: boolean) => (on ? "--text-md" : "--text-base");\n'],
+  ])("does not count %s in a .ts file as a declaration", (_, ts) => {
+    expect(undeclaredVars({ ...use, "b.ts": ts })).toEqual(["a.css: --text-md"]);
+  });
+
+  it.each([
+    ["after a string holding slash-star", "b.tsx", `const a = "image/*";\n${inTs}/* end */\n`],
+    ["written as VAR()", "a.css", ".a {\n  font-size: VAR(--text-md);\n}\n"],
+  ])("sees a var() %s", (_, name, text) => {
+    expect(undeclaredVars({ [name]: text })).toEqual([`${name}: --text-md`]);
+  });
+
+  it.each([
+    ["a rule", { "b.css": ":root {\n  --text-md: 1rem;\n}\n" }],
+    ["a style object", { "b.tsx": 'const s = { "--text-md": "1rem" };\n' }],
+  ])("accepts a property declared by %s", (_, declaring) => {
+    expect(undeclaredVars({ ...use, ...declaring })).toEqual([]);
+  });
 });
