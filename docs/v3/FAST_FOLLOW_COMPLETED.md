@@ -66,5 +66,7 @@
 - [§F77](./fast-follow/completed/f77-drawer-isself-bottle-key-collision.md)
 - [§F78](./fast-follow/completed/f78-undefined-font-size-tokens.md)
 - [§F82](./fast-follow/completed/f82-onboarding-listener-before-child-exists.md)
+- [§F84](./fast-follow/completed/f84-settings-draft-number-input-twice.md)
+- [§F85](./fast-follow/completed/f85-settings-saves-decimal-minutes.md)
 - [§F88](./fast-follow/completed/f88-abandoned-save-closes-next-drawer.md)
 - [§F90](./fast-follow/completed/f90-forecast-bedtime-inside-a-running-nap.md)

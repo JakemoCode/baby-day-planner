@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { db } from "@/lib/firebase/client";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
+import { DraftNumberInput } from "@/v3/components/Settings/DraftNumberInput";
 import { InviteCoParentSection } from "@/v3/components/Settings/InviteCoParentSection";
 import { OwnersConfigEditor } from "@/v3/components/Settings/OwnersConfigEditor";
 import {
@@ -29,6 +29,7 @@ import type {
 } from "@/v3/schemas";
 import { MIN_WAKE_WINDOW_MINUTES } from "@/v3/schemas";
 import { newEventId } from "@/v3/lib/newEventId";
+import { wholeMinutes as toWholeMinutes } from "@/v3/lib/wholeMinutes";
 import { formatHM24 } from "@/v3/ui/time";
 import styles from "./page.module.css";
 import { useCurrentChild } from "@/v3/context/ChildProvider";
@@ -115,12 +116,14 @@ export default function SettingsPage() {
       <Section title="Naps" isOpen={openSlug === "naps"} onToggle={handleToggle}>
         <NumberRow
           id="defaultNapLengthMinutes"
+          wholeMinutes
           label="Default nap length (min)"
           value={value.defaultNapLengthMinutes}
           onChange={(v) => set("defaultNapLengthMinutes", v)}
         />
         <NumberRow
           id="shortNapThresholdMinutes"
+          wholeMinutes
           label="Short nap threshold (min)"
           value={value.shortNapThresholdMinutes}
           onChange={(v) => set("shortNapThresholdMinutes", v)}
@@ -128,6 +131,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="shortNapAdjustmentMinutes"
+          wholeMinutes
           label="Short nap adjustment (min)"
           value={value.shortNapAdjustmentMinutes}
           onChange={(v) => set("shortNapAdjustmentMinutes", v)}
@@ -135,6 +139,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="putdownLeadMinutes"
+          wholeMinutes
           label="Putdown lead (min)"
           value={value.putdownLeadMinutes}
           onChange={(v) => set("putdownLeadMinutes", v)}
@@ -142,6 +147,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="napDurationMin"
+          wholeMinutes
           label="Min nap duration (min)"
           value={value.napDurationMin}
           onChange={(v) => set("napDurationMin", v)}
@@ -149,6 +155,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="napDurationMax"
+          wholeMinutes
           label="Max nap duration (min)"
           value={value.napDurationMax}
           onChange={(v) => set("napDurationMax", v)}
@@ -177,18 +184,21 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="defaultBottleIntervalMinutes"
+          wholeMinutes
           label="Default interval (min)"
           value={value.defaultBottleIntervalMinutes}
           onChange={(v) => set("defaultBottleIntervalMinutes", v)}
         />
         <NumberRow
           id="minBottleIntervalMinutes"
+          wholeMinutes
           label="Min interval (min)"
           value={value.minBottleIntervalMinutes}
           onChange={(v) => set("minBottleIntervalMinutes", v)}
         />
         <NumberRow
           id="bufferAfterWakeMinutes"
+          wholeMinutes
           label="Buffer after wake (min)"
           value={value.bottleChain.bufferAfterWakeMinutes}
           onChange={(v) => set("bottleChain", { ...value.bottleChain, bufferAfterWakeMinutes: v })}
@@ -210,6 +220,7 @@ export default function SettingsPage() {
         />
         <NumberRow
           id="defaultPumpDurationMinutes"
+          wholeMinutes
           label="Default pump duration (min)"
           value={value.defaultPumpDurationMinutes}
           onChange={(v) => set("defaultPumpDurationMinutes", v)}
@@ -354,12 +365,14 @@ function NumberRow({
   onChange,
   step,
   help,
+  wholeMinutes,
 }: {
   id: string;
   label: string;
   value: number;
   onChange: (next: number) => void;
   step?: number;
+  wholeMinutes?: boolean;
   help?: string;
 }) {
   return (
@@ -367,15 +380,14 @@ function NumberRow({
       <label htmlFor={id} className={styles.fieldLabel}>
         {label}
       </label>
-      <input
+      <DraftNumberInput
         id={id}
-        type="number"
         value={value}
         step={step ?? 1}
         min={0}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange(n);
+        onText={(text) => {
+          const n = Number(text);
+          if (Number.isFinite(n)) onChange(wholeMinutes === true ? toWholeMinutes(n) : n);
         }}
         className={styles.input}
       />
@@ -384,7 +396,7 @@ function NumberRow({
   );
 }
 
-/** Shows the typed text until blur: "85" passes through "8", which is never saved. */
+/** "85" passes through "8", which is never saved. */
 function WakeWindowInput({
   id,
   minutes,
@@ -394,20 +406,15 @@ function WakeWindowInput({
   minutes: number;
   onChange: (next: number) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
   return (
-    <input
+    <DraftNumberInput
       id={id}
-      type="number"
-      value={draft ?? minutes}
+      value={minutes}
       min={MIN_WAKE_WINDOW_MINUTES}
       aria-describedby="ww-help"
-      onChange={(e) => {
-        const text = e.target.value;
-        setDraft(text);
-        if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(Number(text));
+      onText={(text) => {
+        if (Number(text) >= MIN_WAKE_WINDOW_MINUTES) onChange(toWholeMinutes(Number(text)));
       }}
-      onBlur={() => setDraft(null)}
       className={styles.repeaterInputFlex}
     />
   );
@@ -480,7 +487,7 @@ function PumpTimesRow({
       }
       const n = Number(raw);
       if (!Number.isFinite(n) || n <= 0) return s;
-      return { ...s, durationMinutes: n };
+      return { ...s, durationMinutes: toWholeMinutes(n) };
     });
     onChange(next);
   };
@@ -498,12 +505,12 @@ function PumpTimesRow({
             onChange={(e) => setTime(i, parseTime(e.target.value))}
             className={styles.repeaterInputFlex}
           />
-          <input
-            type="number"
+          <DraftNumberInput
+            key={value.length} // Rows have no id, so a changed count drops any open edit.
             min={1}
             placeholder={String(defaultDuration)}
             value={s.durationMinutes ?? ""}
-            onChange={(e) => setDuration(i, e.target.value)}
+            onText={(text) => setDuration(i, text)}
             aria-label={`Pump ${i + 1} duration (min) — leave blank for default`}
             className={styles.repeaterInputSm}
           />
@@ -529,7 +536,6 @@ function PumpTimesRow({
   );
 }
 
-/** Shows the typed text until blur: "10" passes through "1", which may be below min. */
 function OzInput({
   label,
   className,
@@ -543,20 +549,13 @@ function OzInput({
   value: number | undefined;
   onChange: (next: number | undefined) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
   return (
-    <input
-      type="number"
+    <DraftNumberInput
       step={0.5}
       min={0}
       placeholder={placeholder}
-      value={draft ?? value ?? ""}
-      onChange={(e) => {
-        const text = e.target.value;
-        setDraft(text);
-        onChange(text === "" ? undefined : Number(text));
-      }}
-      onBlur={() => setDraft(null)}
+      value={value ?? ""}
+      onText={(text) => onChange(text === "" ? undefined : Number(text))}
       aria-label={label}
       className={className}
     />
@@ -603,12 +602,15 @@ function BottleIntervalRulesRow({
             onChange={(oz) => updateRange(i, { ...rule, maxOz: oz })}
           />
           <span className={styles.repeaterText}>oz →</span>
-          <input
-            type="number"
+          <DraftNumberInput
+            key={`interval-${value.length}`}
             step={5}
             min={1}
             value={rule.intervalMinutes}
-            onChange={(e) => update(i, { intervalMinutes: Math.max(1, Number(e.target.value)) })} // ≤0 would cause engine cascade loops
+            // ≤0 would cause engine cascade loops
+            onText={(text) =>
+              update(i, { intervalMinutes: Math.max(1, toWholeMinutes(Number(text))) })
+            }
             aria-label={`Rule ${i + 1} interval minutes`}
             className={styles.repeaterInputMd}
           />
@@ -890,20 +892,19 @@ function DailyRecurringEditor({
               <label htmlFor={`recur-${item.id}-duration`} className={styles.fieldLabel}>
                 Duration (min)
               </label>
-              <input
+              <DraftNumberInput
                 id={`recur-${item.id}-duration`}
-                type="number"
                 min={1}
                 placeholder="instant"
                 value={item.durationMinutes ?? ""}
-                onChange={(e) => {
-                  const raw = e.target.value;
+                onText={(raw) => {
                   if (raw === "") {
                     removeField(i, "durationMinutes");
                     return;
                   }
                   const n = Number(raw);
-                  if (Number.isFinite(n) && n > 0) update(i, { durationMinutes: n });
+                  if (Number.isFinite(n) && n > 0)
+                    update(i, { durationMinutes: toWholeMinutes(n) });
                 }}
                 className={styles.input}
               />

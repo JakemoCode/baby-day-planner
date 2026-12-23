@@ -60,8 +60,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F51](./fast-follow/backlog/f51-overnight-bedtime-stitch.md)
 - [§F79](./fast-follow/backlog/f79-day-accent-text-contrast.md)
 - [§F80](./fast-follow/backlog/f80-wake-change-recalculates-past.md)
-- [§F84](./fast-follow/backlog/f84-settings-draft-number-input-twice.md)
-- [§F85](./fast-follow/backlog/f85-settings-saves-decimal-minutes.md)
 - [§F91](./fast-follow/backlog/f91-refused-save-shows-no-error.md)
 - [§F93](./fast-follow/backlog/f93-wake-window-across-a-logged-nap.md)
 - [§F94](./fast-follow/backlog/f94-stale-copy-and-a-small-tap-target.md)
