@@ -11,7 +11,7 @@
  */
 
 import type { Event } from "../schemas";
-import { isDreamFeed, isEngineEmittedId, recordedIdForEvent } from "./eventConventions";
+import { frozenIdOf, isDreamFeed, isEngineEmittedId, recordedIdForEvent } from "./eventConventions";
 import { recordedLifecycle } from "../lifecycle";
 
 /**
@@ -20,6 +20,9 @@ import { recordedLifecycle } from "../lifecycle";
  * recorded events (deterministic id, recorded lifecycle, re-homed to the closing day).
  */
 export function forecastSnapshotDocs(projected: Event[], closingDayId: string): Event[] {
+  // A forecast at the time a forecast bottle was first saved at counts as that feed, wherever
+  // the feed was moved to. It can be another feed's forecast (BOTTLE_SPEC §7, known gap).
+  const logged = new Set(projected.map((e) => frozenIdOf(e.id)));
   return (
     projected
       .filter((e) => e.type === "bottle" && isEngineEmittedId(e.id) && !isDreamFeed(e))
@@ -31,5 +34,6 @@ export function forecastSnapshotDocs(projected: Event[], closingDayId: string): 
         dayId: closingDayId,
         lifecycle: recordedLifecycle(e.startTime),
       }))
+      .filter((e) => !logged.has(e.id))
   );
 }

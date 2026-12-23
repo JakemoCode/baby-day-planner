@@ -2,17 +2,13 @@
 
 /**
  * Manages drawer state and the projected-event re-save protocol.
- * Standardizes on deterministic `recorded_${eventKey}` re-IDs for projected saves
- * (random re-IDs caused intermittent wake-window owner bugs).
+ * A projected save is re-keyed by `docIdForSave`: `recorded_${eventKey}` except for bottles
+ * (random nap re-IDs caused intermittent wake-window owner bugs).
  */
 
 import { useState } from "react";
 import type { Event } from "../schemas";
-import {
-  isEngineEmittedId,
-  ownerOverrideKeyFor,
-  recordedIdForEvent,
-} from "../lib/eventConventions";
+import { docIdForSave, isEngineEmittedId, ownerOverrideKeyFor } from "../lib/eventConventions";
 import { withRealizeTag } from "../lib/realizeForecast";
 import { currentLocalMinutes } from "../ui/time";
 
@@ -149,10 +145,10 @@ export function useDrawer({
         return;
       }
       if (!isActual) {
-        // Projected with time/amount/label change: re-ID deterministically so
-        // subsequent edits route through update rather than create. ADR-0007:
-        // bottles key off startTime (renumber-independent), naps/bedtime off eventKey.
-        await saveEvent({ ...realize("edit", source, event), id: recordedIdForEvent(event) });
+        await saveEvent({
+          ...realize("edit", source, event),
+          id: docIdForSave(originalId, event),
+        });
       } else {
         await saveEvent(realize("edit", source, event));
       }

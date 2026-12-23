@@ -17,7 +17,7 @@ import {
 import { useNowMinutes } from "@/hooks/useNowMinutes";
 import { useV3TomorrowPlan } from "@/v3/hooks/useV3TomorrowPlan";
 import { useDayPageState } from "@/v3/hooks/useDayPageState";
-import { isEngineEmittedId, recordedIdForEvent } from "@/v3/lib/eventConventions";
+import { docIdForSave, isEngineEmittedId } from "@/v3/lib/eventConventions";
 import { promoteFromPlan, startNewDay } from "@/v3/repositories/days";
 import { isPromotable } from "@/v3/repositories/tomorrowPlans";
 import { deleteEvent, listEvents, reconcileDuplicateEventDocs } from "@/v3/repositories/events";
@@ -103,15 +103,11 @@ export default function DashboardPage() {
       ? undefined
       : bedtimeStarted;
 
-  // Only rewrite to the deterministic id when the source is an engine projection —
-  // never overwrite an actual's original doc id (would orphan legacy docs).
   const handleEndNap = async (event: Event, endTime: number) => {
     if (!day || day.id === "") return;
-    // §F59 / ADR-0007: re-key an engine projection to its durable recorded id.
-    const id = isEngineEmittedId(event.id) ? recordedIdForEvent(event) : event.id;
     await saveEvent({
       ...event,
-      id,
+      id: docIdForSave(event.id, event),
       endTime,
       lifecycle: reduceLifecycle(event.lifecycle, { type: "TIME_EDIT", at: endTime }),
     });

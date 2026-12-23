@@ -242,7 +242,7 @@ describe("useDrawer", () => {
     expect(result.current.drawer).toEqual({ open: false });
   });
 
-  it("projected BOTTLE re-IDs to recorded_bottle_t<startTime> (renumber-independent, §F66)", async () => {
+  it("projected BOTTLE re-IDs to its own recorded id (renumber-independent, ADR-0007)", async () => {
     const projected = makeEvent({
       id: "proj_bottle_t600",
       type: "bottle",
@@ -260,7 +260,8 @@ describe("useDrawer", () => {
       await result.current.onSave(projected);
     });
 
-    expect(saveEvent).toHaveBeenCalledWith(expect.objectContaining({ id: "recorded_bottle_t600" }));
+    expect(saveEvent).toHaveBeenCalledTimes(1);
+    expect(saveEvent.mock.calls[0]![0].id).toMatch(/^recorded_bottle_t600_[\da-f-]{36}$/);
   });
 
   // BOTTLE_SPEC §4: editing a projected bottle realizes that forecast slot. The
@@ -284,7 +285,7 @@ describe("useDrawer", () => {
     expect(saveEvent).toHaveBeenCalledWith(expect.objectContaining({ realizedForecast: true }));
   });
 
-  it("R5.14: a moved forecast keeps the new time's id (ADR-0007)", async () => {
+  it("R5.14: a moved forecast is stored as a recorded forecast bottle (ADR-0007)", async () => {
     const projected = makeEvent({
       id: "proj_bottle_t600",
       type: "bottle",
@@ -303,7 +304,8 @@ describe("useDrawer", () => {
       await result.current.onSave({ ...projected, startTime: 10 * 60 + 30 });
     });
 
-    expect(saveEvent).toHaveBeenCalledWith(expect.objectContaining({ id: "recorded_bottle_t630" }));
+    expect(saveEvent).toHaveBeenCalledTimes(1);
+    expect(saveEvent.mock.calls[0]![0].id).toMatch(/^recorded_bottle_t630_[\da-f-]{36}$/);
   });
 
   it("R5.14: a recorded bottle's time-edit is decided against the projection without it", async () => {

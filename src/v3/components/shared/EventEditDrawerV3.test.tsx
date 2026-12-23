@@ -861,9 +861,9 @@ describe("EventEditDrawerV3", () => {
       await userEvent.type(start, "08:05");
     };
 
-    it("treats the doc the save writes as itself", async () => {
+    it("refuses the same forecast once the other phone has saved it at that time", async () => {
       await editTimeBeside(recordedAt(8 * 60 + 5));
-      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
     });
 
     it("flags a different recorded bottle within 10 min", async () => {
@@ -873,6 +873,11 @@ describe("EventEditDrawerV3", () => {
 
     it("flags another slot's bottle already stored under that doc id", async () => {
       await editTimeBeside(recordedAt(8 * 60 + 5, "bottle_2"));
+      expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
+    });
+
+    it("flags a corrected feed that still holds the new time's doc id (ADR-0007)", async () => {
+      await editTimeBeside({ ...recordedAt(8 * 60 + 5), startTime: 8 * 60 + 12 });
       expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
     });
   });

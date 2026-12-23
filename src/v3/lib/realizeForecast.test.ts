@@ -173,6 +173,13 @@ describe("R5.14 withRealizeTag: moving a slot", () => {
     expect(editRecorded(doc, 16 * 60 + 40, PROJECTION).realizedForecast).toBe(true);
   });
 
+  it("a realized forecast doc saved under its own id stays tagged past now", () => {
+    const doc = bottle("recorded_bottle_t990_3f0c9a52-7b1e-4d53-9c1e-2a6f5d0b7e11", 16 * 60 + 30, {
+      realizedForecast: true,
+    });
+    expect(editRecorded(doc, 16 * 60 + 40, PROJECTION).realizedForecast).toBe(true);
+  });
+
   // Its id names the time it was first saved (16:00), not the 16:15 slot it took.
   it("a forecast first saved at 16:00, moved to 16:10, is untagged: 16:15 is nearer", () => {
     const doc = bottle("recorded_bottle_t960", 16 * 60);

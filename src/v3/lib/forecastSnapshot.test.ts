@@ -29,6 +29,18 @@ describe("forecastSnapshotDocs — freeze the closing day's forecast bottles at 
     expect(forecastSnapshotDocs([persisted], closingDayId)).toEqual([]);
   });
 
+  it.each(["recorded_bottle_t610", "recorded_bottle_t610_3f0c9a52-7b1e-4d53-9c1e-2a6f5d0b7e11"])(
+    "leaves out the forecast that %s was saved as before its time was corrected",
+    (id) => {
+      const corrected = aRecordedBottle({ id, eventKey: "bottle_2", start: 720 });
+      const forecasts = [610, 795].map((start) =>
+        aProjectedBottle({ id: `proj_bottle_t${start}`, eventKey: "bottle_3", start }),
+      );
+      const frozen = forecastSnapshotDocs([corrected, ...forecasts], closingDayId);
+      expect(frozen.map((e) => e.startTime)).toEqual([795]);
+    },
+  );
+
   it("ignores non-bottles (naps/etc.) and the dream-feed", () => {
     const nap = aProjectedNap({ id: "proj_nap_1", eventKey: "nap_1", start: 540, end: 600 });
     const dream: Event = aProjectedBottle({

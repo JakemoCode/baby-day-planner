@@ -28,7 +28,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F29](./fast-follow/now/f29-color-audit-terracotta-sage.md)
 - [§F49](./fast-follow/now/f49-sync-button-refresh-animation.md)
 - [§F73](./fast-follow/now/f73-realize-absorb-identity.md)
-- [§F81](./fast-follow/now/f81-forecast-bottle-save-overwrites-feed.md)
 - [§F97](./fast-follow/now/f97-feed-after-bedtime-cannot-replace-the-forecast.md)
 
 ## grill/

@@ -24,9 +24,10 @@ grill (see [ADR-0007](docs/adr/0007-uuid-storage-identity-eventkey-slot-role.md)
 - **`id`** — the **durable storage identity**: stable, assigned once, and
   **never derived from a renumbering value**. Its form depends on how the event
   is created: a random `<type>_<uuid>` (`newEventId`) for a deliberate single
-  action (FAB-add, pump); a **deterministic `recorded_bottle_t<startTime>`** for
-  an auto-promoted bottle (so two devices promoting the same feed converge on
-  one doc — a random uuid would diverge); `recorded_<eventKey>` for naps/bedtime
+  action (FAB-add, pump); `recorded_bottle_t<startTime>_<uuid>` for a forecast
+  bottle saved from the drawer; a **deterministic `recorded_bottle_t<startTime>`**
+  for one the day-close freeze writes (so two devices closing the same day
+  converge on one doc); `recorded_<eventKey>` for naps/bedtime
   (whose `eventKey`s don't renumber).
 - **`eventKey`** — a **renumberable slot/role label** (`bottle_N`, `nap_N`,
   `recurring_<id>`, `bedtime`, `bottle_dream`) used only for engine semantics:
@@ -69,9 +70,9 @@ Realization is triggered by exactly two things:
    forecast bottles into history, because a forecast the clock has passed
    counts as having happened (`forecastSnapshotDocs`).
 
-The durable `id` for the persisted doc is resolved via `recordedIdForEvent`
-— renumberable bottles key off `startTime`, not the renumbering `eventKey`
-(see [[event id vs eventKey]] / ADR-0007).
+The durable `id` for the persisted doc is resolved via `docIdForSave` for a
+user's save and `recordedIdForEvent` for the day-close freeze. Neither keys a
+bottle off the renumbering `eventKey` (see [[event id vs eventKey]] / ADR-0007).
 
 Established 2026-06-03 (realization-seam grill).
 

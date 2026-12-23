@@ -18,11 +18,11 @@ import {
 } from "../../lifecycle";
 import { isRenderSynthetic } from "../../lib/syntheticEvents";
 import {
+  fixedDocId,
   isDreamFeed,
   isEngineEmittedId,
   isSkippableNap,
   recordedIdFor,
-  recordedIdForEvent,
 } from "../../lib/eventConventions";
 import { useEscapeKey } from "../../ui/useEscapeKey";
 import { formatHM24, formatTimeForDisplay, nextDayAt, parseHM24 } from "../../ui/time";
@@ -96,9 +96,9 @@ function clockGapMin(a: TimeMin, b: TimeMin): number {
 }
 
 /** The event being edited. Saving a projected event re-ids it, and the optimistic projection
- * shows that copy under `savedId` before the drawer closes. The eventKey must match too, so
- * another slot's doc already stored at that id is still a neighbour. */
-type EditingIdentity = Pick<Event, "id" | "eventKey"> & { savedId: string };
+ * shows that copy under `savedId` before the drawer closes. A forecast bottle has none: a feed
+ * the other phone saved from the same slot is a neighbour, or the save would log it twice. */
+type EditingIdentity = Pick<Event, "id" | "eventKey"> & { savedId: string | undefined };
 
 const isSelf = (e: Event, editing: EditingIdentity | undefined): boolean => {
   if (editing === undefined) return false;
@@ -351,11 +351,7 @@ export function EventEditDrawerV3({
     {
       id: sourceEvent.id,
       eventKey: sourceEvent.eventKey,
-      // Mirrors useDrawer: only a projected source is written under a new id.
-      savedId:
-        isEngineEmittedId(sourceEvent.id) && form.startTime !== undefined
-          ? recordedIdForEvent({ type, eventKey: sourceEvent.eventKey, startTime: form.startTime })
-          : sourceEvent.id,
+      savedId: fixedDocId(sourceEvent),
     },
     existingEvents,
     dayWakeTime,
