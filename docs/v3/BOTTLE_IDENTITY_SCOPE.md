@@ -186,7 +186,7 @@ paragraph in `AGENTS.md`.
 ### Evidence
 
 I built this as a throwaway spike on PR #353 merged with main 032f827
-(the same `src/` as main now),
+(main now differs from it only in settings code),
 driving the real drawer, engine and day close. None of it is committed.
 
 | Check | Main | Proposed |
