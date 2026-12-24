@@ -111,8 +111,8 @@ bottle leaves the next forecast where it was.
 The same sessions filed F91 and F94 to F96 (a refused save shows no
 error, stale copy, a doc that disagrees with the code, the worktree hook
 path), then F101 and F103 to F105 (two wrong messages on Tomorrow after
-a refused save, Settings leftovers, a Tomorrow test that failed once,
-nap leftovers). PR #345 re-checked the 33 older items against main and
+a refused save, Settings leftovers, a Tomorrow test that fails about one
+run in four and blocks the push when it does, nap leftovers). PR #345 re-checked the 33 older items against main and
 retired 13.
 
 ## Verdict summary
