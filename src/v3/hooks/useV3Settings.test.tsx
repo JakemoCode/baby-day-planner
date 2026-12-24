@@ -1,171 +1,136 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+/**
+ * What the form shows while a save is on its way. The real repository runs over a stand-in for the
+ * SDK that keeps its rule: a transaction shows only once the SDK has heard it back.
+ * `tests/integration/hooks/useV3Settings.test.tsx` runs the same on the emulator.
+ */
+
+import { beforeEach, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { aSettings } from "../__tests__/factories";
+import type * as DaySave from "../repositories/daySave";
 import type { Settings } from "../schemas";
 import { useV3Settings } from "./useV3Settings";
 
-const server = vi.hoisted(() => ({
-  deliver: (_: unknown) => {},
-  saves: [] as { land: () => void; refuse: (e: Error) => void }[],
+const sdk = vi.hoisted(() => ({
+  cache: null as unknown,
+  watching: new Set<(snap: unknown) => void>(),
+  asking: new Set<(snap: unknown) => void>(),
+  steps: [] as { land: () => void; refuse: (e: Error) => void }[],
 }));
-vi.mock("@/lib/firebase/client", () => ({ db: {} }));
-vi.mock("../repositories/settings", () => ({
-  watchSettings: (_db: unknown, _child: string, onChange: (s: unknown) => void) => {
-    server.deliver = onChange;
-    return () => {};
+const snapOf = (doc: unknown) => ({ exists: () => true, data: () => doc });
+
+vi.mock("@/lib/firebase/client", () => ({ db: {}, auth: {} }));
+vi.mock("../repositories/refs", () => ({ settingsRef: () => "settings", daysRef: () => "days" }));
+vi.mock("firebase/firestore", () => ({
+  query: () => "a query",
+  where: () => undefined,
+  onSnapshot: (target: unknown, ...rest: unknown[]) => {
+    const cb = rest.find((r) => typeof r === "function") as (snap: unknown) => void;
+    const list = target === "settings" ? sdk.watching : sdk.asking;
+    list.add(cb);
+    cb(target === "settings" ? snapOf(sdk.cache) : { metadata: { fromCache: true } });
+    return () => list.delete(cb);
   },
-  saveSettings: () => new Promise<void>((land, refuse) => void server.saves.push({ land, refuse })),
+}));
+vi.mock("../repositories/daySave", () => ({
+  saveDay: (..._args: Parameters<typeof DaySave.saveDay>) =>
+    new Promise<void>((land, refuse) => void sdk.steps.push({ land, refuse })),
 }));
 
-const every = (minutes: number): Settings => aSettings({ defaultBottleIntervalMinutes: minutes });
+const every = (minutes: number) => aSettings({ defaultBottleIntervalMinutes: minutes });
+/** An older doc on its way when the save landed. */
+const hear = (doc: Settings) =>
+  act(async () => {
+    sdk.cache = doc;
+    sdk.watching.forEach((cb) => cb(snapOf(doc)));
+  });
+/** The SDK is level with the server, which has `doc`. */
+const catchUp = async (doc: Settings) => {
+  await hear(doc);
+  await act(async () => sdk.asking.forEach((cb) => cb({ metadata: { fromCache: false } })));
+};
 
 beforeEach(() => {
-  vi.useFakeTimers();
-  server.saves.length = 0;
+  sdk.cache = every(180);
+  sdk.watching.clear();
+  sdk.asking.clear();
+  sdk.steps.length = 0;
 });
-afterEach(() => vi.useRealTimers());
 
 function openForm() {
-  const { result } = renderHook(() => useV3Settings("child-1"));
-  act(() => server.deliver(every(180)));
+  const { result, unmount } = renderHook(() => useV3Settings("child-1"));
   return {
+    leave: unmount,
+    shown: () => result.current.settings?.defaultBottleIntervalMinutes,
     save: (minutes: number) => {
       let saved!: Promise<void>;
       act(() => void (saved = result.current.save(every(minutes))));
       return saved;
     },
-    shown: () => result.current.settings?.defaultBottleIntervalMinutes,
   };
 }
-
-it("shows a typed value at once, and through an older one arriving from the server", async () => {
-  const form = openForm();
-  void form.save(2);
-  const last = form.save(21);
-  expect(form.shown()).toBe(21);
-  act(() => server.deliver(every(2)));
-  expect(form.shown()).toBe(21);
-  await act(async () => {
-    server.saves.forEach((s) => s.land());
-    await last;
-  });
-  act(() => server.deliver(every(21)));
-  expect(form.shown()).toBe(21);
-  act(() => server.deliver(every(150)));
-  expect(form.shown(), "the other phone's change").toBe(150);
-});
-
-it("shows the other phone's change that arrives before this phone's save settles", async () => {
-  const form = openForm();
-  const saved = form.save(21);
-  act(() => server.deliver(every(21)));
-  act(() => server.deliver(every(150)));
-  await act(async () => {
-    server.saves[0]!.land();
+const land = (i: number, saved: Promise<void>) =>
+  act(async () => {
+    sdk.steps[i]!.land();
     await saved;
   });
-  expect(form.shown()).toBe(150);
-});
 
-it("keeps a typed value through the other phone's change, until its own save lands", async () => {
-  const form = openForm();
-  const saved = form.save(21);
-  act(() => server.deliver(every(150)));
-  act(() => void vi.advanceTimersByTime(5000));
-  expect(form.shown()).toBe(21);
-  await act(async () => {
-    server.saves[0]!.land();
-    await saved;
-  });
-  act(() => server.deliver(every(21)));
-  expect(form.shown()).toBe(21);
-});
-
-it("takes the other phone's change when it matches an earlier save of this phone's", async () => {
+it("shows a typed value until the server's own copy has it, then the other phone's", async () => {
   const form = openForm();
   const first = form.save(2);
   const last = form.save(21);
-  act(() => server.deliver(every(2)));
-  act(() => server.deliver(every(21)));
-  await act(async () => {
-    server.saves.forEach((s) => s.land());
-    await Promise.all([first, last]);
-  });
-  act(() => server.deliver(every(2)));
-  expect(form.shown()).toBe(2);
+  expect(form.shown()).toBe(21);
+  await land(0, first);
+  await catchUp(every(2));
+  expect(form.shown(), "the first save heard back").toBe(21);
+  await land(1, last);
+  expect(form.shown(), "landed, and not heard back").toBe(21);
+  await hear(every(2));
+  expect(form.shown(), "an older snapshot").toBe(21);
+  await catchUp(every(21));
+  expect(form.shown()).toBe(21);
+  await hear(every(2));
+  expect(form.shown(), "the other phone's change").toBe(2);
 });
 
-it("takes the other phone's change when it matches an earlier save of this phone's, before the last one settles", async () => {
+it("a value put back stays put back when both saves land before a snapshot", async () => {
   const form = openForm();
   const first = form.save(2);
-  const last = form.save(21);
-  act(() => server.deliver(every(2)));
-  act(() => server.deliver(every(21)));
-  act(() => server.deliver(every(2)));
-  await act(async () => {
-    server.saves.forEach((s) => s.land());
-    await Promise.all([first, last]);
-  });
-  expect(form.shown()).toBe(2);
-});
-
-it("goes back to the stored value when the save is refused", async () => {
-  const form = openForm();
-  const saved = form.save(21);
-  await act(async () => {
-    server.saves[0]!.refuse(new Error("denied"));
-    await expect(saved).rejects.toThrow("denied");
-  });
+  const last = form.save(180);
+  await land(0, first);
+  await land(1, last);
+  await hear(every(2));
   expect(form.shown()).toBe(180);
 });
 
-it("keeps a saved value while its snapshot is still on its way", async () => {
+it("shows the other phone's change that came with the answer", async () => {
   const form = openForm();
-  const first = form.save(2);
-  const last = form.save(21);
-  await act(async () => {
-    server.saves.forEach((s) => s.land());
-    await Promise.all([first, last]);
-  });
-  act(() => void vi.advanceTimersByTime(5000));
-  expect(form.shown()).toBe(21);
-  act(() => server.deliver(every(2)));
-  expect(form.shown(), "the first save's snapshot").toBe(21);
-  act(() => server.deliver(every(21)));
-  act(() => server.deliver(every(150)));
-  expect(form.shown(), "the other phone's change").toBe(150);
+  const saved = form.save(21);
+  await land(0, saved);
+  await catchUp(every(180));
+  expect(form.shown()).toBe(180);
 });
 
-it("keeps the last value typed when it was also typed before, until the other phone's change", async () => {
+it("a save on its way when the form is left shows when it opens again", async () => {
+  const before = openForm();
+  const saved = before.save(150);
+  before.leave();
   const form = openForm();
-  const saves = [form.save(21), form.save(150), form.save(21)];
-  act(() => server.deliver(every(21)));
-  await act(async () => {
-    server.saves.forEach((s) => s.land());
-    await Promise.all(saves);
-  });
-  expect(form.shown()).toBe(21);
-  act(() => server.deliver(every(150)));
+  expect(form.shown()).toBe(150);
+  await land(0, saved);
+  await catchUp(every(150));
   expect(form.shown()).toBe(150);
 });
 
-it("knows an older save of its own when the server returns the keys in another order", async () => {
+it("a refused save goes back to the one that landed before it", async () => {
   const form = openForm();
-  const saves = [form.save(2), form.save(21)];
+  const landed = form.save(150);
+  await land(0, landed);
+  const refused = form.save(21);
   await act(async () => {
-    server.saves.forEach((s) => s.land());
-    await Promise.all(saves);
+    sdk.steps[1]!.refuse(new Error("denied"));
+    await expect(refused).rejects.toThrow("denied");
   });
-  const reversed = (value: unknown): unknown =>
-    Array.isArray(value)
-      ? value.map(reversed)
-      : value !== null && typeof value === "object"
-        ? Object.fromEntries(
-            Object.entries(value)
-              .reverse()
-              .map(([k, v]) => [k, reversed(v)]),
-          )
-        : value;
-  act(() => server.deliver(reversed(every(2))));
-  expect(form.shown()).toBe(21);
+  await catchUp(every(150));
+  expect(form.shown()).toBe(150);
 });

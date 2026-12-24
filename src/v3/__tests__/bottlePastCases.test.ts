@@ -599,3 +599,34 @@ describe("what a stored bottle is taken for", () => {
     expect([day.past(), day.ahead()]).toEqual(["7:10 10:10 10:20 13:12", "16:05"]);
   });
 });
+
+describe("a drawer open while the nap that holds a bottle back ends", () => {
+  // The nap holds the 10:10 at 10:40. A minute after it ends, the bottle shows before the nap.
+  const napping = (now: number, fixed: boolean) => {
+    const day = openDay({ now, seeds: [nap(1, at(9, 40), at(10, 40))] });
+    if (fixed) day.touch();
+    return day;
+  };
+
+  it.each([true, false])("saving it a minute later is one feed (past fixed: %s)", async (fixed) => {
+    const day = napping(at(10, 38), fixed);
+    const screen = day.phone();
+    const held = day.bottles().find((e) => e.startTime === at(10, 40))!;
+    day.tick(at(10, 41));
+    await day.edit(held, at(10, 38), screen);
+    expect(day.past()).toBe("7:10 10:38");
+  });
+
+  it.each([true, false])(
+    "deleting it a minute later leaves none (past fixed: %s)",
+    async (fixed) => {
+      const day = napping(at(10, 38), fixed);
+      day.tick(at(10, 40));
+      const screen = day.phone();
+      const held = day.bottles().find((e) => e.startTime === at(10, 40))!;
+      day.tick(at(10, 41));
+      await day.del(held, screen);
+      expect(day.past()).toBe("7:10");
+    },
+  );
+});
