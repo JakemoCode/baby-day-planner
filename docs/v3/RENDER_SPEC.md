@@ -343,6 +343,7 @@ Dream feed has zero engine logic. The label is applied at render time:
    `events` unchanged.
 3. Among all `bottle` events whose `startTime > bedtime.startTime`,
    select the one with the smallest `startTime` (earliest-by-startTime).
+   An ordinary forecast that passed and nobody edited is not a candidate.
 4. Relabel that bottle's `label` to `"Dream Feed"`. All other
    post-bedtime bottles keep their `"Bottle N"` labels.
 

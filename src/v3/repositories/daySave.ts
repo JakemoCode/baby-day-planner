@@ -134,8 +134,10 @@ export function saveDay(
 
 /** No day is open, or its doc is not there yet, so nothing has been forecast on it. */
 function writeWithoutDay(tx: Transaction, db: Firestore, childId: string, change: DayChange) {
-  if (change.kind === "settings") tx.set(settingsRef(db, childId), change.settings);
-  else if (change.kind === "save") {
+  if (change.kind === "settings") {
+    const { changed } = change;
+    tx.set(settingsRef(db, childId), changed, { mergeFields: Object.keys(changed) });
+  } else if (change.kind === "save") {
     tx.set(eventRef(db, childId, change.event.dayId, change.event.id), change.event);
   } else throw new Error(`${change.kind}: there is no such day`);
 }

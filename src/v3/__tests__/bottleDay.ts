@@ -177,10 +177,9 @@ export function openDay({ now: opened, wake = at(7), seeds = [], settings = {} }
     },
     skipNap: (n: number) => save({ kind: "skip", field: "suppressedNapKeys", value: `nap_${n}` }),
     wake: (wakeTime: number) => save({ kind: "wake", wakeTime }),
-    set: (patch: Partial<Settings>) =>
-      save({ kind: "settings", settings: { ...server.settings, ...patch } }),
+    set: (patch: Partial<Settings>) => save({ kind: "settings", changed: patch }),
     /** A save that changes nothing. The step still runs. */
-    touch: () => save({ kind: "settings", settings: server.settings }),
+    touch: () => save({ kind: "settings", changed: {} }),
     reload: () => void (server = JSON.parse(JSON.stringify(server)) as DayState),
   };
   return day;

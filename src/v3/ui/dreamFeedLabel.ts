@@ -1,7 +1,8 @@
 /**
  * Render-only "Dream Feed" label (SIMPLIFICATION_SCOPE.md §3 — zero engine logic).
  * Relabels the first bottle (by startTime) after bedtime when `dreamFeedEnabled`.
- * Lifecycle-agnostic: a recorded post-bedtime bottle IS the dream feed.
+ * A recorded post-bedtime bottle IS the dream feed, unless it is an ordinary forecast that passed
+ * untouched (`canBeDreamFeed`).
  */
 
 import type { Event, Settings } from "../schemas";

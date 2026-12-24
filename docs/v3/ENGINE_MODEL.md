@@ -423,8 +423,8 @@ One line each, with where it lives.
   by position over the engine's sorted output. `src/v3/ui/renderProjection.ts`
   (today the engine's `R5.4` pass does the bottle labels; it moves out).
 - Dream feed label. When enabled, the first bottle after bedtime start
-  by the clock, whatever its state. `src/v3/ui/dreamFeedLabel.ts`,
-  unchanged.
+  by the clock, whatever its state, except an ordinary forecast that
+  passed untouched. `src/v3/ui/dreamFeedLabel.ts`.
 - Wind-down (putdown) blocks. Drawn before any sleep still ahead of the
   clock, `putdownLeadMinutes` long, suppressed while another sleep is in
   progress. Never stored. `src/v3/components/Timeline/expandPutdown.ts`.

@@ -12,15 +12,23 @@ export type UseV3SettingsResult = {
   save: (next: Settings) => Promise<void>;
 };
 
+/** A typed value, held until its save has landed and a snapshot has been heard since it was typed. */
+type Typed = { settings: Settings; landed: boolean; heard: boolean };
+
+// The save's answer and its snapshot travel separately, in either order.
+const SNAPSHOT_GRACE_MS = 1000;
+
 /** Subscribes to the V3 settings doc. Converter applies `normalizeSettingsDoc` on read. */
 export function useV3Settings(childId: string): UseV3SettingsResult {
   const [stored, setStored] = useState<Settings | null>(null);
-  const [typed, setTyped] = useState<Settings | null>(null);
+  const [typed, setTyped] = useState<Typed | null>(null);
   const [loading, setLoading] = useState(true);
-  const latest = useRef<Settings | null>(null);
-  // Saves whose snapshot may still be on its way, and whether the latest has landed.
-  const own = useRef<string[]>([]);
-  const landed = useRef(false);
+  const latest = useRef<Typed | null>(null);
+
+  const release = useCallback((held: Typed) => {
+    if (!held.landed || !held.heard) return;
+    setTimeout(() => setTyped((now) => (now === held ? null : now)), SNAPSHOT_GRACE_MS);
+  }, []);
 
   useEffect(() => {
     // Stale-callback guard: prevents in-flight snapshot from prior childId.
@@ -29,38 +37,34 @@ export function useV3Settings(childId: string): UseV3SettingsResult {
       if (!active) return;
       setStored(s);
       setLoading(false);
-      // The typed value stays until the server shows it, or a change made after it. An older save
-      // of ours is neither, and the next edit writes the whole doc from what is shown.
-      const mine = own.current.indexOf(JSON.stringify(s));
-      const older = mine >= 0 && mine < own.current.length - 1;
-      // Each save is shown once. The same values again are the other phone's change.
-      own.current = own.current.slice(mine + 1);
-      if (!landed.current || older) return;
-      own.current = [];
-      setTyped(null);
+      const held = latest.current;
+      if (!held) return;
+      held.heard = true;
+      release(held);
     });
     return () => {
       active = false;
       unsub();
     };
-  }, [childId]);
+  }, [childId, release]);
 
+  const settings = typed?.settings ?? stored;
   const save = useCallback(
     async (next: Settings) => {
-      latest.current = next;
-      own.current.push(JSON.stringify(next));
-      landed.current = false;
-      setTyped(next);
+      const held: Typed = { settings: next, landed: false, heard: false };
+      latest.current = held;
+      setTyped(held);
       try {
-        await saveSettings(db, childId, next);
+        await saveSettings(db, childId, next, settings);
       } catch (error) {
-        if (latest.current === next) setTyped(null);
+        setTyped((now) => (now === held ? null : now));
         throw error;
       }
-      if (latest.current === next) landed.current = true;
+      held.landed = true;
+      release(held);
     },
-    [childId],
+    [childId, settings, release],
   );
 
-  return { settings: typed ?? stored, loading, save };
+  return { settings, loading, save };
 }

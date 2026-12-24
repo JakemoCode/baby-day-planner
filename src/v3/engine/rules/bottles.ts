@@ -204,10 +204,10 @@ function computeBottleProjectionTimes(inputs: CascadeInputs, ctx: Context): Slot
       consume(anchor);
       continue;
     }
-    // A forecast moved later: its own slot, and any up to its new time, give way.
-    const over = moved.find(
-      (b) => placed > b.movedFrom! - projInterval / 2 && placed < b.startTime,
-    );
+    // A forecast moved later: its own slot, and any up to its new time, give way. One the version
+    // before moved reaches back as its tag did, since `movedFrom` is not where it began.
+    const reach = (b: Event) => (b.realizedForecast ? projInterval : projInterval / 2);
+    const over = moved.find((b) => placed > b.movedFrom! - reach(b) && placed < b.startTime);
     if (over) {
       cursor = over.startTime;
       if (anchorReached(cursor, anchor)) continue;

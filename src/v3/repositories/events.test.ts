@@ -9,6 +9,7 @@ import type { Firestore } from "firebase/firestore";
 import {
   ALLOWED_USER,
   seedAllowedUser,
+  seedEvent,
   startTestEnv,
 } from "../../../tests/integration/firestore-test-utils";
 import { aDay, aSettings } from "../__tests__/factories";
@@ -214,8 +215,9 @@ describe("v3 events repository", () => {
     // eventKey, different ids. Keeps the most-recent-annotation winner.
     it("deletes the loser when two docs share (type, eventKey); keeps the most-recent annotation", async () => {
       const database = db();
+      // Written before saves went through the step, which now keeps one nap to a slot.
       // Drawer-edited orphan (older annotation).
-      await saveEvent(
+      await seedEvent(
         database,
         "child-1",
         ev({
@@ -230,7 +232,7 @@ describe("v3 events repository", () => {
         }),
       );
       // Later Start-Nap-Now tap (newer annotation — the winner).
-      await saveEvent(
+      await seedEvent(
         database,
         "child-1",
         ev({

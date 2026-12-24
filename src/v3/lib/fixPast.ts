@@ -19,6 +19,7 @@ import {
   recordedIdForEvent,
 } from "./eventConventions";
 import { forecastSnapshotDocs } from "./forecastSnapshot";
+import { resolvedEnd } from "./effectiveEnd";
 import { nextFreeSlot } from "./nextFreeSlot";
 import { intoFirstProjectedSlot } from "./realizeForecast";
 import { EventDeletedError } from "./saveRefusal";
@@ -37,7 +38,7 @@ export type DayChange =
   | { kind: "wake"; wakeTime: TimeMin }
   | { kind: "skip"; field: "suppressedNapKeys" | "suppressedRecurringIds"; value: string }
   | { kind: "skip"; field: "suppressedDaycareDay" | "suppressedDreamFeed" }
-  | { kind: "settings"; settings: Settings };
+  | { kind: "settings"; changed: Partial<Settings> };
 
 /** The day after a save at `now`. */
 export function applyChange(state: DayState, change: DayChange, now: TimeMin): DayState {
@@ -53,7 +54,7 @@ export function applyChange(state: DayState, change: DayChange, now: TimeMin): D
     case "skip":
       return { ...fixed, day: { ...day, ...skipped(day, change) } };
     case "settings":
-      return { ...fixed, settings: change.settings };
+      return { ...fixed, settings: { ...fixed.settings, ...change.changed } };
   }
 }
 
@@ -155,21 +156,26 @@ export function bottleToStore(saved: Event, source: Event | undefined, now: Time
     ...bottle
   } = asOrdinaryBottle(saved);
   if (!source || saved.startTime <= now) return bottle;
-  // The version before `movedFrom` moved this one later. Its tag is what holds its forecast off.
-  if (tagged && movedFrom === undefined) return { ...bottle, realizedForecast: true };
   const wasForecast = isEngineEmittedId(source.id) || beganAsForecast(source);
   const from = movedFrom ?? (wasForecast ? source.startTime : undefined);
   if (from === undefined) return bottle;
-  return { ...bottle, movedFrom: from, lifecycle: recordedLifecycle(now) };
+  return {
+    ...bottle,
+    // Moved later by the version before, which did not store from when. The engine reads both.
+    ...(tagged ? { realizedForecast: true as const } : {}),
+    movedFrom: from,
+    lifecycle: recordedLifecycle(now),
+  };
 }
 
-/** The drawer picks a new nap's slot from the screen, which can be a save behind. If another nap
- * took that slot, this one takes the next. A nap at the same time is the same nap. */
+/** The drawer picks a new nap's slot from the screen, which can be a save behind. If a nap already
+ * has that slot, this is the stored nap at the same time, or else a new one in the next slot. */
 function inFreeSlot(state: DayState, nap: Event, now: TimeMin): Event {
-  const taken = state.stored.some(
-    (s) => s.type === "nap" && s.eventKey === nap.eventKey && !overlaps(s, nap),
-  );
-  if (!taken) return nap;
+  const naps = state.stored.filter((s) => s.type === "nap");
+  if (!naps.some((s) => s.eventKey === nap.eventKey)) return nap;
+  const end = (e: Event) => resolvedEnd(e, state.settings, now);
+  const same = naps.find((s) => s.startTime < end(nap) && nap.startTime < end(s));
+  if (same) return { ...nap, id: same.id, eventKey: same.eventKey, label: same.label };
   const projection = project(state, now);
   const n = nextFreeSlot("nap", state.stored, projection);
   const added = { ...nap, eventKey: `nap_${n}`, label: `Nap ${n}` };
@@ -178,9 +184,6 @@ function inFreeSlot(state: DayState, nap: Event, now: TimeMin): Event {
     projection,
   });
 }
-
-const overlaps = (a: Event, b: Event) =>
-  a.startTime < (b.endTime ?? Infinity) && b.startTime < (a.endTime ?? Infinity);
 
 function withSaved(
   state: DayState,
@@ -207,7 +210,9 @@ function withSaved(
   if (id === undefined || (stillAhead && !stored.some((s) => s.id === id))) return put(bottle);
   if (!stored.some((s) => s.id === id)) {
     // No save since it passed, so it was never stored for anyone to delete: a feed moved it.
-    if (forecast && source.startTime > fixedBefore) return put(bottle);
+    // The dream feed can be deleted while ahead, which stores no doc either.
+    const skipped = day.suppressedDreamFeed && source !== undefined && isDreamFeed(source);
+    if (forecast && source.startTime > fixedBefore && !skipped) return put(bottle);
     throw new EventDeletedError("bottle");
   }
   return put({ ...bottle, id });

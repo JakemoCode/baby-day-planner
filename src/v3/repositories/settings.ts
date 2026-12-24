@@ -19,14 +19,28 @@ export async function getSettings(db: Firestore, childId: string): Promise<Setti
   return snap.exists() ? snap.data() : null;
 }
 
-/** A new interval moves every bottle ahead, so the open day's past is fixed under the old one. */
-export function saveSettings(db: Firestore, childId: string, settings: Settings): Promise<void> {
+/** Writes only what differs from the settings on `screen`, which can be behind the other phone's.
+ * A new interval moves every bottle ahead, so the open day's past is fixed under the old one. */
+export function saveSettings(
+  db: Firestore,
+  childId: string,
+  next: Settings,
+  screen?: Settings | null,
+): Promise<void> {
+  const fields = Object.entries(next) as [keyof Settings, unknown][];
+  const changed = Object.fromEntries(
+    fields.filter(([key, value]) => screen?.[key] !== value),
+  ) as Partial<Settings>;
   return saveDay(
     db,
     childId,
     () => activeDayId(db, childId),
-    { kind: "settings", settings },
-    { offline: async () => ({ sent: setDoc(settingsRef(db, childId), settings) }) },
+    { kind: "settings", changed },
+    {
+      offline: async () => ({
+        sent: setDoc(settingsRef(db, childId), changed, { mergeFields: Object.keys(changed) }),
+      }),
+    },
   );
 }
 

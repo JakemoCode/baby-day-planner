@@ -263,7 +263,6 @@ describe("useDrawer", () => {
     expect(saveEvent.mock.calls[0]![0].id).toMatch(/^recorded_bottle_t600_[\da-f-]{36}$/);
   });
 
-  // BOTTLE_IDENTITY_SCOPE.md §4 "A forecast moved later".
   it("deleting a passed forecast bottle deletes the doc its save stores first", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 5, 11, 0));
