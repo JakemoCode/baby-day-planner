@@ -140,7 +140,7 @@ can still be worked out again when its save arrives.
 **Settings** are written whole, from the form. The SDK does not show a
 transaction until it hears it back, so `src/v3/repositories/settings.ts` shows
 the Settings page what was typed until then. Every other page reads what is
-stored. An edit made during a save starts from the last one.
+stored, so with no connection it shows there at once too. An edit made during a save starts from the last one.
 
 **The dream feed** is saved as an ordinary bottle with its own id. The label
 "Dream Feed" is added at render to the first bottle after bedtime, so it follows

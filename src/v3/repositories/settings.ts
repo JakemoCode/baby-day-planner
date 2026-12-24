@@ -86,7 +86,8 @@ async function activeDayId(db: Firestore, childId: string): Promise<string | und
   return (await getDocsFromServer(active)).docs[0]?.id;
 }
 
-/** What is stored. The day is worked out from it, so a setting still on its way is not in it. */
+/** What is stored. The day is worked out from it, so a save the server has yet to run the step
+ * for is not in it. With no connection there is no step, and it shows at once. */
 export function watchSettings(
   db: Firestore,
   childId: string,

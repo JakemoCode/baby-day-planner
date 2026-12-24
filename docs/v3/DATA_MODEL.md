@@ -366,7 +366,7 @@ A save to an open day is a transaction (BOTTLE_SPEC §4), so its event
 appears when the save lands and the drawer closes then. The save also
 stores the passed bottles, and showing the event before them would move
 the past for a moment. With no connection the write shows at once, from
-the SDK's own cache. Settings show what was typed at once.
+the SDK's own cache. The Settings page shows what was typed at once.
 
 ### R20.2 No retry, no rollback on write failure
 

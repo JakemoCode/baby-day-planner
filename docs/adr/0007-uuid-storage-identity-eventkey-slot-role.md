@@ -99,7 +99,7 @@ value** (`eventKey`/`bottle_N`). `eventKey` and the doc `id` are separate roles.
 
 - Kills the zombie/orphan class at the root. **Multi-client-safe by
   construction:** two devices auto-promoting the same feed compute the *same*
-  `recorded_bottle_t<startTime>` doc id, so they write the **same doc** (it
+  `recorded_bottle_t<slot>` doc id, so they write the **same doc** (it
   converges) instead of two divergently-keyed orphans.
 - **History preserved:** auto-promoted bottles remain durable docs, so archived
   days (which read static docs, no recompute) still show them.
