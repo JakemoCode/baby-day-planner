@@ -78,7 +78,8 @@ export function isRecordedBottleId(id: string): boolean {
 
 /**
  * The deterministic recorded doc id for an event by create-mode (ADR-0007):
- * renumberable bottles key off startTime; naps/bedtime (and the fixed-slot
+ * a forecast bottle keys off its own slot, since a nap can change the time it
+ * shows at while a drawer is open; naps/bedtime (and the fixed-slot
  * dream-feed) keep `recorded_<eventKey>` because their keys don't renumber.
  * A user's save goes through `docIdForSave` instead.
  */
@@ -86,9 +87,10 @@ export function recordedIdForEvent(event: {
   type: string;
   eventKey: string;
   startTime: number;
+  forecastSlot?: number;
 }): string {
   if (isRenumberableBottle(event)) {
-    return recordedBottleIdFor(event.startTime);
+    return recordedBottleIdFor(event.forecastSlot ?? event.startTime);
   }
   return recordedIdFor(event.eventKey);
 }
