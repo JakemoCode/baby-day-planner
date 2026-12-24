@@ -61,7 +61,7 @@ Two consequences the implementation must honor:
 | **Absorption window** (`anchorAbsorbs`: a recorded feed within one *full interval* claims a projected slot) | FAB-add "moved" 4:10→6:25 | Conflates "the forecast came true" with "an extra feed happened." A feed 135 min from a slot eats it → a skipped feed, which the model forbids. |
 | **Slot eventKey machinery** (`maxRecorded`, `nextFreeSlot`, projected eventKeys = `bottle_{maxRecorded+1}`, frozen recorded keys) | (latent; fed renumber churn) | Post-PR #301 **nothing reads the bottle eventKey number** (owner-by-index → label position, overrides → `bottle_pos_N`, doc id → startTime). It only feeds itself. |
 | **`bottlesPerDay`** | flicker (cold-start cap) | Already retired from the engine (commit `81e2554`); a count-clamp that violates predicts-not-prescribes. Field removal pending. |
-| **Deterministic `recorded_bottle_t<startTime>` id** (PR #301) | — | Solves multi-client auto-promote convergence. **Only needed because projections are auto-persisted concurrently.** Remove that, and the reason for it goes too (see §7). |
+| **Deterministic `recorded_bottle_t<startTime>` id** (PR #301) | none | Solves multi-client auto-promote convergence. **Only needed because projections are auto-persisted concurrently.** Remove that, and the reason for it goes too (see §7). |
 
 ---
 
@@ -78,7 +78,7 @@ Two consequences the implementation must honor:
 3. **Bottle number = chronological position. Pure.** Retire `maxRecorded` /
    `nextFreeSlot` / projected-slot reservation. eventKey stops carrying a number
    for bottles (recorded bottles were targeted to use a uuid like pumps/extras;
-   see §7 — but #303 kept `recorded_bottle_t<startTime>`, see §5/§7).
+   see §7. PR #303 kept `recorded_bottle_t<startTime>`, see §5/§7).
 4. **Retire `bottlesPerDay`** from schema/UI/defaults (engine already ignores it).
 
 ---
@@ -98,8 +98,8 @@ save can move, bring back or add a bottle in the past. `applyChange`
 (`src/v3/repositories/daySave.ts`) runs it in one transaction. Logging, editing
 and deleting an event, the wake time, skips, settings and removing duplicate nap
 docs all go through it. `everyWriteTakesTheStep.test.ts` fails when a new write
-does not. Closing the day uses the same step, so History holds what the screen
-showed.
+does not. Closing the day uses the same step and writes the bottle numbers on
+screen, so History holds what the screen showed.
 
 **What each action does.**
 
@@ -159,7 +159,7 @@ What #303 delivered, against the planned steps:
 
 | Planned step | Disposition in #303 |
 |---|---|
-| PR-K — keepers (flicker `81e2554`, R12.6 chronological owners, R12.10 positional overrides) + FAB-add fix | **Landed.** Keepers extracted; absorption *removed entirely* (stronger than the planned "narrow the window"). |
+| PR-K, keepers (flicker `81e2554`, R12.6 chronological owners, R12.10 positional overrides) + FAB-add fix | **Landed.** Keepers extracted; absorption *removed entirely* (stronger than the planned "narrow the window"). |
 | PR-B — no persist-on-view; ephemeral projections; day-close snapshot; recorded bottles → uuid | **Landed**, with one deviation: recorded *bottles* kept the deterministic `recorded_bottle_t<startTime>` id (`recordedIdForEvent`/`isRecordedBottleId` retained) rather than moving to uuid. The zombie/flicker root was killed by deleting `useAutoPromotePersistence` (projections never persist on view); the day-close `forecastSnapshotDocs` freeze is the single moment history is written. The uuid migration was judged unnecessary once persist-on-view was gone. |
 | PR-D — retire `bottlesPerDay` | **Deferred.** Engine already ignores it (`81e2554`); schema/UI field removal is still pending as a mechanical fast-follow. |
 

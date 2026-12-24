@@ -5,7 +5,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { at, bedtimeAt, isForecast, nap, openDay } from "./bottleDay";
+import { at, bedtimeAt, clock, isForecast, nap, openDay } from "./bottleDay";
 import { aRecordedBottle } from "./factories";
 
 beforeAll(() => void vi.useFakeTimers({ toFake: ["Date"] }));
@@ -531,4 +531,27 @@ it("a stored passed forecast is marked untouched until someone edits it", async 
     ["recorded_bottle_t430", true],
     ["recorded_bottle_t610", false],
   ]);
+});
+
+describe("History numbers the bottles as the screen did", () => {
+  it("a 9:00 added after the 10:10 passed", async () => {
+    const day = openDay({ now: at(13) });
+    await day.plus(at(9));
+    day.tick(at(23, 30));
+    expect(day.historyLabels().slice(0, 3)).toEqual([
+      "7:10 Bottle 1",
+      "9:00 Bottle 2",
+      "10:10 Bottle 3",
+    ]);
+    expect(day.historyLabels()).toEqual(
+      day.bottles().map((e) => `${clock(e.startTime)} ${e.label}`),
+    );
+  });
+
+  it("the dream feed keeps its name", async () => {
+    const day = openDay({ now: at(20), seeds: [bedtimeAt(at(19, 15))], settings: dream });
+    await day.plus(at(9));
+    day.tick(at(23, 30));
+    expect(day.historyLabels().at(-1)).toBe("22:00 Dream Feed");
+  });
 });

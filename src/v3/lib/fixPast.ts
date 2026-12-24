@@ -9,6 +9,7 @@ import { standing } from "../engine/helpers";
 import { projectDay } from "../engine/projectDay";
 import { recordedLifecycle } from "../lifecycle";
 import type { Day, Event, OwnershipTemplate, Settings, TimeMin } from "../schemas";
+import { applyDreamFeedLabel } from "../ui/dreamFeedLabel";
 import { MINUTES_PER_DAY } from "../ui/time";
 import {
   asOrdinaryBottle,
@@ -54,21 +55,34 @@ export function applyChange(state: DayState, change: DayChange, now: TimeMin): D
   }
 }
 
-/** The day as it closes. History counts every stored bottle, so one a wake time took goes. */
+/** The day as it closes. History counts every stored bottle and shows its stored label, so one a
+ * wake time took goes, and the rest get the numbers on screen. */
 export function closeDay(state: DayState): DayState {
-  const fixed = fixPast(state, MINUTES_PER_DAY - 1);
-  return { ...fixed, stored: standing(fixed.stored) };
+  const end = MINUTES_PER_DAY - 1;
+  const fixed = fixPast(state, end);
+  const labels = new Map(
+    applyDreamFeedLabel(project(fixed, end), state.settings).map((e) => [e.id, e.label]),
+  );
+  const relabelled = (e: Event) => {
+    const label = labels.get(e.id) ?? e.label;
+    return e.type !== "bottle" || label === e.label ? e : { ...e, label };
+  };
+  return { ...fixed, stored: standing(fixed.stored).map(relabelled) };
+}
+
+function project({ day, settings, stored, template }: DayState, now: TimeMin): Event[] {
+  return projectDay({
+    day,
+    settings,
+    actuals: stored,
+    nowMinutes: now,
+    ...(template ? { template } : {}),
+  });
 }
 
 function fixPast(state: DayState, now: TimeMin): DayState {
   const { day, stored } = state;
-  const shown = projectDay({
-    day,
-    settings: state.settings,
-    actuals: stored,
-    nowMinutes: now,
-    ...(state.template ? { template: state.template } : {}),
-  });
+  const shown = project(state, now);
   const held = new Set(stored.map((e) => e.id));
   const passed = passedForecastDocs(shown, day.id, now).filter((e) => !held.has(e.id));
   return {

@@ -183,7 +183,7 @@ describe("v3 events repository", () => {
     );
 
     // Save 2: user re-opens and switches to parent2. With the fix, this lands
-    // on the SAME doc id — not a new random doc.
+    // on the SAME doc id, never a new random doc.
     await edit(database, ww2Id, {
       owner: { slot: "parent2" },
     });

@@ -130,6 +130,11 @@ export function openDay({ now: opened, wake = at(7), seeds = [], settings = {} }
         .map((e) => e.startTime)
         .sort((a, b) => a - b),
     historyShown: () => day.history().map(clock).join(" "),
+    historyLabels: () =>
+      closeDay(server)
+        .stored.filter((e) => e.type === "bottle")
+        .sort((x, y) => x.startTime - y.startTime)
+        .map((e) => `${clock(e.startTime)} ${e.label}`),
 
     plus: (t: number, phone?: Phone) =>
       drawer(phone, async (d) => {
