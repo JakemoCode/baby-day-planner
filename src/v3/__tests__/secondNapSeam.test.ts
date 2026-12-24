@@ -150,3 +150,44 @@ it("a nap started at 8:00 and never ended is kept when a 13:00 nap is logged fro
   );
   expect(naps.map((e) => e.startTime)).toEqual([at(8), at(13)]);
 });
+
+it("a 10:00 nap both parents log leaves the 8:00 nap that was never ended alone", () => {
+  const settings = makeDefaultSettings("child_test");
+  const neverEnded = aRecordedNap({
+    id: "recorded_nap_1",
+    eventKey: "nap_1",
+    start: at(8),
+    lifecycle: { state: "recorded", annotatedAt: at(8) },
+  });
+  const second = (end: number) =>
+    aRecordedNap({ id: "recorded_nap_2", eventKey: "nap_2", start: at(10), end });
+  const state: DayState = {
+    day: aDay({ wakeTime: at(7) }),
+    stored: [neverEnded, second(at(10, 40))],
+    settings,
+  };
+  const { stored } = applyChange(state, { kind: "save", event: second(at(10, 45)) }, at(14));
+  const naps = stored
+    .filter((e) => e.type === "nap")
+    .map((e) => [e.eventKey, e.startTime, e.endTime])
+    .sort();
+  expect(naps, "the 8:00 nap was written over and the 10:00 is there twice").toEqual([
+    ["nap_1", at(8), undefined],
+    ["nap_2", at(10), at(10, 45)],
+  ]);
+});
+
+it("a nap that overlaps two stored ones is the one that started closest to it", () => {
+  const nap = (n: number, start: number, end: number) =>
+    aRecordedNap({ id: `recorded_nap_${n}`, eventKey: `nap_${n}`, start, end });
+  const state: DayState = {
+    day: aDay({ wakeTime: at(7) }),
+    stored: [nap(1, at(8), at(9)), nap(2, at(8, 50), at(9, 30))],
+    settings: makeDefaultSettings("child_test"),
+  };
+  const { stored } = applyChange(state, { kind: "save", event: nap(1, at(8, 50), at(9, 35)) }, NOW);
+  expect(stored.filter((e) => e.type === "nap").map((e) => [e.startTime, e.endTime])).toEqual([
+    [at(8), at(9)],
+    [at(8, 50), at(9, 35)],
+  ]);
+});

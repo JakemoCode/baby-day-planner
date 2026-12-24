@@ -52,7 +52,6 @@ it("shows a typed value at once, and through an older one arriving from the serv
   act(() => server.deliver(every(21)));
   expect(form.shown()).toBe(21);
   act(() => server.deliver(every(150)));
-  act(() => void vi.advanceTimersByTime(1000));
   expect(form.shown(), "the other phone's change").toBe(150);
 });
 
@@ -65,7 +64,6 @@ it("shows the other phone's change that arrives before this phone's save settles
     server.saves[0]!.land();
     await saved;
   });
-  act(() => void vi.advanceTimersByTime(1000));
   expect(form.shown()).toBe(150);
 });
 
@@ -94,7 +92,20 @@ it("takes the other phone's change when it matches an earlier save of this phone
     await Promise.all([first, last]);
   });
   act(() => server.deliver(every(2)));
-  act(() => void vi.advanceTimersByTime(1000));
+  expect(form.shown()).toBe(2);
+});
+
+it("takes the other phone's change when it matches an earlier save of this phone's, before the last one settles", async () => {
+  const form = openForm();
+  const first = form.save(2);
+  const last = form.save(21);
+  act(() => server.deliver(every(2)));
+  act(() => server.deliver(every(21)));
+  act(() => server.deliver(every(2)));
+  await act(async () => {
+    server.saves.forEach((s) => s.land());
+    await Promise.all([first, last]);
+  });
   expect(form.shown()).toBe(2);
 });
 
@@ -122,6 +133,39 @@ it("keeps a saved value while its snapshot is still on its way", async () => {
   expect(form.shown(), "the first save's snapshot").toBe(21);
   act(() => server.deliver(every(21)));
   act(() => server.deliver(every(150)));
-  act(() => void vi.advanceTimersByTime(1000));
   expect(form.shown(), "the other phone's change").toBe(150);
+});
+
+it("keeps the last value typed when it was also typed before, until the other phone's change", async () => {
+  const form = openForm();
+  const saves = [form.save(21), form.save(150), form.save(21)];
+  act(() => server.deliver(every(21)));
+  await act(async () => {
+    server.saves.forEach((s) => s.land());
+    await Promise.all(saves);
+  });
+  expect(form.shown()).toBe(21);
+  act(() => server.deliver(every(150)));
+  expect(form.shown()).toBe(150);
+});
+
+it("knows an older save of its own when the server returns the keys in another order", async () => {
+  const form = openForm();
+  const saves = [form.save(2), form.save(21)];
+  await act(async () => {
+    server.saves.forEach((s) => s.land());
+    await Promise.all(saves);
+  });
+  const reversed = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(reversed)
+      : value !== null && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .reverse()
+              .map(([k, v]) => [k, reversed(v)]),
+          )
+        : value;
+  act(() => server.deliver(reversed(every(2))));
+  expect(form.shown()).toBe(21);
 });

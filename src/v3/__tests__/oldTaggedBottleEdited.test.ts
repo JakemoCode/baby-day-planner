@@ -56,3 +56,16 @@ it("a + bottle never was a forecast, so moving it later removes none", async () 
   await day.edit(at(13, 20), at(17));
   expect(day.ahead(), "the 16:05 is gone").toBe("16:05 17:00");
 });
+
+it("a forecast moved exactly one interval by the old version does not come back", async () => {
+  // Woke 5:50: 6:00, 9:00, 12:00, 15:00, 18:00. No nap nudges them.
+  const day = openDay({
+    now: at(13),
+    wake: at(5, 50),
+    seeds: [movedByOldVersion(), bedtimeAt(at(20, 30))],
+  });
+  for (const n of [1, 2, 3, 4, 5, 6]) day.skipNap(n);
+  expect(day.ahead(), "before the edit").toBe("18:00");
+  await day.edit(at(18), at(19, 30));
+  expect(day.ahead(), "the 15:00 it replaced came back").toBe("19:30");
+});
