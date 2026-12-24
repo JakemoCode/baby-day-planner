@@ -39,7 +39,7 @@ seven (B10 to B16) and fifteen P3s, each P2 with a failing test. Two
 more came from daily use in November (B17, B18). The list is 18 bugs,
 two of them decisions, and the structural work.
 
-## Where it stands (2026-12-23, `origin/main` de8aef1)
+## Where it stands (2026-12-23, `origin/main` 508257d)
 
 Every item was re-checked against the code on main, not against PR
 titles. Of 45 items: 17 shipped, 3 moot, 3 partly done, 22 open. Every
@@ -111,8 +111,10 @@ bottle leaves the next forecast where it was.
 The same sessions filed F91 and F94 to F96 (a refused save shows no
 error, stale copy, a doc that disagrees with the code, the worktree hook
 path), then F101 and F103 to F105 (two wrong messages on Tomorrow after
-a refused save, Settings leftovers, a Tomorrow test that fails about one
-run in four and blocks the push when it does, nap leftovers). PR #345 re-checked the 33 older items against main and
+a refused save and a wake time that can jump back under fast arrow
+presses on a slow computer, Settings leftovers, nap leftovers). F104, a
+Tomorrow test that failed about one run in four, was a test that
+asserted too early; PR #365 fixed it. PR #345 re-checked the 33 older items against main and
 retired 13.
 
 ## Verdict summary
