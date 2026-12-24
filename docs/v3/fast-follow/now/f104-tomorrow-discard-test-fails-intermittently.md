@@ -1,8 +1,8 @@
-# §F104: A Tomorrow integration test failed once
+# §F104: A Tomorrow integration test fails intermittently
 
 **Source**: the F93 session's pre-push run, 2026-12-23.
 
-**Status**: pending. Seen once, not proven to be a flake.
+**Status**: pending. Seen twice on 2026-12-23, in the F93 session's pre-push run and in a docs-only push, so it is a real intermittent failure and it blocks pushes when it fires. About 2 runs in 8 that day.
 
 `tests/integration/hooks/useTomorrowPlanState.test.tsx:149` expected
 `"confirmed"` right after `discard()` and got `"changed"`. The next two

@@ -31,6 +31,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F97](./fast-follow/now/f97-zombie-forecast-beside-its-feed.md)
 - [§F99](./fast-follow/now/f99-one-feed-erases-two-forecasts.md)
 - [§F100](./fast-follow/now/f100-logged-dream-feed-stays-dream-feed.md)
+- [§F104](./fast-follow/now/f104-tomorrow-discard-test-fails-intermittently.md)
 
 ## grill/
 
@@ -66,7 +67,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F96](./fast-follow/backlog/f96-worktree-hooks-path-and-shared-emulator.md)
 - [§F101](./fast-follow/backlog/f101-tomorrow-message-after-a-refused-save.md)
 - [§F103](./fast-follow/backlog/f103-settings-leftovers-from-f98.md)
-- [§F104](./fast-follow/backlog/f104-tomorrow-plan-test-failed-once.md)
 - [§F105](./fast-follow/backlog/f105-nap-leftovers-from-f93.md)
 
 ---

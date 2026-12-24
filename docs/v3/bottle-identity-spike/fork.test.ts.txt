@@ -1,0 +1,109 @@
+import { writeFileSync } from "node:fs";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { projectDay } from "../engine/projectDay";
+import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
+import { renderProjection } from "../ui/renderProjection";
+import { forecastSnapshotDocs } from "../lib/forecastSnapshot";
+import { useDrawer } from "../hooks/useDrawer";
+import { makeDefaultSettings } from "../firestore/settingsDefaults";
+import { aDay, aRecordedNap, aRecordedBedtime } from "./factories";
+import * as FP from "../lib/fixPast"; import { intervalForAmount } from "../engine/bottleIntervalRules";
+const passedForecastDocs = FP.passedForecastDocs; const { nextBottleAt, standing, afterWake } = FP as never as { standing: (e: Event[]) => Event[]; nextBottleAt: (s: Event[], n: number, was?: number) => number | undefined; afterWake: (e: Event[], d: object, w: number, u: number, n: number, b: number) => { take?: string; restore: string[]; drop: string[]; next?: number } }; const pastUnderWake = (e: Event[], _d?: object) => standing(e); const V = process.env.V ?? "";
+import type { Event } from "../schemas";
+import * as bottleRules from "../engine/rules/bottles";
+const firstBottleAt = (bottleRules as never as { firstBottleAt: (d: never, s: never) => number }).firstBottleAt;
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); }); afterAll(() => { vi.useRealTimers(); });
+const PIN = process.env.PIN ?? ""; const PHONES = process.env.PHONES ?? "";
+const FIRST = "recorded_bottle_t0";
+const hm = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+const P = (e: Event) => e.id.startsWith("proj_");
+const fmt = (es: Event[]) => es.map((e) => `${hm(e.startTime)}${P(e) ? "p" : "L"}`).join(" ");
+
+type Doc = Event & { passedForecast?: boolean; movedFrom?: number };
+type State = { day: ReturnType<typeof aDay> & { pastFixedUntil?: number; nextBottleAt?: number | undefined; forecastDeletedAt?: number | undefined; firstGoneAt?: number }; stored: Map<string, Doc> };
+function open(wake: number, now0: number, seeds: Event[], patch: object) {
+  let now = now0; const clock = () => vi.setSystemTime(new Date(2026, 10, 5, Math.floor(now / 60), now % 60)); clock();
+  let S = { ...makeDefaultSettings("c"), ...patch };
+  const server: State = { day: aDay({ wakeTime: wake }), stored: new Map(seeds.map((e) => [e.id, e])) };
+  const copy = (s: State): State => ({ day: { ...s.day }, stored: new Map(s.stored) });
+  const project = (s: State, n = now) => renderProjection(projectDay({ day: s.day, settings: S, actuals: [...s.stored.values()], nowMinutes: n }), S, n);
+  const bots = (es: Event[]) => es.filter((e) => e.type === "bottle").sort((a, b) => a.startTime - b.startTime) as Doc[];
+  const fixed = (e: Event) => (e as Doc & { followsWake?: number }).followsWake !== undefined ? FIRST : e.eventKey === "bottle_dream" ? "recorded_bottle_dream" : `recorded_bottle_t${Math.round(e.startTime)}`; const lc = () => ({ state: "completed", committedAt: now }) as const; let n = 0;
+  // One action by one phone: `view` is what it last heard, `online` whether its save can read the server.
+  const act1 = async (view: State, online: boolean, go: (v: State, put: (e: Doc) => void, del: (id: string) => void) => Promise<void>) => {
+    const puts: Doc[] = []; const dels: string[] = [];
+    // The step, before the change: store every forecast that has passed, then note now and the next bottle's time.
+    const settle = () => {
+      const shown = project(server);
+      for (const e of passedForecastDocs(shown, "d", now) as Doc[]) if (!server.stored.has(e.id) || (server.stored.get(e.id) as Doc & { hiddenForWake?: number }).hiddenForWake === server.day.wakeTime) { server.stored.set(e.id, e); view.stored.set(e.id, e); }
+      server.day.pastFixedUntil = Math.max(now, server.day.pastFixedUntil ?? -1); server.day.nextBottleAt = nextBottleAt(shown, now, server.day.nextBottleAt); view.day = { ...server.day };
+    };
+    const step = PIN && (online || PHONES !== "offline-nopin");
+    if (step) settle();
+    const before = [...server.stored.values()]; const wake0 = server.day.wakeTime;
+    await go(view, (e) => { view.stored.set(e.id, e); puts.push(e); const i = dels.indexOf(e.id); if (i >= 0) dels.splice(i, 1); }, (id) => { view.stored.delete(id); dels.push(id); });
+    for (const e of puts) server.stored.set(e.id, e); for (const id of dels) server.stored.delete(id);
+    if (view.day.pastFixedUntil !== undefined) server.day.pastFixedUntil = Math.max(server.day.pastFixedUntil ?? -1, view.day.pastFixedUntil);
+  };
+  const drawer = (v: State, put: (e: Doc) => void, del: (id: string) => void) => renderHook(() => useDrawer({
+    saveEvent: (e) => { const old = v.stored.get(e.id) as Record<string, unknown> | undefined; const next = { ...old, ...e } as Record<string, unknown>; if (PIN) { if (!("movedFrom" in e)) delete next.movedFrom; delete next.passedForecast; delete next.reforecast; delete next.followsWake; delete next.notBefore; delete next.hiddenForWake; } put(next as never as Doc); }, deleteOptimistic: del,
+    forecast: { projection: project(v), intervalMinutes: forecastIntervalMinutes(S), projectWithout: (id) => project({ ...v, stored: new Map([...v.stored].filter(([k]) => k !== id)) }) },
+  })).result;
+  const tpl0 = bots(project(server))[0]!;
+  const self = { server, copy, now: () => now, tick: (t: number) => { now = t; clock(); }, iv: () => forecastIntervalMinutes(S),
+    shown: (nn?: number) => bots(project(server, nn)), bed: () => project(server).find((e) => e.type === "bedtime")?.startTime ?? 1440,
+    settings: async (p: object) => act1(server, true, async () => { S = { ...S, ...p }; }),
+    wake: async (w: number) => {
+      await act1(server, true, async (v, put) => {
+        const all = [...server.stored.values()];
+        if (PIN) { const r = afterWake(all, server.day, w, firstBottleAt({ ...server.day, wakeTime: w } as never, S as never), now, 10); server.day.nextBottleAt = v.day.nextBottleAt = r.next; const mark = (id: string, on: boolean) => { for (const m of [server.stored, v.stored]) { const e = m.get(id); if (!e) continue; const c = { ...e } as Record<string, unknown>; delete c.reforecast; if (on) c.reforecast = true; m.set(id, c as never as Doc); if (on && V.includes("drop")) m.delete(id); } }; for (const id of r.restore) mark(id, false); for (const id of r.drop) { server.stored.delete(id); v.stored.delete(id); } if (r.take) mark(r.take, true); }
+        v.day.wakeTime = w; server.day.wakeTime = w;
+      }); },
+    raw: async (f: (s: State) => void) => act1(server, true, async (v) => f(v)),
+    history: () => { const held = new Set((PIN ? pastUnderWake([...server.stored.values()], server.day) : [...server.stored.values()]).map((e) => e.id)); return [...bots(PIN ? pastUnderWake([...server.stored.values()], server.day) : [...server.stored.values()]), ...(PIN ? passedForecastDocs(projectDay({ day: server.day, settings: S, actuals: [...server.stored.values()], nowMinutes: 1439 }), "d", 1439) : forecastSnapshotDocs(projectDay({ day: server.day, settings: S, actuals: [...server.stored.values()] }), "d")).filter((e) => !held.has(e.id))].map((e) => Math.round(e.startTime)).sort((a, b) => a - b); },
+    plus: (t: number, view = server, online = true) => act1(view, online, async (v, put, del) => {
+      const all = bots(project(v)); const tpl = { ...tpl0, id: `bottle_fab${n++}`, eventKey: "bottle_99", startTime: now, amountOz: 5 } as Doc; for (const k of ["realizedForecast", "passedForecast", "movedFrom", "followsWake", "notBefore", "hiddenForWake"]) delete (tpl as never as Record<string, unknown>)[k];
+      if (PIN === "replace" && t <= now && t < self.bed()) { const near = [...all].sort((a, b) => Math.abs(a.startTime - t) - Math.abs(b.startTime - t) || a.startTime - b.startTime)[0]; if (near?.passedForecast && Math.abs(near.startTime - t) <= forecastIntervalMinutes(S) / 2) del(near.id); }
+      const d = drawer(v, put, del); act(() => d.current.openCreate(tpl)); await act(() => d.current.onSave({ ...tpl, startTime: t, lifecycle: lc() })); }),
+    edit: (src: Event, t: number, view = server, online = true) => act1(view, online, async (v, put, del) => {
+      const s = PIN && P(src) && src.startTime <= now ? { ...src, ...v.stored.get(fixed(src)), id: fixed(src) } : src;
+      const d = drawer(v, put, del); act(() => d.current.openEdit(s)); await act(() => d.current.onSave({ ...s, startTime: t, amountOz: 5, lifecycle: lc() })); }),
+    del: (src: Event, view = server, online = true) => act1(view, online, async (v, put, del) => {
+      const s = PIN && P(src) && src.startTime <= now ? { ...src, ...v.stored.get(fixed(src)), id: fixed(src) } : src;
+      const d = drawer(v, put, del); act(() => d.current.openEdit(s)); const held = server.stored.get(s.id) ?? s; await act(() => d.current.onDelete(s)); if (PIN) for (const id of (FP as never as { takenWith: (e: Event, s: Event[], w: number, n: number) => string[] }).takenWith(held, [...server.stored.values()], server.day.wakeTime!, now)) { server.stored.delete(id); v.stored.delete(id); } if (PIN && !V.includes("nofield")) server.day.forecastDeletedAt = v.day.forecastDeletedAt = (FP as never as { deletedForecastAt: (e: Event, n: number, was?: number) => number | undefined }).deletedForecastAt(held, now, server.day.forecastDeletedAt); }) };
+  return self;
+}
+let seed = Number(process.env.SEED ?? 11); const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const pick = <X,>(a: X[]) => a[Math.floor(rnd() * a.length)]!;
+const days = new Set<string>();
+
+const key = (e: Event) => Math.round(e.startTime);
+const minus = (a: number[], b: number[]) => { const r = [...b]; return a.filter((t) => { const i = r.indexOf(t); if (i < 0) return true; r.splice(i, 1); return false; }); };
+
+
+// Jake, 2026-12-23: "A as long as the 10:10 bottle can be deleted without zombifying."
+it("fork: the deleted 10:10 never comes back", async () => {
+  const bad: string[] = []; let runs = 0;
+  for (const night of [[], [aRecordedNap({ id: "recorded_nap_1", eventKey: "nap_1", start: 510, end: 570 } as never)]] as Event[][])
+  for (const phone of ["one phone", "second phone deletes", "second phone saves later"])
+  for (let tap = 611; tap <= 760; tap++) for (const wait of [0, 1, 45]) {
+    runs++; const d = open(420, tap, night, {}); const old = d.copy(d.server); const f = d.shown().filter((e) => e.startTime <= tap && e.startTime > 560).at(0); if (!f) continue; const x = key(f); const added = x - 10; const steps: string[] = [];
+    const count = () => d.shown().filter((e) => e.startTime <= tap).length; const n0 = count();
+    const check = (what: string, es: number[], n?: number) => { steps.push(`${what}: ${es.map(hm).join(" ")}`); const near = es.filter((t) => Math.abs(t - x) <= 30); if (near.length !== 1 || near[0] !== added) bad.push(`${phone} tap ${hm(tap)} wait ${wait} ${what} | ${steps.join(" | ")}`); if (n !== undefined && es.filter((t) => t <= tap).length !== n) bad.push(`count ${phone} ${hm(tap)} ${what} ${steps.join(" | ")}`); };
+    await d.plus(added); const both = d.shown().filter((e) => Math.abs(e.startTime - x) <= 30).length; if (both !== 2) bad.push(`not both ${hm(tap)}`);
+    const mid = d.copy(d.server); d.tick(tap + wait); const target = d.shown().find((e) => key(e) === x)!;
+    await d.del(target, phone === "second phone deletes" ? mid : undefined, true);
+    check("deleted", d.shown().map(key), n0);
+    const reload = d.copy(d.server); d.server.stored = new Map([...reload.stored].map(([k, e]) => [k, JSON.parse(JSON.stringify(e)) as Doc])); check("reload", d.shown().map(key), n0);
+    d.tick(Math.max(d.now(), 800)); check("later", d.shown().map(key));
+    const v = phone === "second phone saves later" ? old : d.server;
+    await d.plus(795, v, true); check("another feed", d.shown().map(key));
+    await d.settings({ defaultBottleIntervalMinutes: 150, bottleIntervalRules: [] }); check("interval 2:30", d.shown().map(key));
+    await d.settings({ defaultNapLengthMinutes: 90 }); check("nap length", d.shown().map(key));
+    d.tick(1140); const bed = (t: number) => d.raw((q) => void q.stored.set("recorded_bedtime", aRecordedBedtime({ id: "recorded_bedtime", eventKey: "bedtime", start: t, end: 1860 } as never)));
+    for (const b of [1110, 1155, 1080]) { await bed(b); check(`bedtime ${hm(b)}`, d.shown().map(key)); }
+    d.tick(1430); check("end of day", d.shown().map(key)); check("History", d.history());
+  }
+  writeFileSync(process.env.OUT!, JSON.stringify({ runs, bad: bad.length, first: bad.slice(0, 5) }, null, 1)); expect(bad).toEqual([]);
+}, 600000);

@@ -1,0 +1,11 @@
+import { expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { projectDay } from "../engine/projectDay";
+import { forecastSnapshotDocs } from "../lib/forecastSnapshot";
+import { makeDefaultSettings } from "../firestore/settingsDefaults";
+import { aDay } from "./factories";
+it("a phone still on the old code does not freeze a deleted bottle into History", () => {
+  const actuals = JSON.parse(readFileSync(process.env.IN!, "utf8").trim().split("\n").at(-1)!);
+  const p = projectDay({ day: { ...aDay({ wakeTime: 420 }), pastFixedUntil: 840 } as never, settings: makeDefaultSettings("c"), actuals });
+  expect(forecastSnapshotDocs(p, "d").map((e) => e.startTime)).not.toContain(610);
+});

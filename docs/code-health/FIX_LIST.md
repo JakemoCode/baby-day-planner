@@ -39,7 +39,7 @@ seven (B10 to B16) and fifteen P3s, each P2 with a failing test. Two
 more came from daily use in November (B17, B18). The list is 18 bugs,
 two of them decisions, and the structural work.
 
-## Where it stands (2026-12-23, `origin/main` ed631bf)
+## Where it stands (2026-12-23, `origin/main` de8aef1)
 
 Every item was re-checked against the code on main, not against PR
 titles. Of 45 items: 17 shipped, 3 moot, 3 partly done, 22 open. Every
@@ -83,7 +83,7 @@ stands at the end of 2026-12-23 (`origin/main` ed631bf).
 | F86 | A bedtime first logged after midnight empties today | waits on a design talk; unlikely in this household |
 | F87 | The day shifts when a phone changes time zone | waits on a design talk |
 | F80 | Changing wake time recalculates events that already passed | Jake chose not to fix |
-| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Three triggers: a feed at or after bedtime, an earlier feed added after the fact, and a feed typed a few minutes ahead | Reproduced, three triggers. No patch: scope doc first (PR #356, being reworked to Jake's answers), with F73, F92, F99 and F100 |
+| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Three triggers: a feed at or after bedtime, an earlier feed added after the fact, and a feed typed a few minutes ahead | Reproduced, three triggers. Scope doc approved (PR #356); the build closes it with F73, F92, F99 and F100 |
 | F99 | One logged feed erases two passed forecasts | Same root as F97 |
 | F73 | Moving a forecast bottle hours later leaves a bottle nobody gave counted as fed | Reproduced by the triage. Same root as F97 |
 | F92 | A feed whose time was corrected can appear twice in History | Same root as F97 |
@@ -111,8 +111,8 @@ bottle leaves the next forecast where it was.
 The same sessions filed F91 and F94 to F96 (a refused save shows no
 error, stale copy, a doc that disagrees with the code, the worktree hook
 path), then F101 and F103 to F105 (two wrong messages on Tomorrow after
-a refused save, Settings leftovers, a Tomorrow test that failed once,
-nap leftovers). PR #345 re-checked the 33 older items against main and
+a refused save, Settings leftovers, a Tomorrow test that fails about one
+run in four and blocks the push when it does, nap leftovers). PR #345 re-checked the 33 older items against main and
 retired 13.
 
 ## Verdict summary
@@ -1083,7 +1083,7 @@ checked. They do not need work.
 | 1b | B11, B15, B14, B9, B16 | Shipped: PR #339, PR #337, PR #330, and PR #358 for B11. |
 | 1c | B13 (decided), B5, B4, B1, B3 | Done: PR #340, PR #344, PR #339, PR #336, PR #331. |
 | 1d | F88, F82, F78, F90, F85, F84, F81 | Shipped 2026-12-23: PR #346, PR #348, PR #349, PR #351, PR #350, PR #352, PR #353. |
-| 1e | F97, F73, F92, F99, F89, F100 | Scope doc open (PR #356), being reworked to Jake's answers. Code follows it. PR #359 shipped F100's stored-label half. |
+| 1e | F97, F73, F92, F99, F89, F100 | Scope doc merged (PR #356) and approved by Jake as written. Three PRs follow: A fixes the past (large), B pumps and the dashboard button, C removes the old code. PR #359 shipped F100's stored-label half. |
 | 1f | F83 (B11) | Shipped 2026-12-23: PR #358. |
 | 1g | F93, F98 | Shipped 2026-12-23: PR #361, PR #362. Both merged at 4/5 on Jake's say; the open findings are F102 and F11. |
 | 2 | T1, T2, T3, E1, L7, P3, P4 | Not started. Test and lint infrastructure, the sweep's remaining passes, and the nine P4 rows still open. |

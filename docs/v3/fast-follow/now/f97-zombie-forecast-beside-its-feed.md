@@ -99,8 +99,8 @@ Five places work it out again: the save-time tag, the cascade's
 anchors, the cascade's absorb, the day-close freeze, and the delete
 policy. F73, F92 and this are the same gap, and PR #320, PR #332 and
 PR #353 each fixed one more consequence of it. The scope doc is
-`docs/v3/BOTTLE_IDENTITY_SCOPE.md` (PR #356), being reworked to the
-answers above; code follows it. F100 is the dream feed's form of the
+`docs/v3/BOTTLE_IDENTITY_SCOPE.md` (PR #356, merged). Jake approved it
+as written on 2026-12-23 ("go"); the code follows it in three PRs. F100 is the dream feed's form of the
 same gap.
 
 **Proof**: beside this note, both red on main. `f97-proof-bedtime.test.ts.txt`

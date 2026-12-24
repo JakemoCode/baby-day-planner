@@ -1,0 +1,164 @@
+import { writeFileSync } from "node:fs";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { projectDay } from "../engine/projectDay";
+import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
+import { renderProjection } from "../ui/renderProjection";
+import { forecastSnapshotDocs } from "../lib/forecastSnapshot";
+import { useDrawer } from "../hooks/useDrawer";
+import { makeDefaultSettings } from "../firestore/settingsDefaults";
+import { aDay, aRecordedNap, aRecordedBedtime } from "./factories";
+import * as FP from "../lib/fixPast"; import { intervalForAmount } from "../engine/bottleIntervalRules";
+const passedForecastDocs = FP.passedForecastDocs; const { nextBottleAt, standing, afterWake } = FP as never as { standing: (e: Event[]) => Event[]; nextBottleAt: (s: Event[], n: number, was?: number) => number | undefined; afterWake: (e: Event[], d: object, w: number, u: number, n: number, b: number) => { take?: string; restore: string[]; drop: string[]; next?: number } }; const pastUnderWake = (e: Event[], _d?: object) => standing(e); const V = process.env.V ?? "";
+import type { Event } from "../schemas";
+import * as bottleRules from "../engine/rules/bottles";
+const firstBottleAt = (bottleRules as never as { firstBottleAt: (d: never, s: never) => number }).firstBottleAt;
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); }); afterAll(() => { vi.useRealTimers(); });
+const PIN = process.env.PIN ?? ""; const PHONES = process.env.PHONES ?? "";
+const FIRST = "recorded_bottle_t0";
+const hm = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+const P = (e: Event) => e.id.startsWith("proj_");
+const fmt = (es: Event[]) => es.map((e) => `${hm(e.startTime)}${P(e) ? "p" : "L"}`).join(" ");
+
+type Doc = Event & { passedForecast?: boolean; movedFrom?: number };
+type State = { day: ReturnType<typeof aDay> & { pastFixedUntil?: number; nextBottleAt?: number | undefined; forecastDeletedAt?: number | undefined; firstGoneAt?: number }; stored: Map<string, Doc> };
+function open(wake: number, now0: number, seeds: Event[], patch: object) {
+  let now = now0; const clock = () => vi.setSystemTime(new Date(2026, 10, 5, Math.floor(now / 60), now % 60)); clock();
+  let S = { ...makeDefaultSettings("c"), ...patch };
+  const server: State = { day: aDay({ wakeTime: wake }), stored: new Map(seeds.map((e) => [e.id, e])) };
+  const copy = (s: State): State => ({ day: { ...s.day }, stored: new Map(s.stored) });
+  const project = (s: State, n = now) => renderProjection(projectDay({ day: s.day, settings: S, actuals: [...s.stored.values()], nowMinutes: n }), S, n);
+  const bots = (es: Event[]) => es.filter((e) => e.type === "bottle").sort((a, b) => a.startTime - b.startTime) as Doc[];
+  const fixed = (e: Event) => (e as Doc & { followsWake?: number }).followsWake !== undefined ? FIRST : e.eventKey === "bottle_dream" ? "recorded_bottle_dream" : `recorded_bottle_t${Math.round(e.startTime)}`; const lc = () => ({ state: "completed", committedAt: now }) as const; let n = 0;
+  // One action by one phone: `view` is what it last heard, `online` whether its save can read the server.
+  const act1 = async (view: State, online: boolean, go: (v: State, put: (e: Doc) => void, del: (id: string) => void) => Promise<void>) => {
+    const puts: Doc[] = []; const dels: string[] = [];
+    // The step, before the change: store every forecast that has passed, then note now and the next bottle's time.
+    const settle = () => {
+      const shown = project(server);
+      for (const e of passedForecastDocs(shown, "d", now) as Doc[]) if (!server.stored.has(e.id) || (server.stored.get(e.id) as Doc & { hiddenForWake?: number }).hiddenForWake === server.day.wakeTime) { server.stored.set(e.id, e); view.stored.set(e.id, e); }
+      server.day.pastFixedUntil = Math.max(now, server.day.pastFixedUntil ?? -1); server.day.nextBottleAt = nextBottleAt(shown, now, server.day.nextBottleAt); view.day = { ...server.day };
+    };
+    const step = PIN && (online || PHONES !== "offline-nopin");
+    if (step) settle();
+    const before = [...server.stored.values()]; const wake0 = server.day.wakeTime;
+    await go(view, (e) => { view.stored.set(e.id, e); puts.push(e); const i = dels.indexOf(e.id); if (i >= 0) dels.splice(i, 1); }, (id) => { view.stored.delete(id); dels.push(id); });
+    for (const e of puts) server.stored.set(e.id, e); for (const id of dels) server.stored.delete(id);
+    if (view.day.pastFixedUntil !== undefined) server.day.pastFixedUntil = Math.max(server.day.pastFixedUntil ?? -1, view.day.pastFixedUntil);
+  };
+  const drawer = (v: State, put: (e: Doc) => void, del: (id: string) => void) => renderHook(() => useDrawer({
+    saveEvent: (e) => { const old = v.stored.get(e.id) as Record<string, unknown> | undefined; const next = { ...old, ...e } as Record<string, unknown>; if (PIN) { if (!("movedFrom" in e)) delete next.movedFrom; delete next.passedForecast; delete next.reforecast; delete next.followsWake; delete next.notBefore; delete next.hiddenForWake; } put(next as never as Doc); }, deleteOptimistic: del,
+    forecast: { projection: project(v), intervalMinutes: forecastIntervalMinutes(S), projectWithout: (id) => project({ ...v, stored: new Map([...v.stored].filter(([k]) => k !== id)) }) },
+  })).result;
+  const tpl0 = bots(project(server))[0]!;
+  const seedAt = (k: number) => k + 10;
+  const self = { seedAt, noop: async (at: number[]) => { const keep = copy(server); const f = () => at.map((t) => self.shown(t).map((e) => Math.round(e.startTime)).join()); const a = f(); await act1(server, true, async () => {}); const b = f(); server.day = keep.day; server.stored = keep.stored; return [a, b]; }, server, copy, now: () => now, tick: (t: number) => { now = t; clock(); }, iv: () => forecastIntervalMinutes(S),
+    shown: (nn?: number) => bots(project(server, nn)), bed: () => project(server).find((e) => e.type === "bedtime")?.startTime ?? 1440,
+    settings: async (p: object) => act1(server, true, async () => { S = { ...S, ...p }; }),
+    wake: async (w: number) => {
+      await act1(server, true, async (v, put) => {
+        const all = [...server.stored.values()];
+        if (PIN) { const r = afterWake(all, server.day, w, firstBottleAt({ ...server.day, wakeTime: w } as never, S as never), now, 10); server.day.nextBottleAt = v.day.nextBottleAt = r.next; const mark = (id: string, on: boolean) => { for (const m of [server.stored, v.stored]) { const e = m.get(id); if (!e) continue; const c = { ...e } as Record<string, unknown>; delete c.reforecast; if (on) c.reforecast = true; m.set(id, c as never as Doc); if (on && V.includes("drop")) m.delete(id); } }; for (const id of r.restore) mark(id, false); for (const id of r.drop) { server.stored.delete(id); v.stored.delete(id); } if (r.take) mark(r.take, true); }
+        v.day.wakeTime = w; server.day.wakeTime = w;
+      }); },
+    raw: async (f: (s: State) => void) => act1(server, true, async (v) => f(v)),
+    history: () => { const held = new Set((PIN ? pastUnderWake([...server.stored.values()], server.day) : [...server.stored.values()]).map((e) => e.id)); return [...bots(PIN ? pastUnderWake([...server.stored.values()], server.day) : [...server.stored.values()]), ...(PIN ? passedForecastDocs(projectDay({ day: server.day, settings: S, actuals: [...server.stored.values()], nowMinutes: 1439 }), "d", 1439) : forecastSnapshotDocs(projectDay({ day: server.day, settings: S, actuals: [...server.stored.values()] }), "d")).filter((e) => !held.has(e.id))].map((e) => Math.round(e.startTime)).sort((a, b) => a - b); },
+    plus: (t: number, view = server, online = true) => act1(view, online, async (v, put, del) => {
+      const all = bots(project(v)); const tpl = { ...tpl0, id: `bottle_fab${n++}`, eventKey: "bottle_99", startTime: now, amountOz: 5 } as Doc; for (const k of ["realizedForecast", "passedForecast", "movedFrom", "followsWake", "notBefore", "hiddenForWake"]) delete (tpl as never as Record<string, unknown>)[k];
+      if (PIN === "replace" && t <= now && t < self.bed()) { const near = [...all].sort((a, b) => Math.abs(a.startTime - t) - Math.abs(b.startTime - t) || a.startTime - b.startTime)[0]; if (near?.passedForecast && Math.abs(near.startTime - t) <= forecastIntervalMinutes(S) / 2) del(near.id); }
+      const d = drawer(v, put, del); act(() => d.current.openCreate(tpl)); await act(() => d.current.onSave({ ...tpl, startTime: t, lifecycle: lc() })); }),
+    edit: (src: Event, t: number, view = server, online = true) => act1(view, online, async (v, put, del) => {
+      const s = PIN && P(src) && src.startTime <= now ? { ...src, ...v.stored.get(fixed(src)), id: fixed(src) } : src;
+      const d = drawer(v, put, del); act(() => d.current.openEdit(s)); await act(() => d.current.onSave({ ...s, startTime: t, amountOz: 5, lifecycle: lc() })); }),
+    del: (src: Event, view = server, online = true) => act1(view, online, async (v, put, del) => {
+      const s = PIN && P(src) && src.startTime <= now ? { ...src, ...v.stored.get(fixed(src)), id: fixed(src) } : src;
+      const d = drawer(v, put, del); act(() => d.current.openEdit(s)); const held = server.stored.get(s.id) ?? s; await act(() => d.current.onDelete(s)); if (PIN) for (const id of (FP as never as { takenWith: (e: Event, s: Event[], w: number, n: number) => string[] }).takenWith(held, [...server.stored.values()], server.day.wakeTime!, now)) { server.stored.delete(id); v.stored.delete(id); } if (PIN && !V.includes("nofield")) server.day.forecastDeletedAt = v.day.forecastDeletedAt = (FP as never as { deletedForecastAt: (e: Event, n: number, was?: number) => number | undefined }).deletedForecastAt(held, now, server.day.forecastDeletedAt); }) };
+  return self;
+}
+let seed = Number(process.env.SEED ?? 11); const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const pick = <X,>(a: X[]) => a[Math.floor(rnd() * a.length)]!;
+const days = new Set<string>();
+
+const fmt1 = (e: Event) => `${hm(e.startTime)}-${hm(e.endTime ?? 0)}`;
+const key = (e: Event) => Math.round(e.startTime);
+const minus = (a: number[], b: number[]) => { const r = [...b]; return a.filter((t) => { const i = r.indexOf(t); if (i < 0) return true; r.splice(i, 1); return false; }); };
+it("sweep", async () => {
+  const c: Record<string, number> = {}; const ex: Record<string, unknown[]> = {}; const hit = (k: string, x: unknown = 0) => { c[k] = (c[k] ?? 0) + 1; (ex[k] ??= []).length < 900 && ex[k]!.push(x); };
+  for (let k = 0; k < Number(process.env.N ?? 6000); k++) {
+    let wake = pick([390, 405, 420, 435, 450]); const now = pick([425, 450, 470, 500, 540, 600, 780, 900, 1020, 1110, 1140, 1170, 1200, 1230, 1340]); const seeds: Event[] = [];
+    let s = wake + 80 + Math.floor(rnd() * 50); const naps = Math.floor(rnd() * 5); let nn = 1;
+    for (; nn <= naps && s < now - 100 && s < 1050; nn++) { const len = 30 + Math.floor(rnd() * 90); seeds.push(aRecordedNap({ id: `recorded_nap_${nn}`, eventKey: `nap_${nn}`, start: s, end: s + len } as never)); s += len + 90 + Math.floor(rnd() * 40); }
+    const bed = pick([0, 0, 1095, 1125, 1140, 1160]); if (bed > s - 60 && bed < now) seeds.push(aRecordedBedtime({ id: "recorded_bedtime", eventKey: "bedtime", start: bed, end: 1860 } as never));
+    if (rnd() < 0.25) seeds.push({ id: `bottle_night${k}`, dayId: "d", eventKey: "bottle_98", type: "bottle", kind: "instant", startTime: 90 + Math.floor(rnd() * 240), label: "Bottle", amountOz: 5, lifecycle: { state: "completed", committedAt: 300 } } as never as Event);
+    const patch = { ...pick([{}, {}, { defaultBottleIntervalMinutes: 150, bottleIntervalRules: [] }, { defaultBottleIntervalMinutes: 240, bottleIntervalRules: [] }]), ...pick([{}, {}, { dreamFeedEnabled: true, dreamFeedTime: 1320 }]) };
+    const d = open(wake, now, seeds, patch); const gone0: number[] = []; const typed: number[] = []; const wasHidden: number[] = []; let firstDone = false; let tookT: number | undefined; let goneF = -1; const back = (where: string, es: number[], lg: string[], prev: number[]) => { for (const g of gone0) for (const t of es) if (Math.abs(t - g) <= 10 && !typed.includes(t) && !prev.includes(t)) { hit(`DELETED came back ${where}`, { log: lg, gone: hm(g), as: hm(t) }); return; } };
+    const log: string[] = [hm(now), fmt(d.shown())]; hit("days"); days.add([wake, now, fmt(seeds), JSON.stringify(patch)].join("|"));
+    for (let a = 0; a < 1 + Math.floor(rnd() * 5); a++) {
+      const N = d.now(); const cur = d.shown(); const passed = cur.filter((e) => e.startTime <= N); const B = passed.map(key);
+      const forecasts = passed.filter((e) => P(e) || e.passedForecast); const can = (t: number, id = "") => t >= wake && t < 1439 && !cur.some((e) => e.id !== id && (!P(e) || (PIN !== "" && e.startTime <= N)) && Math.abs(e.startTime - t) < 10);
+      const kind = pick(["edit", "edit", "edit", "plus", "plus", "ahead", "plusAhead", "delete", "delete", "bed", "nap", "settings", "wake"]);
+      let want = B; let label = ""; let T = -1; let editedId = ""; let delId = ""; const fst = (es: Doc[]) => es.find((e) => (e as never as { followsWake?: number }).followsWake !== undefined);
+      { const ts = [N, N + 30, N + 60, N + 120, 1439].filter((t) => t < 1440); const [q0, q1] = await d.noop(ts); hit("save that changes nothing"); const i0 = q0!.findIndex((q, i) => q.split(",").length !== q1![i]!.split(",").length); if (i0 >= 0) hit("NOOP changed the bottle count", { log: [...log, hm(N), hm(ts[i0]!), q0![i0]!.split(",").map((t) => hm(+t)).join(" "), q1![i0]!.split(",").map((t) => hm(+t)).join(" ")] }); else if (q0!.join() !== q1!.join()) hit("NOOP shifted a bottle", { log: [...log, hm(N), q0!.map((q) => q.split(",").map((t) => hm(+t)).join(" ")), q1!.map((q) => q.split(",").map((t) => hm(+t)).join(" "))] }); }
+      const view = PHONES ? d.copy(d.server) : undefined;
+      if (kind === "edit") { const x = pick(rnd() < 0.6 && forecasts.length ? forecasts : passed); if (!x) continue; T = key(x) + pick([-90, -30, -20, -10, 0, 5, 10, 15, 30, 60, 110, 170, 290]); if (!can(T, x.id)) continue; await d.edit(x, T); want = [...minus(B, [key(x)]), ...(T <= N ? [T] : [])]; label = `edit ${hm(x.startTime)}${P(x) ? "p" : "L"}>${hm(T)}`; editedId = x.id; }
+      else if (kind === "ahead") { const x = pick(cur.filter((e) => e.startTime > N)); if (!x) continue; const edge = key(x) - d.iv() / 2; T = key(x) + pick([-60, -20, -10, 10, 20, 60, 110, 200]); if (!can(T, x.id)) continue; await d.edit(x, T); want = [...B, ...(T <= N ? [T] : [])]; label = `move ahead ${hm(x.startTime)}>${hm(T)}`;
+        const aft = d.shown().map(key); hit("moved a forecast ahead"); const keep = cur.filter((e) => e !== x && e.startTime > N && e.startTime <= edge && e.startTime < T).map(key); if (keep.length) hit("moved one that was not next"); if (minus(keep, aft).length) hit("LOST a forecast ahead by a move", { log: [...log, label, fmt(d.shown())] }); }
+      else if (kind === "plus" || kind === "plusAhead") { T = kind === "plus" ? wake + Math.floor(rnd() * (N - wake)) : N + 1 + Math.floor(rnd() * 90); if (!can(T)) continue; await d.plus(T); want = [...B, ...(T <= N ? [T] : [])]; label = `plus ${hm(T)}`; }
+      else if (kind === "delete") { const x = pick((PIN ? cur.filter((e) => !P(e) || e.startTime <= N) : cur.filter((e) => !P(e)))); if (!x) continue; delId = x.id; await d.del(x); want = x.startTime <= N ? minus(B, [key(x)]) : B; label = `delete ${hm(x.startTime)}${P(x) ? "p" : "L"}`; }
+      else if (kind === "bed") { const b = d.server.stored.get("recorded_bedtime"); if (!b) continue; const t = b.startTime + pick([-30, -15, 15, 45, 90]); await d.raw((q) => void q.stored.set(b.id, { ...b, startTime: t })); label = `bed ${hm(t)}`; }
+      else if (kind === "bed0") {}
+      else if (kind === "nap") { if (nn > 5 || N - 60 < s) continue; const st = s; const len = 30 + Math.floor(rnd() * Math.min(90, N - st - 30)); const nap = aRecordedNap({ id: `recorded_nap_${nn}`, eventKey: `nap_${nn}`, start: st, end: st + len } as never); await d.raw((q) => void q.stored.set(nap.id, nap)); nn++; s = st + len + 90; label = `nap ${hm(st)}-${hm(st + len)}`; }
+      else if (kind === "wake") {
+        const w = wake + pick([-45, -20, -10, -5, 5, 10, 15, 30, 45, 60, 120]); const n1 = seeds.filter((e) => e.type === "nap").map((e) => e.startTime).sort((a, b) => a - b)[0] ?? 9999; if (w > N || w > n1 - 30 || w < 300) continue;
+        const touchedAtOrBefore = (e: Doc) => !(P(e) || e.passedForecast); const f0 = cur.filter((e) => e.startTime >= wake && (!PIN || (e as never as { followsWake?: number }).followsWake !== undefined))[0]; const sd = (k0: number) => d.seedAt(k0); const follows = !!f0 && !touchedAtOrBefore(f0) && (PIN ? (f0 as never as { followsWake?: number }).followsWake !== undefined && f0.startTime <= N : Math.abs(f0.startTime - sd(wake)) < d.iv() / 2);
+        const rest = passed.filter((e) => touchedAtOrBefore(e) || (e.startTime >= w && !(follows && e === f0))); const fw = f0 as never as { followsWake: number; notBefore?: number } | undefined; const slot = PIN && fw ? Math.round(Math.max(w + fw.followsWake, fw.notBefore ?? 0)) : sd(w);
+        want = rest.map(key); if (follows && slot <= N && !rest.some((e) => (!PIN || P(e) || e.id.startsWith("recorded_bottle")) && Math.abs(e.startTime - slot) < d.iv() / 2)) want = [...want, slot];
+        const chainB = passed.filter((e) => e.eventKey !== "bottle_dream"); let took = false; if (PIN) { const givenF = chainB.some((e) => e.startTime >= wake && (P(e) || e.id.startsWith("recorded_bottle_t"))); if (givenF) tookT = undefined; const bk = tookT !== undefined && tookT >= w ? [{ t: tookT, f: true, g: true }] : []; if (bk.length) tookT = undefined; const base = [...chainB.map((e) => ({ t: key(e), f: P(e) || !!e.passedForecast, g: P(e) || e.id.startsWith("recorded_bottle_t") })), ...bk]; const dream = passed.filter((e) => e.eventKey === "bottle_dream").map(key); if (!V.includes("nofield") && goneF >= w) want = [...dream, ...base.map((e) => e.t)]; else if (base.some((e) => e.t >= w && e.g)) want = [...dream, ...base.map((e) => e.t)]; else { const x = base.filter((e) => e.f && e.t >= wake).sort((a, b) => b.t - a.t)[0]; if (x) { tookT = x.t; took = true; hit("wake took a passed bottle"); } want = [...dream, ...minus(base.map((e) => e.t), x ? [x.t] : [])]; } }
+        if (PIN) { const hold = d.copy(d.server); const w0 = wake; const f = () => d.shown().map((e) => Math.round(e.startTime)).join(); await d.raw(() => {}); const b0 = f(); for (const m of [w, w + 60, N, w0 + 120, w0 + 5]) if (m <= N) { await d.wake(m); await d.wake(w0); hit("wake time changed and set back"); if (f() !== b0) hit(minus(b0.split(",").filter((t) => +t <= N).map(Number), f().split(",").map(Number)).length || minus(f().split(",").filter((t) => +t <= N).map(Number), b0.split(",").map(Number)).length ? "UNDO wake PASSED bottle" : "UNDO wake only ahead", { log: [...log, `wake ${hm(m)} and back`], b0: b0.split(",").map((t) => hm(+t)).join(" "), after: f().split(",").map((t) => hm(+t)).join(" ") }); d.server.day = { ...hold.day }; d.server.stored = new Map(hold.stored); await d.raw(() => {}); }
+          d.server.day = hold.day; d.server.stored = hold.stored; }
+        await d.wake(w); wake = w; label = `wake ${hm(w)}`; if (PIN) { const sh = d.shown(); const since = sh.filter((e) => e.startTime >= w && e.startTime <= N && e.eventKey !== "bottle_dream"); const nx = sh.find((e) => e.startTime > N && e.eventKey !== "bottle_dream"); hit("wake saved"); if (took && !nx && !since.length) hit("wake took a bottle and none is ahead"); { const nw = sh.filter((e) => e.startTime > N && !cur.some((q) => key(q) === key(e))); if (gone0.some((g) => nw.some((e) => Math.abs(key(e) - g) <= 30))) hit("after a delete, a wake save forecast one within 30 of it", { log: [...log, label, fmt(sh)], gone: gone0.map(hm), N: hm(N) }); if (gone0.length) hit("wake save after a delete"); } const lx = { log: [...log, label, fmt(sh)], N: hm(N), u: hm(Math.max(d.seedAt(w), N + 10)), nap: [...d.server.stored.values()].filter((e) => e.type === "nap").map(fmt1), mv: [...d.server.stored.values()].filter((e) => e.startTime > N && e.type === "bottle").map((e) => [hm(e.startTime), (e as Doc).movedFrom === undefined ? "set" : hm((e as Doc).movedFrom!)]), nb: d.server.day.nextBottleAt };
+          if (since.length === 0) { hit("first bottle due"); const u = Math.max(d.seedAt(w), N + 10); if (!nx) hit("first bottle due: none ahead", lx); else if (nx.startTime > u + 1) hit("first bottle due: later than expected", lx); }
+          else if (passed.some((e) => e.passedForecast || P(e) ? e.startTime < w && e.startTime >= w - 200 : false)) hit("untouched bottle hidden, another stands", lx); }
+        if (d.shown().some((e) => e.startTime < w && (P(e) || e.passedForecast))) hit("a counted bottle stands before the wake time", { log: [...log, label, fmt(d.shown())] }); }
+      else if (rnd() < 0.4) { const m = pick([30, 60, 90, 150]); await d.settings({ defaultNapLengthMinutes: m }); label = `nap length ${m}`; }
+      else { const m = pick([150, 180, 210, 240]); await d.settings({ defaultBottleIntervalMinutes: m, bottleIntervalRules: [] }); label = `interval ${m}`; }
+      const A = d.shown().filter((e) => e.startTime <= N); log.push(label, fmt(d.shown())); hit("actions"); { const was = passed.find((e) => (e.id === delId || e.id === editedId) && (e as never as { followsWake?: number }).followsWake !== undefined); if (was) firstDone = true; if (PIN && firstDone && d.server.day.wakeTime! <= (d.server.day.firstGoneAt ?? 1440) && fst(d.shown())) hit("DELETED or edited first bottle came back", { log: [...log] }); } hit(`did ${kind}`); if (T >= 0) typed.push(T); back("on one phone", A.map(key), [...log], B); if (kind === "delete" && delId) { const w = passed.find((e) => e.id === delId); if (w) { gone0.push(key(w)); if (P(w) || w.id.startsWith("recorded_bottle_t")) { if (key(w) >= wake) tookT = undefined; goneF = Math.max(goneF, key(w)); } hit("deleted a passed bottle"); } }
+      const x = { log: [...log], bed: hm(d.bed()), N: hm(N), raw: cur.map((e) => [e.id, e.startTime]), wm: [...d.server.stored.values()].map((e) => [e.id, e.startTime, e.endTime]) };
+      let extra = minus(A.map(key), want); const h = cur.find((e) => P(e) && e.startTime > N && ((e as never as { forecastSlot?: number }).forecastSlot ?? 9999) <= N); const slot = h ? (h as never as { forecastSlot: number }).forecastSlot : 0;
+      if (h && kind !== "ahead" && !(kind === "delete" && delId === h.id)) {
+        const after = d.shown(); const near = after.some((e) => e.startTime >= slot - 50 && e.startTime <= Math.max(h.startTime, N) + 90 && !passed.some((q) => key(q) === key(e))); hit("action during a hold"); hit(`hold: ${kind}`);
+        if (!near) hit(`HOLD lost its bottle after ${kind}`, { log: [...log, label, fmt(after)], slot: hm(slot), N: hm(N) });
+        if (extra.length === 1 && Math.abs(extra[0]! - slot) <= 50 && !after.some((e) => P(e) && e.startTime > N && ((e as never as { forecastSlot?: number }).forecastSlot ?? 9999) <= N)) { hit("a held-back bottle came due", { log: [...log, label, fmt(after)], slot: hm(slot), extra: hm(extra[0]!) }); extra = []; }
+      } let gone = minus(want, A.map(key));
+      if (extra.length) { hit("EXTRA passed bottle", x); hit(`extra after ${kind}`, x); if (extra.some((t) => A.map(key).filter((q) => Math.abs(q - t) <= 30).length > 1)) hit("ZOMBIE: extra within 30 min of another", x); }
+      if (kind === "plus" && gone.length === 1 && forecasts.some((e) => key(e) === gone[0]) && PIN !== "stay") { hit("plus replaced one forecast"); gone = []; }
+      if (gone.length) { hit("LOST a passed bottle", x); hit(`lost after ${kind}`, x); }
+      if (kind === "edit" || kind === "ahead") { const near = d.shown().filter((e) => P(e) && e.startTime > N && Math.abs(e.startTime - T) <= 30); if (T > N && near.length) hit(near.some((e) => cur.some((q) => Math.abs(q.startTime - e.startTime) < 2)) ? "ahead: forecast already there within 30 of moved bottle" : "ahead: NEW forecast within 30 of moved bottle", x); }
+      if (["edit", "plus", "delete"].includes(kind) && T <= N) { const last = passed.at(-1); const lastA = A.at(-1); const touchedAhead = cur.some((e) => e.startTime > N && e.id === delId);
+        if (last && lastA && !touchedAhead && last.id !== editedId && last.id !== delId && key(last) === key(lastA)) { hit("latest bottle untouched"); const f = (es: Event[]) => es.filter((e) => P(e) && e.startTime > N).map(key); const b0 = f(cur), a0 = f(d.shown()); if (minus(b0, a0).length || minus(a0, b0).length) hit("ahead changed though the latest bottle did not", x); } }
+      if (["edit", "delete", "settings"].includes(kind) && delId !== "" || kind === "edit" || kind === "settings") { const f = (es: Event[]) => es.find((e) => P(e) && e.eventKey !== "bottle_dream" && e.startTime > N); const n0 = f(cur), n1 = f(d.shown()); const movedLater = kind === "edit" && T > (key(passed.at(-1)!) ?? 0) - 1; if (n0 && !movedLater && T <= N && editedId !== n0.id) { hit("next bottle checked"); if (!A.some((e) => minus([key(e)], B).length && key(e) !== T) && (!n1 || n1.startTime > n0.startTime + 100)) { const sl = (e: Event) => (e as never as { forecastSlot?: number }).forecastSlot ?? e.startTime; const bd = d.shown().find((e) => e.type === "bedtime"); const why = n1 && sl(n1) === sl(n0) ? "a nap holds it" : bd && bd.startTime <= n0.startTime + 30 ? "bedtime is now before it" : `SKIPPED ${hm(sl(n0))} -> ${n1 ? hm(sl(n1)) : "none"} bed ${bd ? hm(bd.startTime) : "-"}`; hit(`NEXT ${why.startsWith("SK") ? "SKIPPED" : why} after ${kind}`, { ...x, why }); } } }
+      if (kind === "delete" && cur.some((e) => e.startTime > N && e.id === delId)) { hit("deleted a bottle set for later"); const nw = d.shown().filter((e) => P(e) && e.startTime > N && !cur.some((q) => Math.abs(q.startTime - e.startTime) < 2)); const gone1 = cur.find((e) => e.id === delId)!; if (nw.some((e) => Math.abs(e.startTime - gone1.startTime) <= 60)) hit("deleting a bottle set for later put a forecast within 60 of it", x); }
+      if (kind === "delete" && d.shown().some((e) => P(e) && e.startTime > N && d.shown().some((f) => !P(f) && Math.abs(f.startTime - e.startTime) <= 30) && !cur.some((q) => Math.abs(q.startTime - e.startTime) < 2))) hit("ahead: delete put a new forecast within 30 of a bottle", x);
+      if (PHONES && rnd() < 0.5) {
+        // The other phone acts on what it knew before.
+        if (PHONES !== "online" || rnd() < 0.6) d.tick(Math.min(1430, N + 60 + Math.floor(rnd() * 150)));
+        const N2 = d.now(); const h2 = d.shown().find((e) => P(e) && e.startTime > N2 && ((e as never as { forecastSlot?: number }).forecastSlot ?? 9999) <= N2); const sv = d.shown().filter((e) => e.startTime <= N2).map(key); const its = view!; const k2 = pick(["plus", "edit", "delete"]);
+        const seen = [...its.stored.values()].filter((e) => e.type === "bottle"); let w2 = sv; let l2 = ""; const on = PHONES === "online";
+        if (k2 === "plus") { const t = wake + Math.floor(rnd() * (N2 - wake)); if (seen.some((e) => Math.abs(e.startTime - t) < 10)) { continue; } await d.plus(t, its, on); w2 = t <= N2 ? [...sv, t] : sv; l2 = `B plus ${hm(t)}`; }
+        else { const mine = [...seen.filter((e) => e.startTime <= N), ...forecasts.filter((e) => P(e))]; const f = pick(mine) as Doc; if (!f) continue;
+          if (PIN && !on && P(f)) { hit("offline: refused edit or delete of a passed forecast"); continue; }
+          if (k2 === "delete" && !PIN && P(f)) continue;
+          if (k2 === "delete") { const id = !P(f) ? f.id : f.eventKey === "bottle_dream" ? "recorded_bottle_dream" : (f as never as { followsWake?: number }).followsWake !== undefined && PIN ? FIRST : `recorded_bottle_t${key(f)}`; const was = PIN ? pastUnderWake([...d.server.stored.values()], d.server.day).find((e) => e.id === id) : d.server.stored.get(id); await d.del(f, its, on); w2 = was ? minus(sv, [key(was)]) : P(f) && !(PIN && on) ? minus(sv, [key(f)]) : sv; if (f.startTime <= d.now() && (P(f) || f.id.startsWith("recorded_bottle_t"))) { goneF = Math.max(goneF, key(f)); if (key(f) >= wake) tookT = undefined; } l2 = `B delete ${hm(f.startTime)}`; }
+          else { const t = key(f) + pick([-20, 10, 15, 30]); if (t > N2 || t < wake) continue; const id = !P(f) ? f.id : f.eventKey === "bottle_dream" ? "recorded_bottle_dream" : (f as never as { followsWake?: number }).followsWake !== undefined && PIN ? FIRST : `recorded_bottle_t${key(f)}`; const was = PIN ? pastUnderWake([...d.server.stored.values()], d.server.day).find((e) => e.id === id) : d.server.stored.get(id); await d.edit(f, t, its, on); w2 = [...(was ? minus(sv, [key(was)]) : P(f) && !(PIN && on) ? minus(sv, [key(f)]) : sv), t]; l2 = `B edit ${hm(f.startTime)}>${hm(t)}`; } }
+        const a2 = d.shown().filter((e) => e.startTime <= N2).map(key); log.push(`(${hm(N2)}) ${l2}`, fmt(d.shown())); { const bt = /B (?:plus|edit [0-9:]+>)\s*([0-9]+):([0-9]+)/.exec(l2); if (bt) typed.push(+bt[1]! * 60 + +bt[2]!); back("after the second phone saved", a2, [...log], sv); if (k2 === "delete") { const m = minus(sv, a2); if (m.length === 1) gone0.push(m[0]!); } }
+        hit("second phone"); hit(`B did ${k2}`); const y = { log: [...log] };
+        let e2 = minus(a2, w2); if (h2 && e2.length === 1 && Math.abs(e2[0]! - (h2 as never as { forecastSlot: number }).forecastSlot) <= 50) { hit("second phone: a held-back bottle came due"); e2 = []; } let g2 = minus(w2, a2); if (k2 === "plus" && g2.length === 1 && PIN !== "stay") g2 = [];
+        if (e2.length) hit("2 phones: extra", y); if (e2.some((t) => a2.filter((q) => Math.abs(q - t) <= 30).length > 1)) hit("2 phones: ZOMBIE within 30", y); if (g2.length) hit("2 phones: lost", y);
+      }
+      const t1 = Math.min(1430, d.now() + (d.now() < 540 ? 1 + Math.floor(rnd() * 25) : 15 + Math.floor(rnd() * 120))); const b4 = d.shown(); const pb = b4.filter((e) => e.startTime <= d.now()).map(key); const n0 = d.now(); d.tick(t1);
+      const a4 = d.shown().filter((e) => e.startTime <= t1).map(key); hit("ticks"); if (minus(pb, a4).length) hit("CLOCK moved or removed a passed bottle", { log: [...log, `${hm(n0)}>${hm(t1)}`, fmt(d.shown())] });
+    }
+    const live = d.shown(1439).map(key); const hist = d.history(); if (PIN) back("in History", hist, [...log, "HISTORY " + hist.map(hm).join(" ")], d.shown().map(key)); hit("closed"); if (minus(live, hist).length || minus(hist, live).length) hit("History differs from the screen", { log, live: live.map(hm), hist: hist.map(hm) });
+  }
+  writeFileSync(process.env.OUT!, JSON.stringify({ distinct: days.size, c, ex }, null, 1));
+}, 600000);

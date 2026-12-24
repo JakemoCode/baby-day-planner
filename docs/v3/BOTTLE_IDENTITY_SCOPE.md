@@ -1,6 +1,6 @@
 # Which forecast does this feed stand for: scope
 
-**Decision proposed:** stop recomputing the past. Once a forecast bottle's
+**Decided (Jake, 2026-12-23: "go"):** stop recomputing the past. Once a forecast bottle's
 time has passed it is a bottle like any other, stored with its own id.
 Editing it edits that bottle and deleting it removes that bottle. Only
 bottles still ahead are forecast.
@@ -9,7 +9,7 @@ Jake asked "How can a deleted item's time shift if its deleted?"
 (2026-12-23). It can because the app works out every passed forecast again
 whenever any feed changes. Every zombie found so far needs that.
 
-Status: proposal, no code, no open question that blocks. Two readings of
+Status: approved as written, no code yet. PR A is next. Two readings of
 Jake's words are marked in section 8. File and line references are
 main at c58fe79. Clock examples use the default settings: wake 7:00, a
 bottle every 3 hours, forecasts at 7:10, 10:10, 1:10 and 4:10. All counts
@@ -234,7 +234,7 @@ each.
   3 phones, a day left open across midnight, a phone whose clock is wrong,
   and the real database.
 
-The spike, sweep and tests are local files in the main checkout,
+The spike, sweep and tests are in `docs/v3/bottle-identity-spike/`. They were first kept as local files in the main checkout,
 `docs/code-health/fix-bottle-save-id-collision/fixed_past_*.txt`.
 
 ## 5 Behaviours that change
@@ -260,7 +260,7 @@ The spike, sweep and tests are local files in the main checkout,
 |---|---|---|
 | **A. Fix the past** (large) | The step in section 4, `pastFixedUntil`, `nextBottleAt`, `forecastDeletedAt`, `movedFrom`, `passedForecast`, `reforecast` and the save counter. The chain skips fixed time. The server read and the wake rule. The two offline refusals and "This bottle was deleted". Day close uses the step. Dream feed saved as an ordinary bottle. Delete on passed bottles, and "Delete" in place of "Reset" for every bottle. | F73, F92, F97 (bedtime, midday, repeat), F99, F80 for bottles, the dream feed test. The sweep above and section 8 go in as tests. |
 | **B. Pumps and the button** (small) | The step and Delete for pumps. "No activity soon" on the dashboard (F89). | New tests: delete, reload, close the day |
-| **C. Remove the old way** (deletion) | The tag, the bottle half of `realizeForecast.ts`, the absorb, id matching | Nothing new. Everything stays green. |
+| **C. Remove the old way** (deletion) | The tag, the bottle half of `realizeForecast.ts`, the absorb, id matching. Then try removing `reforecast` and `forecastDeletedAt`: each guards one rare wake-time case (a mistyped wake time set back, and a first bottle deleted before the wake time is corrected), and without them a first bottle is simply forecast again. Remove one only if the sweep stays at zero outside those two cases and Jake accepts the simpler behaviour. | Nothing new. Everything stays green. |
 
 - A cannot be split. If the past is fixed but the chain still forecasts
   into it, every bottle shows twice. If "Reset" keeps its name, it deletes

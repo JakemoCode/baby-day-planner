@@ -149,7 +149,13 @@ logged, and the bottles ahead carry on from it.
 **He has a bottle shortly after waking.** He is hungry first
 thing in the morning. If the wake time goes in late, the first
 bottle is not dropped and is not counted as already given: it
-is forecast again as a bottle still to come.
+is forecast again as a bottle still to come. If a feed has been
+logged since he woke, that feed is his first bottle. If a later
+forecast already counts, nothing moves.
+
+**A passed bottle stays put when a nap is logged over it.** The
+app counted it at that time, and it stays there until someone
+edits or deletes it.
 
 **Bottles are numbered by when they happen, not when they were
 logged.** The Nth bottle of the day is simply whatever bottle
