@@ -143,7 +143,10 @@ describe("useTomorrowPlanState (emulator-backed)", () => {
 
     act(() => result.current.removeExtra("extra_1"));
     expect(result.current.status).toBe("changed");
-    await waitFor(async () => expect((await stored())?.pendingEdits?.extras).toEqual([]));
+    // Waiting inside act renders the edit's snapshot, so discard() is not called on older handlers.
+    await act(() =>
+      vi.waitFor(async () => expect((await stored())?.pendingEdits?.extras).toEqual([])),
+    );
 
     await act(() => result.current.discard());
     expect(result.current.status).toBe("confirmed");

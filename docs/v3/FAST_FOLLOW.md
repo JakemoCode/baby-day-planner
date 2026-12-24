@@ -31,7 +31,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F97](./fast-follow/now/f97-zombie-forecast-beside-its-feed.md)
 - [§F99](./fast-follow/now/f99-one-feed-erases-two-forecasts.md)
 - [§F100](./fast-follow/now/f100-logged-dream-feed-stays-dream-feed.md)
-- [§F104](./fast-follow/now/f104-tomorrow-discard-test-fails-intermittently.md)
 
 ## grill/
 
