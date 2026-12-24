@@ -6,6 +6,10 @@ before that PR.
 **Status**: `pending`. Jake chose not to fix it now, because it has not come
 up in real use.
 
+**Bottles are done** (BOTTLE_SPEC §4): a wake time correction no longer
+moves a bottle that has passed, except his first one when it is still to
+come. Naps and pumps still move, as below.
+
 **What**: a forecast whose time has passed is promoted to `recorded` in the
 projection (ADR-0006), but no doc is saved. `editWakeTime` changes
 `Day.wakeTime`, and the next projection counts every unsaved event from the

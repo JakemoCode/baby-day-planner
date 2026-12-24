@@ -25,9 +25,9 @@ grill (see [ADR-0007](docs/adr/0007-uuid-storage-identity-eventkey-slot-role.md)
   **never derived from a renumbering value**. Its form depends on how the event
   is created: a random `<type>_<uuid>` (`newEventId`) for a deliberate single
   action (FAB-add, pump); `recorded_bottle_t<startTime>_<uuid>` for a forecast
-  bottle saved from the drawer; a **deterministic `recorded_bottle_t<startTime>`**
-  for one the day-close freeze writes (so two devices closing the same day
-  converge on one doc); `recorded_<eventKey>` for naps/bedtime
+  bottle saved while it is still ahead; a **deterministic
+  `recorded_bottle_t<startTime>`** for a forecast that has passed (so two
+  devices storing it converge on one doc); `recorded_<eventKey>` for naps/bedtime
   (whose `eventKey`s don't renumber).
 - **`eventKey`** — a **renumberable slot/role label** (`bottle_N`, `nap_N`,
   `recurring_<id>`, `bedtime`, `bottle_dream`) used only for engine semantics:
@@ -62,11 +62,14 @@ the event stays ephemeral — still a `proj_` id, never written to Firestore
 the id). "Behind the Now line" makes an event *look* happened; realizing it
 makes it *be* stored.
 
-Realization is triggered by exactly two things:
+Realization is triggered by three things:
 1. The user **commits a specific detail** to a projection: a drawer
    time/amount edit, end-nap, or log-bottle-now. (Owner-only edits do NOT
    realize; they route to `Day.ownerOverrides` and stay projected.)
-2. **Day-close freeze**: the rollover saves the closing day's remaining
+2. **Any save to the open day** stores the forecast bottles that have
+   passed, where they show, marked `passedForecast` (`fixPast.ts`,
+   BOTTLE_SPEC §4).
+3. **Day-close freeze**: the rollover saves the closing day's remaining
    forecast bottles into history, because a forecast the clock has passed
    counts as having happened (`forecastSnapshotDocs`).
 
@@ -83,13 +86,12 @@ cascade feed — critical calories always get taken. A feed may come **early,
 late, or small** (a small feed shortens the interval, so the next comes sooner),
 or an **extra** feed may happen — but a forecast feed never just "didn't happen."
 
-Consequence: cascade bottles are **edited** (time / amount / owner), never
-deleted-as-skipped. There is **no per-bottle suppression** for cascade feeds —
-the drawer's destructive action is **Reset** (revert to forecast), not Delete.
-A spurious bottle a user removes is a *bug artifact*, not a skip. Deletion is
-reserved for a **FAB-added extra** (a genuine mistake). Dream-feed and recurring
-events keep their own suppressions — those are *optional scheduled* events the
-user turns off, not cascade feeds.
+Consequence: the forecast never drops a feed by itself. A parent can: any
+bottle that has passed, forecast or logged, can be **deleted**, and then it is
+gone for the day and nothing brings it back (Jake, 2026-12-23, `DOMAIN.md` §2).
+The drawer says **Delete** for every bottle. **Reset** is for naps and bedtime.
+A forecast still ahead has no Delete: it moves when something is logged. The
+dream feed and recurring events can be skipped for the day while still ahead.
 
 (This **supersedes** an earlier-in-the-grill "skipped feed (suppression)" entry
 — the suppression mechanism was designed before the domain truth surfaced.)
@@ -307,6 +309,9 @@ window heuristics.
   `dreamFeedEnabled` is true. Lives outside the rhythm chain
   `[wakeTime, forwardCap)` — doesn't consume a cold-start slot, isn't
   subject to the bedtime cap, and isn't renumbered by R5.4.
+- Saved, or stored once it has passed, it becomes an ordinary bottle with its
+  own id. The label is added at render to the first bottle after bedtime, so it
+  goes when bedtime moves past it.
 - Label baked in by R5.5 ("Dream Feed"). The
   [[future-event drawer rule]] still applies — owner is editable on
   the projection; time + amount lock until Now crosses `dreamFeedTime`.
@@ -402,8 +407,11 @@ Shorthand for "a time or amount has been committed to this event AND
 the resulting time is past Now." Only happened-facts promote
 lifecycle to `recorded` or `completed`.
 
-Edit-into-the-future rule: editing a previously-recorded event's time
-*forward* past Now means the user is saying "actually it didn't
-happen yet" — the event reverts to projected + planning intent.
+Edit-into-the-future rule: editing an event's time *forward* past Now
+means "it didn't happen yet". The stored event stays `recorded`, and every
+screen draws it as planned and leaves it out of the totals until its time
+comes. A forecast bottle set for later also stores the time it had
+(`movedFrom`), so nothing is left behind there. (Corrected 2026-12-23: this
+said the event reverts to `projected`, which the code never did.)
 
 Established 2026-05-25 (§F66 grill).

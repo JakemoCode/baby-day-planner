@@ -274,7 +274,7 @@ bedtime.
 ### R3.12 A nap logged from the FAB records into the first projected slot still open at its start
 
 The FAB mints a new slot (`nap_{max+1}`), which the cascade would place
-after every projected nap. `withRealizeTag`
+after every projected nap. `intoFirstProjectedSlot`
 (`src/v3/lib/realizeForecast.ts`) instead gives the saved event the key,
 label and recorded id of the first projected (`proj_`) nap whose end is
 after the nap's start, whether that start is past or ahead of now. A
@@ -486,17 +486,25 @@ feeding cadence even before any bottle has been recorded. The chain
 expected-count target that caps it (§F66 removed the former
 `bottleChain.bottlesPerDay` field; the cascade is purely interval-driven).
 
-**Anchoring with no recorded bottles**: the first placeholder lands at
-`Day.wakeTime + settings.bottleChain.bufferAfterWakeMinutes` (default
-10). Subsequent placeholders cascade at `defaultBottleIntervalMinutes`
-intervals until the next start crosses the time cap. The buffer is what
-avoids the "first bottle exactly at wake time" false-history problem
-from R5.10 while still rendering an actionable forecast from minute one.
+**Anchoring.** The chain starts at `Day.wakeTime +
+settings.bottleChain.bufferAfterWakeMinutes` (default 10), whatever is
+logged. A feed before waking does not delay it: fed at 5:30, woke 7:45,
+the first bottle is the 7:55. From there it lands every interval, and
+starts over from each recorded bottle it reaches (R5.1). A recorded
+bottle never removes a forecast before it (R5.9).
 
-**Anchoring after a recorded bottle**: cascade re-seeds forward from
-the *latest* recorded bottle's startTime per R5.1. Earlier placeholder
-projections survive: a recorded bottle never absorbs an earlier
-forecast slot (R5.9, §F66) unless it carries `realizedForecast` (R5.14).
+**The past is fixed.** Nothing is forecast at or before
+`Day.pastFixedUntil`, the time of the day's last save. That save stored
+the forecasts that had passed as `recorded` docs with `passedForecast`,
+so the chain steps over that time. Three fields bend this:
+
+| Field | Effect on the chain |
+|---|---|
+| `Day.nextBottleAt` | The one bottle that may be forecast in fixed time: a nap held it past its own time, so it has not been given. |
+| `Day.forecastDeletedAt` | His first bottle was deleted before a corrected wake time made it due again. The day goes on from the next one. |
+| `Event.movedFrom` | A forecast set for later. The forecast at its old time, and any up to its new time, give way. |
+
+How a save writes them: [BOTTLE_SPEC §4](./BOTTLE_SPEC.md).
 
 Babies commonly feed more often than any preset cadence; additional
 bottles are added via FAB or via the cascade once recordings start.
@@ -507,40 +515,14 @@ bottles are added via FAB or via the cascade once recordings start.
   morning, leaving the user no visual sense of when the next feeds
   should land.
 
-### R5.14 A bottle that realizes a forecast slot absorbs it
+### ~~R5.14~~ A bottle that realizes a forecast slot absorbs it
 
-DOMAIN.md §2: if the nearest forecast feed falls before or at a logged
-feed's time, within one interval, it yields to the logged feed. If the
-nearest one is still ahead, that one yields instead, and the forecast
-carries on from the logged feed.
-
-A recorded bottle tagged `realizedForecast: true` absorbs the last
-forecast slot before it, if that slot is within one projected interval
-(the default amount's interval). Untagged, the cascade only takes the
-first slot at or after a recorded bottle (R5.1 re-seed), so a slot
-before it stays as a second feed. The drawer decides the tag
-(`withRealizeTag` in `src/v3/lib/realizeForecast.ts`, called from
-`useDrawer`):
-
-| Save | Slot it stands in for | Tagged when |
-|---|---|---|
-| Time-edit of a projected bottle `proj_bottle_t<T>` | the slot at `T` | the new time is later than `T` |
-| Create, `startTime <= now` (logged after the fact, DOMAIN.md §2) | the nearest forecast slot | the bottle just before it in the projection is a `proj_` slot within one interval, and no `proj_` slot after it is closer |
-| Create, `startTime > now` | none | never: a future FAB bottle is an extra (BOTTLE_SPEC §4) |
-| Time-edit of any recorded bottle | the nearest forecast slot in the projection recomputed without the doc | the create rule above holds at the new time, which for a `recorded_bottle_t<T>` doc may be after now (it began as a forecast); otherwise, or with no such projection, it is set to `false` (an update merges, so a deleted key would keep `true`) |
-
-A recorded bottle does not store which slot it stands in for, and its
-`recorded_bottle_t<T>_<uuid>` id (before §F81, `recorded_bottle_t<T>`)
-names the time it was first saved, not a slot.
-Recomputing the projection without the doc brings that slot back.
-
-A slot at or after the new time is taken by the re-seed, so it needs no
-tag, and a tag there would absorb the slot before it as well.
-
-- **Why**: a feed logged after the fact corrects the record (DOMAIN.md
-  §2); it is not an extra.
-- **Edge case it prevents**: a 14:05 bottle logged at 15:30 leaving the
-  13:15 forecast beside it, counted in totals and frozen into history.
+Retired. A save guessed which forecast a feed stood for, and the guess
+went wrong when anything around it changed (F97, F99). Now every save
+stores the passed forecasts first, and an edit changes the bottle it was
+opened on. See R5.11 and [BOTTLE_SPEC §4](./BOTTLE_SPEC.md). The engine
+still reads a stored `realizedForecast: true`, for the day that was open
+when this shipped.
 
 > **R5.12 retired.** The bottle count cap (EDGE_CASES EC-B10b) went
 > with `bottlesPerDay` (R5.8). The number is not reused.

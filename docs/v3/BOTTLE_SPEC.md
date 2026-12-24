@@ -26,7 +26,7 @@ how it shipped is §5.
 > ephemeral projections (`useAutoPromotePersistence` deleted), day-close forecast
 > freeze, chronological owners. #300/#301 were closed superseded; their keepers were
 > extracted onto #303. This doc is now the historical record of *why* the subsystem
-> looks the way it does.
+> looks the way it does, except §4, which is the current behaviour (2026-12-23).
 >
 > **Sequencing constraint (PROVEN — see §8), why it forced one PR:** the flicker fix
 > (`81e2554`) could NOT ship in isolation — on its own it makes the full-day chain
@@ -61,7 +61,7 @@ Two consequences the implementation must honor:
 | **Absorption window** (`anchorAbsorbs`: a recorded feed within one *full interval* claims a projected slot) | FAB-add "moved" 4:10→6:25 | Conflates "the forecast came true" with "an extra feed happened." A feed 135 min from a slot eats it → a skipped feed, which the model forbids. |
 | **Slot eventKey machinery** (`maxRecorded`, `nextFreeSlot`, projected eventKeys = `bottle_{maxRecorded+1}`, frozen recorded keys) | (latent; fed renumber churn) | Post-PR #301 **nothing reads the bottle eventKey number** (owner-by-index → label position, overrides → `bottle_pos_N`, doc id → startTime). It only feeds itself. |
 | **`bottlesPerDay`** | flicker (cold-start cap) | Already retired from the engine (commit `81e2554`); a count-clamp that violates predicts-not-prescribes. Field removal pending. |
-| **Deterministic `recorded_bottle_t<startTime>` id** (PR #301) | — | Solves multi-client auto-promote convergence. **Only needed because projections are auto-persisted concurrently.** Remove that, and the reason for it goes too (see §4). |
+| **Deterministic `recorded_bottle_t<startTime>` id** (PR #301) | — | Solves multi-client auto-promote convergence. **Only needed because projections are auto-persisted concurrently.** Remove that, and the reason for it goes too (see §7). |
 
 ---
 
@@ -78,75 +78,70 @@ Two consequences the implementation must honor:
 3. **Bottle number = chronological position. Pure.** Retire `maxRecorded` /
    `nextFreeSlot` / projected-slot reservation. eventKey stops carrying a number
    for bottles (recorded bottles were targeted to use a uuid like pumps/extras;
-   see §4 — but #303 kept `recorded_bottle_t<startTime>`, see §5/§7).
+   see §7 — but #303 kept `recorded_bottle_t<startTime>`, see §5/§7).
 4. **Retire `bottlesPerDay`** from schema/UI/defaults (engine already ignores it).
 
 ---
 
-## §4 The decision that gates everything: does this supersede PR #301?
+## §4 The past is fixed: what a save does to a bottle
 
-PR #301's `recorded_bottle_t<startTime>` id exists **solely** to make two devices
-auto-promoting the same forecast converge to one doc. If §3.1 lands (projections
-never auto-persist; recorded bottles are created only by **explicit single-user
-actions** — log-feed, FAB-add — plus the day-close snapshot, which only creates missing docs), then:
+Rewritten 2026-12-23. Until then a save guessed which forecast a feed stood
+for (`realizedForecast`, ENGINE_SPEC R5.14, PR #320), and passed forecasts
+were worked out again on every render. Both brought deleted bottles back. The
+design, the evidence and Jake's decisions are in
+[BOTTLE_IDENTITY_SCOPE.md](./BOTTLE_IDENTITY_SCOPE.md).
 
-- Recorded bottles can use a **uuid** (`<type>_<uuid>`), exactly like pumps/extras.
-  One tap = one id; no concurrency; no zombie.
-- The deterministic-startTime id, `recordedIdForEvent`, `isRecordedBottleId`, and
-  the time-edit id-integrity problem (#301 reviewer finding, still open) **all
-  dissolve** — there's nothing to converge and nothing to re-derive.
+**The step.** Every save to an open day first stores the forecast bottles that
+have passed, at the times they show, and then makes its change. After that no
+save can move, bring back or add a bottle in the past. `applyChange`
+(`src/v3/lib/fixPast.ts`) is the step, and `saveDay`
+(`src/v3/repositories/daySave.ts`) runs it in one transaction. Logging, editing
+and deleting an event, the wake time, skips, settings and removing duplicate nap
+docs all go through it. `everyWriteTakesTheStep.test.ts` fails when a new write
+does not. Closing the day uses the same step, so History holds what the screen
+showed.
 
-**DECIDED (2026-06-02): supersede #301.** The zombie is killed by §3.1 (no
-persist-on-view → recorded bottles are uuids), not by the startTime-id — which
-scenario C proves is fragile under time-edits. **But #301 is a mix; don't close it
-blind:**
+**What each action does.**
 
-| #301 contains | Disposition |
+| Action | Result |
 |---|---|
-| Flicker fix `81e2554` (cold-start fills to cap) | **KEEP** — survives the collapse |
-| R12.6 owner-by-index → chronological position | **KEEP** — correct, coupled to the full-day cascade |
-| R12.10 / `setOwnerOverride` → `bottle_pos_N` positional | **KEEP** — projected-bottle overrides still apply |
-| `recorded_bottle_t<startTime>` id, `recordedIdForEvent`, `isRecordedBottleId`, drawer/persist id wiring | **DROP** — superseded by uuid + no-persist-on-view |
+| + (a new bottle) | Adds. It never replaces a passed forecast. Forecasts ahead carry on from it. |
+| Edit a passed forecast | That bottle moves to the time and amount typed. |
+| Move a forecast to later | It keeps `movedFrom`. The forecast at its old time, and any up to its new time, give way. It stays `recorded`. |
+| Delete a bottle | It is gone for the day, and no passed bottle moves or returns. Deleting the latest feed can change the bottles ahead. |
+| Correct the wake time | His first bottle is forecast again as one still to come. If a feed was logged since he woke, that is his first. If a later forecast counts already, nothing moves. |
 
-So "supersede #301" = **extract the keepers onto the rebuild, drop the doc-id
-machinery, close the PR.** Per "no silent behavior drops," the keepers must land,
-not vanish with the PR.
+**What is stored.**
 
-**Logged-feed semantics — DECIDED (2026-06-02): a FAB-add is an intentional
-*extra*.** The user could have time-edited a forecast bottle (less work) but chose
-to FAB-add (more work) — trust that signal. So **the action disambiguates intent:**
-drawer time-edit on a projection = *realize/relocate* that forecast slot; FAB-add =
-a distinct extra feed that **inserts and never deletes a forecast** (PR A).
+| Field | Meaning |
+|---|---|
+| `Day.pastFixedUntil` | The time of the last save. The chain forecasts nothing at or before it. |
+| `Day.nextBottleAt` | The next bottle's own time, before a nap nudged it. |
+| `Day.forecastDeletedAt` | The latest forecast time a parent deleted. |
+| `Day.saveCount` | Raised by every save, so two phones' saves cannot cross. |
+| `Event.passedForecast` | A forecast that passed and nobody has touched. The 10-minute check skips it. |
+| `Event.reforecast` | A corrected wake time took this bottle. It counts as gone, and setting the wake time back returns it. |
+| `Event.movedFrom` | The time a forecast had before it was moved to later. |
 
-> **Implemented (2026-06-02).** The §F66 rebuild (`#303`) shipped the FAB-add =
-> extra half (no-absorption) but not the realize/relocate half — editing a forecast
-> bottle to a *later* time spawned a duplicate. Closed by tagging the recorded doc
-> `realizedForecast: true` at the write path (`useDrawer`) when a projection is
-> edited; the cascade absorbs the one imminent slot that tag realized. FAB-add stays
-> untagged. See `Event.realizedForecast`, `bottles.ts` (R5 realize branch).
-> Known gap (no sane edit path reaches it): a forecast moved >1 interval strands its
-> old slot — identity-based absorption tracked in §F73.
+**Two phones.** The transaction reads the Day doc and then the day's events from
+the server, never from the phone's own copy. A save that lands in between raises
+`saveCount`, so the transaction starts over. A stored passed forecast has the id
+`recorded_bottle_t<T>`, so both phones edit the same doc. An edit of a bottle the
+other phone deleted is refused with "This bottle was deleted".
 
-**Revised (Jake, 2026-11-05): a FAB bottle logged after the fact realizes its slot.**
-A bottle created with `startTime <= now` (typed in later from the daycare app) is
-the household correcting the record, not an extra (DOMAIN.md §2). If the nearest
-forecast feed falls before or at that time, within one interval, it yields to the
-logged feed: the doc is tagged `realizedForecast` and the cascade absorbs that slot
-(a slot exactly at the time is taken by the re-seed, untagged). If the nearest one
-is still ahead, that one yields instead: the R5.1 re-seed takes it untagged, and the
-forecast carries on from the logged feed. A FAB bottle with a future time stays an
-extra and never realizes a slot. The tag is only set when the slot is earlier than
-the new time, for projection edits and recorded-bottle time-edits too: a tag on an
-earlier move made the cascade absorb the previous slot as well. A recorded bottle's
-time-edit finds its slot by recomputing the projection without it, since its id
-names the time it was first saved. Full rule: ENGINE_SPEC §R5.14.
+**No connection.** Adding, or editing a stored bottle, naps, bedtime, skips and
+settings are sent later, without the step. Three things are refused with "No
+connection, try again": editing a passed forecast that has no doc yet, deleting
+any bottle, and the wake time. A forecast that passes while a phone is offline
+can still be worked out again when its save arrives.
 
-Retroactive bottles also exposed three identity bugs, fixed with R5.14:
-- The drawer's 10-minute duplicate check skips `proj_` neighbours. Past forecast
-  slots render as recorded (evaluator auto-promote) but nobody logged them.
-- `eventKey` dedupe (`renderProjection`, `reconcileDuplicateEventDocs`) skips
-  bottles. Each client computes `bottle_{max+1}` from its own view, so two real
-  feeds can share a key; bottle identity is the doc id (ADR-0007).
+**The dream feed** is saved as an ordinary bottle with its own id. The label
+"Dream Feed" is added at render to the first bottle after bedtime, so it follows
+bedtime.
+
+Two rules from before still hold. The 10-minute check compares logged bottles
+only. Duplicate `eventKey`s are not merged for bottles, because each phone
+computes `bottle_{max+1}` from its own view (ADR-0007).
 
 ---
 
@@ -164,7 +159,7 @@ What #303 delivered, against the planned steps:
 
 | Planned step | Disposition in #303 |
 |---|---|
-| PR-K — keepers (flicker `81e2554`, R12.6 chronological owners, R12.10 positional overrides) + FAB-add fix | **Landed.** Keepers extracted; absorption *removed entirely* (stronger than the planned "narrow the window" — see §4 / the no-absorption decision). |
+| PR-K — keepers (flicker `81e2554`, R12.6 chronological owners, R12.10 positional overrides) + FAB-add fix | **Landed.** Keepers extracted; absorption *removed entirely* (stronger than the planned "narrow the window"). |
 | PR-B — no persist-on-view; ephemeral projections; day-close snapshot; recorded bottles → uuid | **Landed**, with one deviation: recorded *bottles* kept the deterministic `recorded_bottle_t<startTime>` id (`recordedIdForEvent`/`isRecordedBottleId` retained) rather than moving to uuid. The zombie/flicker root was killed by deleting `useAutoPromotePersistence` (projections never persist on view); the day-close `forecastSnapshotDocs` freeze is the single moment history is written. The uuid migration was judged unnecessary once persist-on-view was gone. |
 | PR-D — retire `bottlesPerDay` | **Deferred.** Engine already ignores it (`81e2554`); schema/UI field removal is still pending as a mechanical fast-follow. |
 
@@ -185,23 +180,13 @@ What #303 delivered, against the planned steps:
 - ~~Day-close snapshot: which device writes it / what triggers archival.~~ Written by
   the rollover (`rolloverToToday`), in the transaction that archives the day, from the
   day's events as the server holds them. Bottle docs are created only when absent: a
-  moved `recorded_bottle_t<T>` keeps its id and must not be overwritten. The dream feed
-  is not saved. A day that never opened has no forecast to save.
-- **Revised (§F81): a saved forecast bottle gets its own id**, `recorded_bottle_t<T>_<uuid>`,
-  as §4 decided. A moved feed keeps its id, so an id made from the time alone could replace
-  another feed, and a check for that fails on a phone that has not synced. `docIdForSave`
-  (`eventConventions.ts`) is the one rule for the id a drawer or End nap save writes. The
-  day-close freeze still writes `recorded_bottle_t<T>`, so phones closing a day converge,
-  and it skips a forecast time that a saved forecast bottle on the day was first saved at.
-  Known gap, older than §F81: that time is not always the feed's own forecast, and a FAB
-  bottle's id has no time, so a corrected feed can be in History twice, or a forecast nobody
-  logged can be missing from it.
-  The cost is a feed stored twice, where one copy used to replace the other, in two cases:
-  two phones save the same forecast before either hears from the other, or a phone saves a
-  forecast at its own time and that save reaches the server after another phone closed the
-  day and froze it. While the day is open a copy can be deleted from the timeline. In
-  History, which is read-only, it stays. A replaced feed could not be recovered at all.
-  Once synced, the drawer refuses the second save (within 10 minutes of a logged bottle).
+  moved `recorded_bottle_t<T>` keeps its id and must not be overwritten. A dream feed
+  that passed is saved too (§4). A day that never opened has no forecast to save.
+- **Revised (§F81, then §4): a bottle's id is not its time.** A forecast saved while still
+  ahead gets `recorded_bottle_t<T>_<uuid>`, because a moved feed keeps its id and a later one
+  could otherwise replace it. A passed forecast is stored as `recorded_bottle_t<T>`, so two
+  phones store the same doc. `docIdForSave` (`eventConventions.ts`) picks the id. Two phones
+  that save the same forecast while it is ahead store two bottles, and either can be deleted.
 - ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
   recompute every render; the cascade is idempotent. Projections never persist
   except the one day-close freeze.

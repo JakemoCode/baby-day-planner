@@ -86,10 +86,14 @@ value** (`eventKey`/`bottle_N`). `eventKey` and the doc `id` are separate roles.
    renumbering `eventKey`; owner-by-index (R12.6) maps by **chronological
    position** (matching the spec + DOMAIN §2), not the eventKey slot.
 
-5. **No skip/suppression for cascade feeds.** A baby never skips a feed (it
-   moves, shrinks, or an extra appears — Jake, §F66 grill), so there is no
-   "didn't happen" deletion. Cascade bottles are *edited*, never suppressed.
-   (Dream-feed/recurring keep their own suppressions — optional scheduled events.)
+5. **No skip/suppression for cascade feeds.** *Reversed 2026-12-23.* It said a
+   baby never skips a feed, so cascade bottles are edited and never deleted. Jake
+   wants any bottle that has passed to be deletable, a forecast included, and gone
+   for the day (`DOMAIN.md` §2). The drawer says "Delete", not "Reset". No
+   suppression list is needed: the save that deletes a passed forecast stores it
+   first, and nothing is forecast again in time already passed
+   ([BOTTLE_SPEC §4](../v3/BOTTLE_SPEC.md)). A forecast still ahead cannot be
+   deleted. The saved dream feed is an ordinary bottle with its own id.
 
 ## Consequences
 
