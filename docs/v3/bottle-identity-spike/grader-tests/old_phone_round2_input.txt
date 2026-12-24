@@ -1,0 +1,7 @@
+default day, one save at each minute from 7:11 AM to 8:00 PM: a bottle lost for 55 minutes, 16:10 to 17:04
+random no-change save, then the clock to 8:00 PM: fewer bottles on 108 of 3000 days
+16:48 7:10p 10:10p 13:10p 17:05p -> 7:10L 10:10L 13:10L
+11:39 7:10p 11:45p 15:45p -> 7:10L 15:10p
+12:08 7:40p 12:15p 16:15p -> 7:40L 15:40p
+15:59 6:40p 9:40p 12:40p 16:35p -> 6:40L 9:40L 12:40L
+[{"id":"recorded_bottle_t430","dayId":"d","eventKey":"bottle_1","type":"bottle","kind":"instant","startTime":430,"label":"Bottle 1","hasPutdown":false,"owner":{"slot":"none"},"lifecycle":{"state":"recorded","annotatedAt":430},"amountOz":6,"passedForecast":true},{"id":"recorded_bottle_t790","dayId":"d","eventKey":"bottle_3","type":"bottle","kind":"instant","startTime":790,"label":"Bottle 3","hasPutdown":false,"owner":{"slot":"none"},"lifecycle":{"state":"recorded","annotatedAt":790},"amountOz":6,"passedForecast":true}]
