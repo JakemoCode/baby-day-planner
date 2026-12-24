@@ -555,3 +555,47 @@ describe("History numbers the bottles as the screen did", () => {
     expect(day.historyLabels().at(-1)).toBe("22:00 Dream Feed");
   });
 });
+
+describe("what a stored bottle is taken for", () => {
+  it("a bottle once saved at 12:00 and corrected to 9:00 does not take the 12:00 forecast's place", async () => {
+    const day = openDay({ now: at(9) });
+    await day.edit(at(10, 10), at(12));
+    await day.edit(at(12), at(9));
+    day.tick(at(12, 30));
+    expect(day.past()).toBe("7:10 9:00 12:00");
+    day.touch();
+    expect(day.past()).toBe("7:10 9:00 12:00");
+    await day.edit(at(12), at(12, 5));
+    expect(day.past()).toBe("7:10 9:00 12:05");
+  });
+
+  it("bedtime corrected to 19:05 at 19:30: the 19:10 nobody touched is not the dream feed", () => {
+    const day = openDay({ now: at(19, 30), seeds: [bedtimeAt(at(19, 45))], settings: dream });
+    day.bed(at(19, 5));
+    expect([day.past(), day.ahead()]).toEqual(["7:10 10:10 13:10 16:10 19:10", "22:00"]);
+    expect([day.label(at(19, 10)), day.label(at(22))]).toEqual(["Bottle 5", "Dream Feed"]);
+    day.tick(at(22, 30));
+    day.touch();
+    expect([day.label(at(19, 10)), day.label(at(22))]).toEqual(["Bottle 5", "Dream Feed"]);
+  });
+
+  it.each([
+    ["moved to 21:00", at(21), undefined, "16:05 19:05 21:00"],
+    ["given a new amount", at(20, 30), 3, "16:05 19:05 20:30"],
+  ])("the dream feed %s leaves the ordinary 19:05", async (_what, to, oz, ahead) => {
+    const settings = { dreamFeedEnabled: true, dreamFeedTime: at(20, 30) };
+    const day = openDay({ now: at(15), seeds: [bedtimeAt(at(20))], settings });
+    await day.edit(at(20, 30), to, undefined, oz);
+    expect(day.ahead()).toBe(ahead);
+  });
+
+  it("the 13:10 opened at 13:05 is saved at 13:12, though the other phone's 10:20 had moved it", async () => {
+    const day = openDay({ now: at(13, 5) });
+    const screen = day.phone();
+    const source = day.bottles().find((e) => e.startTime === at(13, 10))!;
+    await day.plus(at(10, 20));
+    day.tick(at(13, 12));
+    await day.edit(source, at(13, 12), screen);
+    expect([day.past(), day.ahead()]).toEqual(["7:10 10:10 10:20 13:12", "16:05"]);
+  });
+});

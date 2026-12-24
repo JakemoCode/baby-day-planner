@@ -348,6 +348,17 @@ describe("no connection (row 10)", () => {
     expect(await stored()).toBe("");
   });
 
+  it("the same edit just after midnight, on last night's day, is refused too", async () => {
+    const source = await bottleAt(at(10, 10));
+    await watching();
+    await offline();
+    vi.setSystemTime(new Date(2026, 4, 9, 0, 0, 20));
+    const edited = { ...plus(at(10)), id: "recorded_bottle_t610_a" };
+    await expect(saveEvent(db, CHILD, edited, source)).rejects.toThrow("No connection, try again");
+    await online();
+    expect(await stored()).toBe("");
+  });
+
   it.each([
     ["logged", "bottle_540"],
     ["passed, with no doc", "recorded_bottle_t610"],

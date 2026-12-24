@@ -1,0 +1,39 @@
+/**
+ * The day that is open when `movedFrom` ships can hold a forecast the version before moved to
+ * later: tagged `realizedForecast`, with no `movedFrom`. Editing it must not bring back the
+ * forecast it replaced (BOTTLE_IDENTITY_SCOPE.md §7).
+ */
+
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { at, openDay } from "./bottleDay";
+import { aRecordedBottle } from "./factories";
+
+beforeAll(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+afterAll(() => void vi.useRealTimers());
+
+/** The 4:05 PM forecast, moved to 6:00 PM by the version before. */
+const movedByOldVersion = () =>
+  aRecordedBottle({
+    id: `recorded_bottle_t${at(18)}_11111111-1111-4111-8111-111111111111`,
+    start: at(18),
+    realizedForecast: true,
+  });
+
+it("correcting only the amount leaves the bottles ahead as they were", async () => {
+  const day = openDay({ now: at(14), seeds: [movedByOldVersion()] });
+  expect(day.ahead()).toBe("18:00");
+  await day.edit(at(18), at(18), undefined, 4);
+  expect(day.ahead(), "the 16:05 it replaced came back").toBe("18:00");
+});
+
+it("the forecast it replaced does not reach History", async () => {
+  // No afternoon nap, so nothing nudges the forecast when its time comes.
+  const day = openDay({ now: at(14), seeds: [movedByOldVersion()] });
+  for (const n of [1, 2, 3, 4, 5, 6]) day.skipNap(n);
+  day.bed(at(19, 30));
+  expect(day.ahead(), "before the edit").toBe("18:00");
+  await day.edit(at(18), at(18), undefined, 4);
+  day.tick(at(16, 30));
+  day.touch();
+  expect(day.historyShown(), "after the edit").toBe("7:10 10:10 13:10 18:00");
+});

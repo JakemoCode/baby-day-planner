@@ -50,10 +50,36 @@ it("shows a typed value at once, and through an older one arriving from the serv
     await last;
   });
   act(() => server.deliver(every(21)));
-  act(() => void vi.advanceTimersByTime(2000));
   expect(form.shown()).toBe(21);
   act(() => server.deliver(every(150)));
   expect(form.shown(), "the other phone's change").toBe(150);
+});
+
+it("keeps a typed value through the other phone's change, until its own save lands", async () => {
+  const form = openForm();
+  const saved = form.save(21);
+  act(() => server.deliver(every(150)));
+  expect(form.shown()).toBe(21);
+  await act(async () => {
+    server.saves[0]!.land();
+    await saved;
+  });
+  act(() => server.deliver(every(21)));
+  expect(form.shown()).toBe(21);
+});
+
+it("takes the other phone's change when it matches an earlier save of this phone's", async () => {
+  const form = openForm();
+  const first = form.save(2);
+  const last = form.save(21);
+  act(() => server.deliver(every(2)));
+  act(() => server.deliver(every(21)));
+  await act(async () => {
+    server.saves.forEach((s) => s.land());
+    await Promise.all([first, last]);
+  });
+  act(() => server.deliver(every(2)));
+  expect(form.shown()).toBe(2);
 });
 
 it("goes back to the stored value when the save is refused", async () => {
@@ -64,4 +90,21 @@ it("goes back to the stored value when the save is refused", async () => {
     await expect(saved).rejects.toThrow("denied");
   });
   expect(form.shown()).toBe(180);
+});
+
+it("keeps a saved value while its snapshot is still on its way", async () => {
+  const form = openForm();
+  const first = form.save(2);
+  const last = form.save(21);
+  await act(async () => {
+    server.saves.forEach((s) => s.land());
+    await Promise.all([first, last]);
+  });
+  act(() => void vi.advanceTimersByTime(5000));
+  expect(form.shown()).toBe(21);
+  act(() => server.deliver(every(2)));
+  expect(form.shown(), "the first save's snapshot").toBe(21);
+  act(() => server.deliver(every(21)));
+  act(() => server.deliver(every(150)));
+  expect(form.shown(), "the other phone's change").toBe(150);
 });

@@ -5,6 +5,7 @@ import { NO_OWNER, type Day, type Event } from "../schemas";
 import { aDay, aSettings } from "../__tests__/factories";
 
 const saveEvent = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
+const deleteEvent = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
 const deliver = vi.hoisted((): Record<string, (events: Event[]) => void> => ({}));
 const stored = vi.hoisted(() => ({ day: null as Day | null, settings: true }));
 const rollover = vi.hoisted(() => ({ result: {} as { done: boolean; error?: Error } }));
@@ -12,7 +13,7 @@ const rollover = vi.hoisted(() => ({ result: {} as { done: boolean; error?: Erro
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
 vi.mock("../repositories/events", () => ({
   saveEvent,
-  deleteEvent: vi.fn(async () => {}),
+  deleteEvent,
   watchEvents: (_db: unknown, _child: string, dayId: string, cb: (events: Event[]) => void) => {
     deliver[dayId] = cb;
     return () => {};
@@ -81,6 +82,27 @@ describe("the next morning, before the rollover lands", () => {
     rerender();
     expect(result.current.day?.id).toBe("day-20");
     expect(result.current.drawer.open).toBe(false);
+  });
+
+  it("deletes a passed bottle of the day on screen just after midnight", async () => {
+    const { result } = renderHook(() => useDayPageState({} as Firestore, "child-1"));
+    const bottle = result.current.projected.find((e) => e.type === "bottle")!;
+    act(() => result.current.openEdit(bottle));
+    vi.setSystemTime(new Date(2026, 11, 20, 0, 0, 20));
+    await act(() => result.current.onDelete(bottle));
+    expect(deleteEvent).toHaveBeenCalledWith(
+      expect.anything(),
+      "child-1",
+      "day-19",
+      "recorded_bottle_t430",
+    );
+  });
+
+  it("shows nothing as passed on a day that is ahead of this phone's date", () => {
+    stored.day = aDay({ id: "day-20", date: "2026-12-20", wakeTime: 420 });
+    const { result } = renderHook(() => useDayPageState({} as Firestore, "child-1"));
+    const bottles = result.current.projected.filter((e) => e.type === "bottle");
+    expect(new Set(bottles.map((e) => e.lifecycle.state))).toEqual(new Set(["projected"]));
   });
 
   it("offers nothing of yesterday's while today's events are still arriving", () => {
