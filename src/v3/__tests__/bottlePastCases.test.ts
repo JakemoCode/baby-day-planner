@@ -273,12 +273,13 @@ describe("a nap holds the next bottle back", () => {
     expect(day.past()).toBe("7:10 10:10 13:10 16:20");
   });
 
-  it("and deleting that + gives it back", async () => {
+  // Row 9: its own time, 16:10, has passed.
+  it("and deleting that + does not bring it back", async () => {
     const day = openDay({ now: at(16, 40) });
     await day.plus(at(16, 20));
     await day.del(at(16, 20));
     day.tick(at(18, 20));
-    expect(day.past()).toBe("7:10 10:10 13:10 16:10");
+    expect(day.past()).toBe("7:10 10:10 13:10");
   });
 
   it("the 13:10 deleted at 16:30 leaves the 16:10", async () => {

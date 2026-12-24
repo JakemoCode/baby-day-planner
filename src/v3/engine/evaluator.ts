@@ -178,6 +178,7 @@ function shallowEventEqual(a: Event, b: Event): boolean {
     a.type === b.type &&
     a.kind === b.kind &&
     a.startTime === b.startTime &&
+    a.forecastSlot === b.forecastSlot &&
     a.endTime === b.endTime &&
     a.label === b.label &&
     a.amountOz === b.amountOz &&

@@ -29,6 +29,9 @@ export const isWakeWindow = hasType("wake_window");
 export const isBedtime = hasType("bedtime");
 export const isBottle = hasType("bottle");
 
+/** The events that count. A bottle that a late wake time took does not (`reforecast`). */
+export const standing = (stored: Event[]): Event[] => stored.filter((e) => !e.reforecast);
+
 // ---------------------------------------------------------------------------
 // Event construction
 // ---------------------------------------------------------------------------

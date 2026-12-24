@@ -69,7 +69,9 @@ export function withRealizeTag(input: RealizeTagInput): Event {
  * is that slot and order follows the clock; one later than every projected slot is the
  * new slot the FAB minted.
  */
-function intoFirstProjectedSlot(input: RealizeTagInput): Event {
+export function intoFirstProjectedSlot(
+  input: Pick<RealizeTagInput, "saved" | "projection">,
+): Event {
   const { saved, projection } = input;
   const slot = projection
     .filter((e) => e.type === "nap" && isEngineEmittedId(e.id) && !isRenderSynthetic(e))

@@ -89,12 +89,22 @@ const RuleSequentialBottleCascade: Rule = {
   produces: (events, ctx) => projectBottleChain(events, ctx),
 };
 
+/** `at` is where the forecast shows, `slot` where the chain put it before a nap moved it. */
+type Slot = { at: number; slot: number };
+
+/** R5.11: when the first bottle is due. A feed before waking does not delay it (DOMAIN.md §2). */
+export function firstBottleAt(day: Context["day"], settings: Context["settings"]): number {
+  return day.wakeTime! + settings.bottleChain.bufferAfterWakeMinutes;
+}
+
 type CascadeInputs = {
   wakeTime: number;
   cap: number;
   seedTime: number;
   /** Recorded chain bottles in [wakeTime, cap), sorted ascending. */
   anchors: Event[];
+  /** Forecasts moved later, including past bedtime. */
+  moved: Event[];
   snap: (proposed: number) => number;
 };
 
@@ -103,9 +113,6 @@ function bottleCascadeInputs(events: Event[], ctx: Context): CascadeInputs | nul
   const wakeTime = ctx.day.wakeTime;
   if (wakeTime === undefined) return null;
   const cap = forwardCapFor(events);
-  const wakeBuffer = wakeTime + ctx.settings.bottleChain.bufferAfterWakeMinutes;
-  const defaultInterval = ctx.settings.defaultBottleIntervalMinutes;
-  const rules = ctx.settings.bottleIntervalRules;
   const regions = napRegions(events);
 
   const snap = (proposed: number) =>
@@ -128,36 +135,19 @@ function bottleCascadeInputs(events: Event[], ctx: Context): CascadeInputs | nul
     )
     .sort((a, b) => a.startTime - b.startTime);
 
-  // Overnight-near-wake guard (§F54): if an overnight bottle's forward interval
-  // extends past wake+buffer, seed the cascade from that later time instead.
-  const overnight = events
-    .filter((b) => isBottle(b) && !isProjected(b) && b.startTime < wakeTime)
-    .sort((a, b) => a.startTime - b.startTime)
-    .at(-1);
-  const overnightSeed =
-    overnight !== undefined
-      ? overnight.startTime + intervalForAmount(rules, overnight.amountOz, defaultInterval)
-      : undefined;
-  const seedTime =
-    overnightSeed !== undefined && overnightSeed > wakeBuffer ? overnightSeed : wakeBuffer;
-
-  return { wakeTime, cap, seedTime, anchors, snap };
+  const seedTime = firstBottleAt(ctx.day, ctx.settings);
+  const moved = events.filter((b) => isBottle(b) && !isProjected(b) && b.movedFrom !== undefined);
+  return { wakeTime, cap, seedTime, anchors, moved, snap };
 }
 
 /**
- * Full-day projected bottle TIMES: walk wake+buffer → cap at cadence. When the
- * cursor reaches a recorded bottle, the cascade RE-SEEDS forward from it (R5.1).
- * An untagged recorded bottle (a future FAB-add extra) never absorbs an earlier
- * forecast slot (ENGINE_SPEC §R5.1/5.9): it re-cascades the forecast forward and
- * earlier slots survive. A bottle tagged `realizedForecast` (R5.14: a forecast moved
- * later, or a bottle logged after the fact) absorbs the slot just before it, so the
- * feed replaces that slot instead of sitting beside it. Recorded anchors are
- * NOT returned — only projection times. Deterministic in (anchors, settings) ⇒
- * idempotent across evaluator passes. Fills the whole day to the time cap (no
- * count cap), so morning forecasts survive a later recorded bottle (§F66, no persist-on-view).
+ * The forecast bottle times for the whole day: wake + buffer, then every interval up to the cap,
+ * starting over from each recorded bottle it reaches (R5.1). Nothing is placed at or before
+ * `day.pastFixedUntil`, except the next bottle: it has not been given, so it is kept even when a
+ * nap has held it past its own time.
  */
-function computeBottleProjectionTimes(inputs: CascadeInputs, ctx: Context): number[] {
-  const { wakeTime, cap, seedTime, anchors, snap } = inputs;
+function computeBottleProjectionTimes(inputs: CascadeInputs, ctx: Context): Slot[] {
+  const { wakeTime, cap, seedTime, anchors, moved, snap } = inputs;
   const defaultInterval = ctx.settings.defaultBottleIntervalMinutes;
   const rules = ctx.settings.bottleIntervalRules;
   const projInterval = forecastIntervalMinutes(ctx.settings);
@@ -168,8 +158,14 @@ function computeBottleProjectionTimes(inputs: CascadeInputs, ctx: Context): numb
   const anchorReached = (t: number, anchor: Event | undefined): boolean =>
     anchor !== undefined && anchor.startTime <= t;
 
-  const times: number[] = [];
-  let cursor = seedTime;
+  const fixedUntil = ctx.day.pastFixedUntil ?? -1;
+  const kept = ctx.day.nextBottleAt;
+  const given = anchors.some((a) => a.startTime >= (kept ?? 0) && a.startTime <= fixedUntil);
+  const next = given ? undefined : kept;
+  const times: Slot[] = [];
+  // The first bottle was deleted before its time came round again: the day goes on from the next one.
+  const firstDeleted = seedTime > fixedUntil && (ctx.day.forecastDeletedAt ?? -1) >= wakeTime;
+  let cursor = firstDeleted ? Math.max(seedTime, next ?? 0) : seedTime;
   let anchorIdx = 0;
   let lastPlaced = wakeTime - 1;
   // Re-seed the cascade forward from a consumed anchor (re-flow at its amount's interval).
@@ -184,19 +180,34 @@ function computeBottleProjectionTimes(inputs: CascadeInputs, ctx: Context): numb
       consume(anchor!);
       continue;
     }
-    const placed = snap(cursor);
+    // The past is fixed: step over it. Nothing from the next bottle's own time on has happened yet.
+    if (cursor <= fixedUntil && !(next !== undefined && cursor >= next)) {
+      cursor = next ?? cursor + projInterval;
+      continue;
+    }
+    const nudged = snap(cursor);
+    const placed = cursor > fixedUntil && nudged <= fixedUntil ? cursor : nudged;
     if (placed >= cap || placed < wakeTime || placed <= lastPlaced) break;
     if (anchorReached(placed, anchor)) {
       consume(anchor!);
       continue;
     }
-    // R5.14 realize: absorb the slot a realized bottle stands in for (the one just
-    // before it), instead of re-emitting it beside the feed.
+    // Tagged by the version before `movedFrom`. Still on the day that was open when it shipped.
     if (anchor?.realizedForecast === true && placed >= anchor.startTime - projInterval) {
       consume(anchor);
       continue;
     }
-    times.push(placed);
+    // A forecast moved later: its own slot, and any up to its new time, give way.
+    const over = moved.find(
+      (b) => placed > b.movedFrom! - projInterval / 2 && placed < b.startTime,
+    );
+    if (over) {
+      cursor = over.startTime;
+      if (anchorReached(cursor, anchor)) continue;
+      cursor += intervalForAmount(rules, over.amountOz, defaultInterval);
+      continue;
+    }
+    times.push({ at: placed, slot: cursor });
     lastPlaced = placed;
     cursor = placed + projInterval;
   }
@@ -220,13 +231,12 @@ function canCascade(events: Event[], ctx: Context): boolean {
       (b.startTime < wakeTime || b.startTime >= cap),
   );
   if (hasStale) return true;
-  const want = computeBottleProjectionTimes(inputs, ctx).sort((a, b) => a - b);
+  const want = computeBottleProjectionTimes(inputs, ctx).sort((a, b) => a.at - b.at);
   const current = events
     .filter((b) => isBottle(b) && isProjected(b) && !isDreamFeed(b))
-    .map((b) => b.startTime)
-    .sort((a, b) => a - b);
+    .sort((a, b) => a.startTime - b.startTime);
   if (current.length !== want.length) return true;
-  return current.some((t, i) => t !== want[i]);
+  return current.some((b, i) => b.startTime !== want[i]!.at || b.forecastSlot !== want[i]!.slot);
 }
 
 function projectBottleChain(events: Event[], ctx: Context): Event[] {
@@ -245,7 +255,10 @@ function projectBottleChain(events: Event[], ctx: Context): Event[] {
   }, 0);
   let nextIndex = maxIndex + 1;
 
-  const projections = times.map((t) => buildProjectedBottle(ctx, nextIndex++, t));
+  const projections = times.map((t) => ({
+    ...buildProjectedBottle(ctx, nextIndex++, t.at),
+    forecastSlot: t.slot,
+  }));
   return [...kept, ...projections];
 }
 
@@ -354,6 +367,7 @@ const RuleDreamFeedEmit: Rule = {
     if (ctx.day.suppressedDreamFeed) return false; // drawer "delete" writes this field
     if (events.some((e) => isBottle(e) && isDreamFeed(e))) return false;
     if (hasRecordedPostBedtimeBottle(events)) return false;
+    if (ctx.settings.dreamFeedTime <= (ctx.day.pastFixedUntil ?? -1)) return false; // stored, or deleted
     return true;
   },
   produces: (events, ctx) => [...events, buildProjectedDreamFeed(ctx, ctx.settings.dreamFeedTime)],

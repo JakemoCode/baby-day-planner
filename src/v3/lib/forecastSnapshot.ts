@@ -26,7 +26,8 @@ export function forecastSnapshotDocs(projected: Event[], closingDayId: string): 
   return (
     projected
       .filter((e) => e.type === "bottle" && isEngineEmittedId(e.id) && !isDreamFeed(e))
-      // An interval can hold half a minute, and the rules refuse a fractional start time.
+      // A day opened before settings were whole minutes can still hold a decimal wake time, and
+      // the rules refuse a fractional start time.
       .map((e) => ({ ...e, startTime: Math.round(e.startTime) }))
       .map((e) => ({
         ...e,

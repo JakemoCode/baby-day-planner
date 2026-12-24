@@ -9,7 +9,8 @@
 import { useState } from "react";
 import type { Event } from "../schemas";
 import { docIdForSave, isEngineEmittedId, ownerOverrideKeyFor } from "../lib/eventConventions";
-import { withRealizeTag } from "../lib/realizeForecast";
+import { bottleToStore, passedForecastId } from "../lib/fixPast";
+import { intoFirstProjectedSlot } from "../lib/realizeForecast";
 import { withoutDreamFeedLabel } from "../ui/dreamFeedLabel";
 import { currentLocalMinutes } from "../ui/time";
 
@@ -45,9 +46,9 @@ export type UseDrawerResult = {
 // ---------------------------------------------------------------------------
 
 type UseDrawerOptions = {
-  /** Write a single event (create or update). */
-  saveEvent: (event: Event) => Promise<void> | void;
-  /** Delete by id; only called for confirmed actuals. */
+  /** Write a single event. `source` is the event it edits; absent for a new one. */
+  saveEvent: (event: Event, source?: Event) => Promise<void> | void;
+  /** Delete by doc id. A passed forecast has the id its first save gives it. */
   deleteOptimistic: (eventId: string) => Promise<void> | void;
   /**
    * When provided, owner-only edits on projected events route here instead of
@@ -62,19 +63,11 @@ type UseDrawerOptions = {
    * clock time falls on. Edits always use `saveEvent` (they keep their day).
    */
   saveNewEvent?: (event: Event) => Promise<void> | void;
-  /**
-   * The projection the drawer is opened over, one forecast interval, and the projection
-   * recomputed without a given doc. Without it a bottle logged after the fact cannot
-   * realize its forecast slot, and a recorded bottle's time-edit drops its tag (R5.14).
-   */
-  forecast?: {
-    projection: readonly Event[];
-    intervalMinutes: number;
-    projectWithout?: (id: string) => readonly Event[];
-  };
+  /** The projection the drawer is opened over. A new nap takes the first forecast slot in it (R3.12). */
+  projection?: readonly Event[];
 };
 
-const NO_FORECAST = { projection: [], intervalMinutes: 0 } as const;
+const NO_PROJECTION: readonly Event[] = [];
 
 export function useDrawer({
   saveEvent,
@@ -82,7 +75,7 @@ export function useDrawer({
   setOwnerOverride,
   suppressions = [],
   saveNewEvent,
-  forecast = NO_FORECAST,
+  projection = NO_PROJECTION,
 }: UseDrawerOptions): UseDrawerResult {
   const [drawer, setDrawer] = useState<DrawerState>({ open: false });
 
@@ -104,24 +97,13 @@ export function useDrawer({
     setDrawer((current) => (current === drawer ? { open: false } : current));
   };
 
-  // R5.14: the one site that sets or clears `realizedForecast`.
-  const realize = (mode: "create" | "edit", source: Event, saved: Event): Event =>
-    withRealizeTag({
-      mode,
-      source,
-      saved: withoutDreamFeedLabel(saved),
-      nowMinutes: currentLocalMinutes(),
-      projection: forecast.projection,
-      intervalMinutes: forecast.intervalMinutes,
-      // Only a recorded bottle's time-edit reads it, and it costs a full projectDay.
-      ...(mode === "edit" &&
-      saved.type === "bottle" &&
-      !isEngineEmittedId(source.id) &&
-      saved.startTime !== source.startTime &&
-      forecast.projectWithout
-        ? { projectionWithoutSource: forecast.projectWithout(source.id) }
-        : {}),
-    });
+  const toStore = (shown: Event, source?: Event): Event => {
+    const event = withoutDreamFeedLabel(shown);
+    if (event.type === "bottle") return bottleToStore(event, source, currentLocalMinutes());
+    if (event.type === "nap" && !source)
+      return intoFirstProjectedSlot({ saved: event, projection });
+    return event;
+  };
 
   const onSave = async (event: Event) => {
     if (drawer.open && drawer.mode === "edit") {
@@ -145,17 +127,9 @@ export function useDrawer({
         closeOwnDrawer();
         return;
       }
-      if (!isActual) {
-        await saveEvent({
-          ...realize("edit", source, event),
-          id: docIdForSave(originalId, event),
-        });
-      } else {
-        await saveEvent(realize("edit", source, event));
-      }
+      await saveEvent({ ...toStore(event, source), id: docIdForSave(originalId, event) }, source);
     } else {
-      const created = drawer.open ? realize("create", drawer.template, event) : event;
-      await (saveNewEvent ?? saveEvent)(created);
+      await (saveNewEvent ?? saveEvent)(drawer.open ? toStore(event) : event);
     }
     closeOwnDrawer();
   };
@@ -173,10 +147,10 @@ export function useDrawer({
   const onDelete = async (event: Event) => {
     if (drawer.open && drawer.mode === "edit") {
       const originalId = drawer.event.id;
-      const isActual = !isEngineEmittedId(originalId);
-      if (isActual) {
-        await deleteOptimistic(event.id);
-      }
+      const docId = isEngineEmittedId(originalId)
+        ? passedForecastId(drawer.event, currentLocalMinutes())
+        : event.id;
+      if (docId !== undefined) await deleteOptimistic(docId);
       // Run suppressions; both the doc-delete above and these are independent and can both fire.
       for (const s of suppressions) {
         if (s.matches(event)) await s.apply(event);

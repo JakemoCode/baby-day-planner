@@ -21,6 +21,11 @@ export function isDreamFeed(e: { eventKey: string }): boolean {
   return e.eventKey === DREAM_FEED_EVENT_KEY;
 }
 
+/** A logged dream feed is an ordinary bottle. Bedtime decides what it is called (`dreamFeedLabel.ts`). */
+export function asOrdinaryBottle<T extends { eventKey: string }>(e: T): T {
+  return isDreamFeed(e) ? { ...e, eventKey: "bottle_logged_dream" } : e;
+}
+
 /** Deterministic Firestore doc id for a recorded event; idempotent re-saves overwrite the same doc. */
 export function recordedIdFor(eventKey: string): string {
   return `recorded_${eventKey}`;
@@ -89,7 +94,7 @@ export function fixedDocId(event: {
   eventKey: string;
 }): string | undefined {
   if (!isEngineEmittedId(event.id)) return event.id;
-  return isRenumberableBottle(event) ? undefined : recordedIdFor(event.eventKey);
+  return event.type === "bottle" ? undefined : recordedIdFor(event.eventKey);
 }
 
 /** The doc id a save writes. A bottle keeps its id when its time is edited, on a phone this one may

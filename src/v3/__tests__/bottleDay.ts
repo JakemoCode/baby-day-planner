@@ -73,10 +73,7 @@ export function openDay({ now: opened, wake = at(7), seeds = [], settings = {} }
         saveEvent: (event: Event, source?: Event) =>
           save({ kind: "save", event, ...(source ? { source } : {}) }, phone),
         deleteOptimistic: (id) => save({ kind: "delete", ids: [id] }, phone),
-        forecast: {
-          projection: project(phone?.state ?? server),
-          intervalMinutes: forecastIntervalMinutes(server.settings),
-        },
+        projection: project(phone?.state ?? server),
       }),
     );
     try {
