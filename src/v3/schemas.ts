@@ -143,6 +143,14 @@ export type Event = {
    * that drops it writes `false`, since an update merges and would keep a stored `true`.
    */
   realizedForecast?: boolean;
+  /** bottle only. A forecast that passed and nobody has touched. The duplicate check skips it. */
+  passedForecast?: boolean;
+  /** bottle only. A late wake time took this bottle: it counts as gone, and setting the wake time back returns it. */
+  reforecast?: boolean;
+  /** bottle only. The time a forecast had before it was moved later. Forecasts from there to its new time give way. */
+  movedFrom?: TimeMin;
+  /** Engine only, never stored: a forecast's time before a nap nudged it. */
+  forecastSlot?: TimeMin;
   /** Render-only: the label "Dream Feed" replaced. useDrawer restores it before a save. */
   labelBeforeDreamFeed?: string;
   /** pump only. Per-side recorded output in ounces; session total = left + right. */
@@ -195,6 +203,14 @@ export type Day = {
    * with the user's planned assignments.
    */
   ownerOverrides?: Record<string, OwnerRef | null>;
+  /** When the past was last fixed. Nothing is forecast at or before it, except `nextBottleAt`. */
+  pastFixedUntil?: TimeMin;
+  /** The next bottle's own time. Absent when no bottle is ahead. */
+  nextBottleAt?: TimeMin;
+  /** The latest forecast somebody deleted. */
+  forecastDeletedAt?: TimeMin;
+  /** Raised by every save that fixes the past, so two phones cannot undo each other. */
+  saveCount?: number;
 };
 
 // ---------------------------------------------------------------------------
