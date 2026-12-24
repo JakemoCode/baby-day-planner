@@ -75,3 +75,4 @@
 - [§F90](./fast-follow/completed/f90-forecast-bedtime-inside-a-running-nap.md)
 - [§F93](./fast-follow/completed/f93-wake-window-across-a-logged-nap.md)
 - [§F98](./fast-follow/completed/f98-cleared-settings-number-saves-zero.md)
+- [§F104](./fast-follow/completed/f104-tomorrow-discard-test-fails-intermittently.md)
