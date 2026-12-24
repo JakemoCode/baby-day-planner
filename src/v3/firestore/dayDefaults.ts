@@ -30,6 +30,10 @@ export function withV3DayDefaults(input: Partial<Day> | null): Day | null {
   if (input.ownerOverrides !== undefined) {
     out.ownerOverrides = input.ownerOverrides;
   }
+  if (input.pastFixedUntil !== undefined) out.pastFixedUntil = input.pastFixedUntil;
+  if (input.nextBottleAt !== undefined) out.nextBottleAt = input.nextBottleAt;
+  if (input.forecastDeletedAt !== undefined) out.forecastDeletedAt = input.forecastDeletedAt;
+  if (input.saveCount !== undefined) out.saveCount = input.saveCount;
 
   return out;
 }

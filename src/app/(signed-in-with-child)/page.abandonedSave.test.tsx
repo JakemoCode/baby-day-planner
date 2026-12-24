@@ -38,7 +38,7 @@ vi.mock("@/v3/hooks/useV3Settings", () => ({
   useV3Settings: () => ({ settings, loading: false }),
 }));
 vi.mock("@/v3/hooks/useV3Events", () => ({
-  useV3Events: () => ({ events: [], saveEvent, deleteOptimistic: vi.fn() }),
+  useV3Events: () => ({ events: [], saveEvent, deleteEvent: vi.fn() }),
 }));
 vi.mock("@/v3/hooks/useV3Templates", () => ({
   useV3Templates: () => ({ templates: [], loading: false }),

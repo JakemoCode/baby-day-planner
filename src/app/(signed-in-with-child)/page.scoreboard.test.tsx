@@ -56,7 +56,7 @@ function renderAt(nowMinutes: number, actuals: Event[] = []) {
     events: actuals,
     loading: false,
     saveEvent: saveEventMock,
-    deleteOptimistic: vi.fn(),
+    deleteEvent: vi.fn(),
   });
   useNowMinutesMock.mockReturnValue(nowMinutes);
   return renderWithAuth(<DashboardPage />);

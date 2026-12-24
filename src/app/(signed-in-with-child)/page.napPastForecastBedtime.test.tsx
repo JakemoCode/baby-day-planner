@@ -107,7 +107,7 @@ describe("a logged nap in progress, app default settings", () => {
       events: [running, corrected],
       loading: false,
       saveEvent: vi.fn(),
-      deleteOptimistic: vi.fn(),
+      deleteEvent: vi.fn(),
     });
     renderWithAuth(<DashboardPage />);
     const state = document.querySelector('[aria-live="polite"]')?.textContent;
@@ -140,7 +140,7 @@ describe("a logged nap in progress, app default settings", () => {
       events: [running],
       loading: false,
       saveEvent: vi.fn(),
-      deleteOptimistic: vi.fn(),
+      deleteEvent: vi.fn(),
     });
     renderWithAuth(<DashboardPage />);
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe("Napping");

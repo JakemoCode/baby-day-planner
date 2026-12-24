@@ -11,6 +11,7 @@ import type { Event, OwnersConfig, TimeMin } from "../../schemas";
 import { NO_OWNER } from "../../schemas";
 import { useDrawer } from "../../hooks/useDrawer";
 import { EventEditDrawerV3 } from "./EventEditDrawerV3";
+import { EventDeletedError, NoConnectionError } from "../../lib/saveRefusal";
 
 const owners: OwnersConfig = {
   parent1: { displayName: "Jake", color: "#0af" },
@@ -552,6 +553,38 @@ describe("EventEditDrawerV3", () => {
     await userEvent.type(start, "00:01");
     expect(screen.getByRole("alert")).toHaveTextContent(/Within 10 min of Bottle 2/);
   });
+
+  it.each([
+    ["a logged feed", undefined, false],
+    ["a stored passed forecast", true as const, true],
+  ])(
+    "BOTTLE_IDENTITY_SCOPE row 6: + 10:05 beside %s at 10:10",
+    async (_n, passedForecast, adds) => {
+      const onSave = vi.fn();
+      const beside = projectedBottle({
+        id: "recorded_bottle_t610",
+        startTime: 10 * 60 + 10,
+        lifecycle: { state: "recorded", annotatedAt: 10 * 60 + 10 },
+        ...(passedForecast ? { passedForecast } : {}),
+      });
+      render(
+        <EventEditDrawerV3
+          open
+          mode="create"
+          event={projectedBottle({ id: "bottle_new", startTime: 10 * 60 + 5 })}
+          owners={owners}
+          nowMinutes={10 * 60 + 30}
+          bedtimeThreshold={THRESHOLD}
+          defaultWakeTime={DEFAULT_WAKE_TIME}
+          existingEvents={[beside]}
+          onSave={onSave}
+          onCancel={() => {}}
+        />,
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(onSave).toHaveBeenCalledTimes(adds ? 1 : 0);
+    },
+  );
 
   it("does not flag a bottle exactly 10 minutes from another bottle", async () => {
     const source = projectedBottle({
@@ -1099,17 +1132,15 @@ describe("EventEditDrawerV3", () => {
 
   it("Reset routes through onDelete after the 'Reset to projected time?' confirm", async () => {
     const onDelete = vi.fn();
-    const recordedBottle = projectedBottle({
-      id: "recorded_bottle_t600",
-      eventKey: "bottle_2",
-      startTime: 10 * 60,
-      lifecycle: { state: "recorded", annotatedAt: 10 * 60 },
-    });
     render(
       <EventEditDrawerV3
         open
         mode="edit"
-        event={recordedBottle}
+        event={projectedNap({
+          id: "recorded_nap_1",
+          eventKey: "nap_1",
+          lifecycle: { state: "recorded", annotatedAt: 10 * 60 },
+        })}
         owners={owners}
         nowMinutes={NOW}
         bedtimeThreshold={THRESHOLD}
@@ -1123,22 +1154,19 @@ describe("EventEditDrawerV3", () => {
     const dialog = screen.getByRole("dialog", { name: "Reset to projected time?" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
     expect(onDelete).toHaveBeenCalledTimes(1);
-    expect(onDelete.mock.calls[0]![0]).toMatchObject({ id: "recorded_bottle_t600" });
+    expect(onDelete.mock.calls[0]![0]).toMatchObject({ id: "recorded_nap_1" });
   });
 
-  it("Reset (not Delete) is shown for a recorded cascade bottle whose time was edited (§F66)", () => {
-    // The recorded_bottle_t* doc id is frozen at the original startTime; a later
-    // time-edit moves startTime but keeps the id, so reset-detection must key off
-    // the id pattern. It stays a rhythm slot → Reset.
+  it("BOTTLE_IDENTITY_SCOPE row 4: a passed forecast bottle offers Delete, not Reset", async () => {
+    const onDelete = vi.fn();
     render(
       <EventEditDrawerV3
         open
         mode="edit"
         event={projectedBottle({
-          id: "recorded_bottle_t600", // first recorded at 10:00
-          eventKey: "bottle_2",
-          startTime: 11 * 60, // user edited the time to 11:00
-          lifecycle: { state: "recorded", annotatedAt: 11 * 60 },
+          id: "proj_bottle_t600",
+          startTime: 10 * 60,
+          lifecycle: { state: "recorded", annotatedAt: 10 * 60 },
         })}
         owners={owners}
         nowMinutes={NOW}
@@ -1146,12 +1174,50 @@ describe("EventEditDrawerV3", () => {
         defaultWakeTime={DEFAULT_WAKE_TIME}
         onSave={() => {}}
         onCancel={() => {}}
-        onDelete={() => {}}
+        onDelete={onDelete}
       />,
     );
-    expect(screen.getByRole("button", { name: "Reset" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await userEvent.click(
+      within(screen.getByRole("dialog", { name: /^Delete / })).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    expect(onDelete.mock.calls[0]![0]).toMatchObject({ id: "proj_bottle_t600" });
   });
+
+  it.each([
+    ["This bottle was deleted", () => new EventDeletedError("bottle")],
+    ["No connection, try again", () => new NoConnectionError()],
+  ])(
+    "BOTTLE_IDENTITY_SCOPE row 10: a refused save says %s and stays open",
+    async (says, refusal) => {
+      const onCancel = vi.fn();
+      render(
+        <EventEditDrawerV3
+          open
+          mode="edit"
+          event={projectedBottle({
+            id: "proj_bottle_t600",
+            startTime: 10 * 60,
+            lifecycle: { state: "recorded", annotatedAt: 10 * 60 },
+          })}
+          owners={owners}
+          nowMinutes={NOW}
+          bedtimeThreshold={THRESHOLD}
+          defaultWakeTime={DEFAULT_WAKE_TIME}
+          onSave={() => Promise.reject(refusal())}
+          onCancel={onCancel}
+          onDelete={() => {}}
+        />,
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(says);
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+      expect(onCancel).not.toHaveBeenCalled();
+    },
+  );
 
   it("delete button is SHOWN for a user-added one-off bottle (uuid id, lifecycle completed)", () => {
     // A FAB-created bottle has a uuid id (newEventId), not the deterministic
@@ -1733,12 +1799,12 @@ describe("Past-threshold prompt when editing a nap (physiology cascade)", () => 
       const source = futureNap();
       const saveEvent = vi.fn().mockResolvedValue(undefined);
       const setOwnerOverride = vi.fn().mockResolvedValue(undefined);
-      const deleteOptimistic = vi.fn().mockResolvedValue(undefined);
+      const deleteEvent = vi.fn().mockResolvedValue(undefined);
 
       function Harness() {
         const { drawer, openEdit, onSave } = useDrawer({
           saveEvent,
-          deleteOptimistic,
+          deleteEvent,
           setOwnerOverride,
         });
         useEffect(() => {

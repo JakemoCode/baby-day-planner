@@ -4,15 +4,14 @@ import type { Firestore } from "firebase/firestore";
 import { NO_OWNER, type Day, type Event } from "../schemas";
 import { aDay, aSettings } from "../__tests__/factories";
 
-const createEvent = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
+const saveEvent = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => {}));
 const deliver = vi.hoisted((): Record<string, (events: Event[]) => void> => ({}));
 const stored = vi.hoisted(() => ({ day: null as Day | null, settings: true }));
 const rollover = vi.hoisted(() => ({ result: {} as { done: boolean; error?: Error } }));
 
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
 vi.mock("../repositories/events", () => ({
-  createEvent,
-  updateEvent: vi.fn(async () => {}),
+  saveEvent,
   deleteEvent: vi.fn(async () => {}),
   watchEvents: (_db: unknown, _child: string, dayId: string, cb: (events: Event[]) => void) => {
     deliver[dayId] = cb;
@@ -51,7 +50,7 @@ const nap: Event = {
 describe("the next morning, before the rollover lands", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 11, 19, 23, 58), toFake: ["Date"] });
-    createEvent.mockClear();
+    saveEvent.mockClear();
     rollover.result = { done: false };
     stored.settings = true;
     stored.day = aDay({ id: "day-19", date: "2026-12-19", wakeTime: 420 });
@@ -104,7 +103,7 @@ describe("the next morning, before the rollover lands", () => {
     await act(async () => {
       await Promise.resolve(result.current.onSave(added)).catch(() => {});
     });
-    expect(createEvent).toHaveBeenCalledWith(expect.anything(), "child-1", added);
+    expect(saveEvent).toHaveBeenCalledWith(expect.anything(), "child-1", added, undefined);
   });
 
   it.each([false, true])("shows no timeline before the first day arrives, done: %s", (done) => {

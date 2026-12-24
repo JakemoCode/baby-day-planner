@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DrawerShell } from "../components/shared/DrawerShell";
 import { projectDay } from "../engine/projectDay";
-import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
 import { makeDefaultSettings } from "../firestore/settingsDefaults";
 import { useDrawer, type UseDrawerResult } from "../hooks/useDrawer";
 import { renderProjection } from "../ui/renderProjection";
@@ -41,12 +40,8 @@ function openDay() {
     function Page() {
       api = useDrawer({
         saveEvent: (e) => void stored.set(e.id, { ...stored.get(e.id), ...e }),
-        deleteOptimistic: (id) => void stored.delete(id),
-        forecast: {
-          projection: shown(),
-          intervalMinutes: forecastIntervalMinutes(SETTINGS),
-          projectWithout: (id) => project([...stored.values()].filter((e) => e.id !== id)),
-        },
+        deleteEvent: (id) => void stored.delete(id),
+        projection: shown(),
       });
       return (
         <DrawerShell

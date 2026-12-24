@@ -74,14 +74,14 @@ class PumpDay {
   }
 
   async remove(start: number, now: number): Promise<void> {
-    const deleteOptimistic = vi.fn(async (id: string) => {
+    const deleteEvent = vi.fn(async (id: string) => {
       this.stored = this.stored.filter((s) => s.id !== id);
     });
     const { result } = renderHook(() =>
       useDrawer({
         saveEvent: vi.fn(),
-        deleteOptimistic,
-        forecast: { projection: this.pumps(now), intervalMinutes: 180 },
+        deleteEvent,
+        projection: this.pumps(now),
       }),
     );
     act(() => result.current.openEdit(this.logged(start)));
@@ -98,8 +98,8 @@ class PumpDay {
     const { result } = renderHook(() =>
       useDrawer({
         saveEvent,
-        deleteOptimistic: vi.fn(),
-        forecast: { projection: this.pumps(now), intervalMinutes: 180 },
+        deleteEvent: vi.fn(),
+        projection: this.pumps(now),
       }),
     );
     act(() =>

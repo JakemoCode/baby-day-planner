@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useState } from "react";
 import { renderWithAuth, screen, userEvent } from "@/test-utils";
 import { makeDefaultSettings } from "@/v3/firestore/settingsDefaults";
 import type { Settings } from "@/v3/schemas";
@@ -8,14 +7,12 @@ import SettingsPage from "./page";
 const saved: Settings[] = [];
 let publish: (next: Settings) => void = () => {};
 
-vi.mock("@/v3/hooks/useV3Settings", () => ({
-  useV3Settings: () => {
-    const [settings, setSettings] = useState(() => makeDefaultSettings("child-1"));
-    publish = setSettings;
-    return { settings, loading: false };
-  },
-}));
 vi.mock("@/v3/repositories/settings", () => ({
+  watchSettings: (_db: unknown, _childId: string, onChange: (next: Settings) => void) => {
+    publish = onChange;
+    onChange(makeDefaultSettings("child-1"));
+    return () => {};
+  },
   saveSettings: (_db: unknown, _childId: string, next: Settings) => {
     saved.push(next);
     publish(next);

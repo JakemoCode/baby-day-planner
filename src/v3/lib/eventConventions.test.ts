@@ -66,16 +66,21 @@ describe("docIdForSave: a save never takes an id another feed can hold (R5.9, AD
     expect(docIdForSave(feed.id, feed)).toBe("recorded_bottle_t480");
   });
 
-  it("a nap and the dream feed save over their own slot's doc, at any time", () => {
+  it("a nap saves over its own slot's doc, at any time", () => {
     const nap = { id: "proj_nap_1", type: "nap", eventKey: "nap_1", startTime: 540 };
     expect(docIdForSave("proj_nap_1", nap)).toBe("recorded_nap_1");
+  });
+
+  it("a saved dream feed has its own id, like any bottle (F100)", () => {
     const dream = {
       id: "proj_bottle_dream",
       type: "bottle",
       eventKey: DREAM_FEED_EVENT_KEY,
       startTime: 1330,
     };
-    expect(docIdForSave("proj_bottle_dream", dream)).toBe("recorded_bottle_dream");
+    expect(docIdForSave("proj_bottle_dream", dream)).toMatch(
+      /^recorded_bottle_dream_[\da-f-]{36}$/,
+    );
   });
 
   it("a FAB bottle's id is not a recorded forecast's", () => {

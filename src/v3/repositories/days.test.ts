@@ -9,11 +9,12 @@ import { doc, setDoc, type Firestore } from "firebase/firestore";
 import {
   ALLOWED_USER,
   seedAllowedUser,
+  seedEvent,
   startTestEnv,
 } from "../../../tests/integration/firestore-test-utils";
 import type { Day, Event } from "../schemas";
 import { NO_OWNER } from "../schemas";
-import { createEvent, listEvents } from "./events";
+import { listEvents } from "./events";
 import {
   archiveDay,
   createDay,
@@ -481,7 +482,7 @@ describe("v3 days repository", () => {
   it("startNewDay trims a recorded bedtime in the archived day to newWakeTime (+24h frame)", async () => {
     const database = db();
     await createDay(database, day({ id: "day-yesterday", date: "2026-05-08" }));
-    await createEvent(database, "child-1", recordedBedtime());
+    await seedEvent(database, "child-1", recordedBedtime());
 
     await startNewDay(database, "child-1", {
       newDayId: "day-today",
@@ -501,7 +502,7 @@ describe("v3 days repository", () => {
     const database = db();
     await createDay(database, day({ id: "day-yesterday", date: "2026-05-08" }));
     const userEnd = 5 * 60 + 30 + 24 * 60; // user explicitly ended bedtime at 5:30a
-    await createEvent(
+    await seedEvent(
       database,
       "child-1",
       recordedBedtime({
@@ -552,7 +553,7 @@ describe("v3 days repository", () => {
       const database = db();
       await createDay(database, day(eve));
       await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
-      await createEvent(
+      await seedEvent(
         database,
         "child-1",
         recordedBedtime({ dayId: eve.id, startTime: 20 * 60, lifecycle }),
@@ -570,7 +571,7 @@ describe("v3 days repository", () => {
       await createDay(database, day(eve));
       await createDay(database, day({ ...eve, id: lived }));
       await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
-      await createEvent(database, "child-1", recordedBedtime({ dayId: lived, startTime: 1200 }));
+      await seedEvent(database, "child-1", recordedBedtime({ dayId: lived, startTime: 1200 }));
 
       await editWakeTime(database, "child-1", "day-today", 6 * 60);
 
@@ -581,7 +582,7 @@ describe("v3 days repository", () => {
       const database = db();
       await createDay(database, day({ id: "day-today", wakeTime: 7 * 60 }));
       const tonight = recordedBedtime({ dayId: "day-today", startTime: 19 * 60 });
-      await createEvent(database, "child-1", tonight);
+      await seedEvent(database, "child-1", tonight);
 
       await editWakeTime(database, "child-1", "day-today", 6 * 60);
 

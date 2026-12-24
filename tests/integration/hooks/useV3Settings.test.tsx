@@ -22,6 +22,7 @@ vi.mock("@/lib/firebase/client", () => ({
   get db() {
     return testDb;
   },
+  auth: { currentUser: null },
 }));
 
 // ---------------------------------------------------------------------------

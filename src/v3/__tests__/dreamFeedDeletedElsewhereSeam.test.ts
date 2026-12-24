@@ -1,12 +1,11 @@
 /**
  * Seam test: a drawer save must not store "Dream Feed" on an ordinary bottle whose doc the
- * other phone deleted while the drawer was open. saveEvent then writes the doc again.
+ * other phone deleted while the drawer was open.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { projectDay } from "../engine/projectDay";
-import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
 import { makeDefaultSettings } from "../firestore/settingsDefaults";
 import { useDrawer } from "../hooks/useDrawer";
 import { recordedLifecycle } from "../lifecycle";
@@ -67,12 +66,8 @@ describe("seam: a bottle showing Dream Feed is deleted elsewhere while its drawe
       ({ actuals }: { actuals: Event[] }) =>
         useDrawer({
           saveEvent,
-          deleteOptimistic: vi.fn(),
-          forecast: {
-            projection: project(actuals),
-            intervalMinutes: forecastIntervalMinutes(SETTINGS),
-            projectWithout: (id) => project(actuals.filter((e) => e.id !== id)),
-          },
+          deleteEvent: vi.fn(),
+          projection: project(actuals),
         }),
       { initialProps: { actuals: [BEDTIME, BOTTLE] } },
     );

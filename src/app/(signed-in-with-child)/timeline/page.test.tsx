@@ -22,7 +22,7 @@ vi.mock("@/v3/hooks/useV3Settings", () => ({
   }),
 }));
 vi.mock("@/v3/hooks/useV3Events", () => ({
-  useV3Events: () => ({ events, saveEvent: vi.fn(), deleteOptimistic: vi.fn() }),
+  useV3Events: () => ({ events, saveEvent: vi.fn(), deleteEvent: vi.fn() }),
 }));
 vi.mock("@/v3/hooks/useV3Templates", () => ({ useV3Templates: () => ({ templates: [] }) }));
 vi.mock("@/v3/hooks/useReconcileActiveDay", () => ({

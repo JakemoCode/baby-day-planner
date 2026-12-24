@@ -18,6 +18,7 @@ import {
   recordedIdForEvent,
 } from "./eventConventions";
 import { forecastSnapshotDocs } from "./forecastSnapshot";
+import { EventDeletedError } from "./saveRefusal";
 
 export type DayState = {
   day: Day;
@@ -34,14 +35,6 @@ export type DayChange =
   | { kind: "skip"; field: "suppressedNapKeys" | "suppressedRecurringIds"; value: string }
   | { kind: "skip"; field: "suppressedDaycareDay" | "suppressedDreamFeed" }
   | { kind: "settings"; settings: Settings };
-
-/** Another phone deleted the bottle this save edits. Nothing is written. */
-export class BottleDeletedError extends Error {
-  constructor() {
-    super("This bottle was deleted");
-    this.name = "BottleDeletedError";
-  }
-}
 
 /** The day after a save at `now`. */
 export function applyChange(state: DayState, change: DayChange, now: TimeMin): DayState {
@@ -160,15 +153,20 @@ function withSaved(
 ): Event[] {
   const put = (e: Event) => [...stored.filter((s) => s.id !== e.id), e];
   if (event.type !== "bottle") {
+    const edited = source && !isEngineEmittedId(source.id) ? source.id : undefined;
+    if (edited && !stored.some((s) => s.id === edited)) {
+      throw new EventDeletedError(event.type === "extra" ? "event" : event.type);
+    }
     return put({ ...stored.find((s) => s.id === event.id), ...event });
   }
   const bottle = bottleToStore(event, source, now);
   const forecast = source && isEngineEmittedId(source.id);
   const id = forecast ? passedForecastId(source, now) : source?.id;
   // A nap can hold the next bottle back past the time the drawer opened on. It is still ahead.
-  const stillAhead = forecast && source.forecastSlot === day.nextBottleAt;
+  const slot = forecast ? source.forecastSlot : undefined;
+  const stillAhead = slot !== undefined && slot === day.nextBottleAt;
   if (id === undefined || (stillAhead && !stored.some((s) => s.id === id))) return put(bottle);
-  if (!stored.some((s) => s.id === id)) throw new BottleDeletedError();
+  if (!stored.some((s) => s.id === id)) throw new EventDeletedError("bottle");
   return put({ ...bottle, id });
 }
 

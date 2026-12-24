@@ -66,18 +66,18 @@ export function openDay({ now: opened, wake = at(7), seeds = [], settings = {} }
   };
   const drawer = async (
     phone: Phone | undefined,
-    use: (d: () => ReturnType<typeof useDrawer>) => Promise<void>,
+    during: (d: () => ReturnType<typeof useDrawer>) => Promise<void>,
   ) => {
     const { result, unmount } = renderHook(() =>
       useDrawer({
         saveEvent: (event: Event, source?: Event) =>
           save({ kind: "save", event, ...(source ? { source } : {}) }, phone),
-        deleteOptimistic: (id) => save({ kind: "delete", ids: [id] }, phone),
+        deleteEvent: (id) => save({ kind: "delete", ids: [id] }, phone),
         projection: project(phone?.state ?? server),
       }),
     );
     try {
-      await use(() => result.current);
+      await during(() => result.current);
     } finally {
       unmount();
     }

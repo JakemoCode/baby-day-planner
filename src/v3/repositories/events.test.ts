@@ -15,12 +15,12 @@ import { aDay, aSettings } from "../__tests__/factories";
 import { projectDay } from "../engine/projectDay";
 import type { Event } from "../schemas";
 import { NO_OWNER } from "../schemas";
+import { createDay } from "./days";
 import {
-  createEvent,
   deleteEvent,
   listEvents,
   reconcileDuplicateEventDocs,
-  updateEvent,
+  saveEvent,
   watchEvents,
 } from "./events";
 
@@ -50,12 +50,18 @@ describe("v3 events repository", () => {
   beforeEach(async () => {
     await env.clearFirestore();
     await seedAllowedUser(env, ALLOWED_USER.uid, ["child-1"]);
+    await createDay(db(), aDay({ id: "day-1", childId: "child-1" }));
   });
 
   function db(): Firestore {
     const ctx = env.authenticatedContext(ALLOWED_USER.uid, { email: ALLOWED_USER.email });
     return ctx.firestore() as unknown as Firestore;
   }
+
+  const edit = async (database: Firestore, id: string, patch: Partial<Event>) => {
+    const source = (await listEvents(database, "child-1", "day-1")).find((e) => e.id === id)!;
+    await saveEvent(database, "child-1", { ...source, ...patch }, source);
+  };
 
   it("a saved pump keeps its entry, so a 60 min wake move forecasts no second one", async () => {
     const database = db();
@@ -67,14 +73,14 @@ describe("v3 events repository", () => {
     const forecast = project(415, [])[0]!;
     const { pumpEntry: _, ...unstamped } = forecast;
     const extra = { ...unstamped, id: "pump_x", eventKey: "pump_x", startTime: 540, endTime: 565 };
-    await createEvent(database, "child-1", {
+    await saveEvent(database, "child-1", {
       ...forecast,
       id: "recorded_pump_06:55",
       dayId: "day-1",
       lifecycle: { state: "recorded", annotatedAt: 415 },
     });
-    await createEvent(database, "child-1", { ...extra, dayId: "day-1" });
-    await updateEvent(database, "child-1", "day-1", "recorded_pump_06:55", {
+    await saveEvent(database, "child-1", { ...extra, dayId: "day-1" });
+    await edit(database, "recorded_pump_06:55", {
       pumpVolumeOz: { left: 5, right: 7 },
     });
 
@@ -85,8 +91,8 @@ describe("v3 events repository", () => {
 
   it("creates, lists, updates, and deletes events with V3 shape", async () => {
     const database = db();
-    await createEvent(database, "child-1", ev({}));
-    await createEvent(
+    await saveEvent(database, "child-1", ev({}));
+    await saveEvent(
       database,
       "child-1",
       ev({
@@ -104,7 +110,7 @@ describe("v3 events repository", () => {
     let listed = await listEvents(database, "child-1", "day-1");
     expect(listed).toHaveLength(2);
 
-    await updateEvent(database, "child-1", "day-1", "e-1", { amountOz: 6 });
+    await edit(database, "e-1", { amountOz: 6 });
     listed = await listEvents(database, "child-1", "day-1");
     expect(listed.find((e) => e.id === "e-1")?.amountOz).toBe(6);
 
@@ -115,7 +121,7 @@ describe("v3 events repository", () => {
 
   it("round-trips lifecycle discriminated union without flattening", async () => {
     const database = db();
-    await createEvent(
+    await saveEvent(
       database,
       "child-1",
       ev({
@@ -132,20 +138,18 @@ describe("v3 events repository", () => {
   });
 
   it("round-trip: assigning then unassigning owner persists NO_OWNER (no stale value)", async () => {
-    // Pre-fix, "unassign" sent a patch without `owner` — Firestore
-    // updateDoc is field-merge so omitted fields are LEFT UNTOUCHED and the
-    // prior owner survived. Fix: NO_OWNER = explicit { slot: "none" }, so
-    // updateDoc always overwrites. Fails if the schema change is reverted.
+    // A save merges over the stored event, so an omitted `owner` would survive. NO_OWNER is an
+    // explicit { slot: "none" } for that reason.
     const database = db();
-    await createEvent(database, "child-1", ev({ id: "e-owner-flip", owner: { slot: "parent1" } }));
-    await updateEvent(database, "child-1", "day-1", "e-owner-flip", {
+    await saveEvent(database, "child-1", ev({ id: "e-owner-flip", owner: { slot: "parent1" } }));
+    await edit(database, "e-owner-flip", {
       owner: NO_OWNER,
     });
     const listed = await listEvents(database, "child-1", "day-1");
     const got = listed.find((e) => e.id === "e-owner-flip");
     expect(got?.owner).toEqual(NO_OWNER);
     // And the symmetric: assigning AFTER a NO_OWNER state works too.
-    await updateEvent(database, "child-1", "day-1", "e-owner-flip", {
+    await edit(database, "e-owner-flip", {
       owner: { slot: "parent2" },
     });
     const listed2 = await listEvents(database, "child-1", "day-1");
@@ -157,12 +161,12 @@ describe("v3 events repository", () => {
     // onSave used to re-ID every projected→recorded transition with a
     // fresh random id. Multiple docs at the same eventKey made R4.2's tiebreak
     // nondeterministic. Fix: deterministic id (`recorded_${eventKey}`) routes
-    // 2nd+ edits through updateOptimistic on the SAME doc.
+    // 2nd+ edits to the SAME doc.
     const database = db();
     const ww2Id = "recorded_wake_window_2";
 
     // Save 1: user picks parent1 on projected wake_window_2.
-    await createEvent(
+    await saveEvent(
       database,
       "child-1",
       ev({
@@ -179,8 +183,8 @@ describe("v3 events repository", () => {
     );
 
     // Save 2: user re-opens and switches to parent2. With the fix, this lands
-    // on the SAME doc id via updateEvent — not a new random doc.
-    await updateEvent(database, "child-1", "day-1", ww2Id, {
+    // on the SAME doc id — not a new random doc.
+    await edit(database, ww2Id, {
       owner: { slot: "parent2" },
     });
 
@@ -193,7 +197,7 @@ describe("v3 events repository", () => {
     expect(ww2Docs[0]!.owner).toEqual({ slot: "parent2" });
 
     // Save 3: user picks None. Same doc updated again.
-    await updateEvent(database, "child-1", "day-1", ww2Id, {
+    await edit(database, ww2Id, {
       owner: NO_OWNER,
     });
     const listed2 = await listEvents(database, "child-1", "day-1");
@@ -211,7 +215,7 @@ describe("v3 events repository", () => {
     it("deletes the loser when two docs share (type, eventKey); keeps the most-recent annotation", async () => {
       const database = db();
       // Drawer-edited orphan (older annotation).
-      await createEvent(
+      await saveEvent(
         database,
         "child-1",
         ev({
@@ -226,7 +230,7 @@ describe("v3 events repository", () => {
         }),
       );
       // Later Start-Nap-Now tap (newer annotation — the winner).
-      await createEvent(
+      await saveEvent(
         database,
         "child-1",
         ev({
@@ -255,7 +259,7 @@ describe("v3 events repository", () => {
     // from its own view, so two real feeds can share an eventKey (R5.14).
     it("keeps two bottle docs that share an eventKey", async () => {
       const database = db();
-      await createEvent(
+      await saveEvent(
         database,
         "child-1",
         ev({
@@ -265,7 +269,7 @@ describe("v3 events repository", () => {
           lifecycle: { state: "completed", committedAt: 15 * 60 + 30 },
         }),
       );
-      await createEvent(
+      await saveEvent(
         database,
         "child-1",
         ev({
@@ -285,8 +289,8 @@ describe("v3 events repository", () => {
 
     it("is a no-op on a clean day (idempotent)", async () => {
       const database = db();
-      await createEvent(database, "child-1", ev({ id: "e-a", eventKey: "bottle_1" }));
-      await createEvent(database, "child-1", ev({ id: "e-b", eventKey: "bottle_2" }));
+      await saveEvent(database, "child-1", ev({ id: "e-a", eventKey: "bottle_1" }));
+      await saveEvent(database, "child-1", ev({ id: "e-b", eventKey: "bottle_2" }));
 
       const { deleted } = await reconcileDuplicateEventDocs(database, "child-1", "day-1");
       expect(deleted).toEqual([]);
@@ -297,16 +301,12 @@ describe("v3 events repository", () => {
     it("only collapses events sharing both type AND eventKey (different types pass through)", async () => {
       const database = db();
       // Same eventKey but different types — these are NOT duplicates.
-      await createEvent(
+      await saveEvent(
         database,
         "child-1",
         ev({ id: "x-1", eventKey: "ambiguous", type: "bottle" }),
       );
-      await createEvent(
-        database,
-        "child-1",
-        ev({ id: "x-2", eventKey: "ambiguous", type: "extra" }),
-      );
+      await saveEvent(database, "child-1", ev({ id: "x-2", eventKey: "ambiguous", type: "extra" }));
 
       const { deleted } = await reconcileDuplicateEventDocs(database, "child-1", "day-1");
       expect(deleted).toEqual([]);
@@ -317,9 +317,9 @@ describe("v3 events repository", () => {
 
   it("watches events ordered by startTime", async () => {
     const database = db();
-    await createEvent(database, "child-1", ev({ id: "e-1", startTime: 10 * 60 }));
-    await createEvent(database, "child-1", ev({ id: "e-2", startTime: 7 * 60 }));
-    await createEvent(database, "child-1", ev({ id: "e-3", startTime: 12 * 60 }));
+    await saveEvent(database, "child-1", ev({ id: "e-1", startTime: 10 * 60 }));
+    await saveEvent(database, "child-1", ev({ id: "e-2", startTime: 7 * 60 }));
+    await saveEvent(database, "child-1", ev({ id: "e-3", startTime: 12 * 60 }));
 
     const seen: Event[][] = [];
     const unsub = watchEvents(database, "child-1", "day-1", (events) => seen.push(events));

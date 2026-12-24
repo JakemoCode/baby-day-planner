@@ -107,7 +107,7 @@ function setupHooks({
   dayLoading = false,
   settingsLoading = false,
   saveEvent = saveEventMock,
-  deleteOptimistic = vi.fn().mockResolvedValue(undefined),
+  deleteEvent = vi.fn().mockResolvedValue(undefined),
 }: {
   day?: Day | null;
   settings?: Settings | null;
@@ -117,7 +117,7 @@ function setupHooks({
   dayLoading?: boolean;
   settingsLoading?: boolean;
   saveEvent?: ReturnType<typeof vi.fn>;
-  deleteOptimistic?: ReturnType<typeof vi.fn>;
+  deleteEvent?: ReturnType<typeof vi.fn>;
 } = {}) {
   useV3DayMock.mockReturnValue({ day, loading: dayLoading });
   useV3SettingsMock.mockReturnValue({ settings, loading: settingsLoading });
@@ -125,12 +125,12 @@ function setupHooks({
     events: actuals,
     loading: false,
     saveEvent,
-    deleteOptimistic,
+    deleteEvent,
   });
   useV3TemplatesMock.mockReturnValue({ templates: [], loading: false });
   useV3ProjectionMock.mockReturnValue(projected);
   useNowMinutesMock.mockReturnValue(nowMinutes);
-  return { saveEvent, deleteOptimistic };
+  return { saveEvent, deleteEvent };
 }
 
 // ---------------------------------------------------------------------------
@@ -401,6 +401,7 @@ describe("DashboardPage (V3)", () => {
         endTime: expect.any(Number),
         lifecycle: expect.objectContaining({ state: "completed" }),
       }),
+      inProgressNap,
     );
   });
 });

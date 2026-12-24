@@ -89,7 +89,7 @@ function TomorrowPageInner({ childId, tomorrowDate, settings, templates }: Tomor
 
   const { drawer, openCreate, openEdit, close, onSave, onDelete } = useDrawer({
     saveEvent: (event) => planState.upsertExtra(event),
-    deleteOptimistic: (eventId) => planState.removeExtra(eventId),
+    deleteEvent: (eventId) => planState.removeExtra(eventId),
   });
 
   const tomorrowDay = useMemo<Day>(() => {

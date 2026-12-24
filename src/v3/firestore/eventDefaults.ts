@@ -41,6 +41,9 @@ export function withV3EventDefaults(input: Partial<Event>): Event {
   }
   if (input.amountOz !== undefined) out.amountOz = input.amountOz;
   if (input.realizedForecast !== undefined) out.realizedForecast = input.realizedForecast;
+  if (input.passedForecast !== undefined) out.passedForecast = input.passedForecast;
+  if (input.reforecast !== undefined) out.reforecast = input.reforecast;
+  if (input.movedFrom !== undefined) out.movedFrom = input.movedFrom;
   if (input.pumpVolumeOz !== undefined) out.pumpVolumeOz = input.pumpVolumeOz;
   if (input.pumpEntry !== undefined) out.pumpEntry = input.pumpEntry;
 

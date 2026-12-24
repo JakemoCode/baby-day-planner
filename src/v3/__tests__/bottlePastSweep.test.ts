@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { firstBottleAt } from "../engine/rules/bottles";
 import { isRecordedBottleId, recordedIdForEvent } from "../lib/eventConventions";
-import { BottleDeletedError } from "../lib/fixPast";
+import { EventDeletedError } from "../lib/saveRefusal";
 import type { Event } from "../schemas";
 import { at, bedtimeAt, clock, everyHours, isForecast, nap, openDay } from "./bottleDay";
 import { aRecordedBottle } from "./factories";
@@ -297,7 +297,7 @@ async function sweep(phones: 1 | 2) {
               typed = [to];
               expected = [...without, to];
             } catch (error) {
-              if (!(error instanceof BottleDeletedError)) throw error;
+              if (!(error instanceof EventDeletedError)) throw error;
               saw("edit refused");
               const counts = day.server().stored.some((e) => e.id === id && !e.reforecast);
               if (counts) problem("an edit was refused though the bottle is on the day");

@@ -26,6 +26,7 @@ import {
 } from "../../lib/eventConventions";
 import { useEscapeKey } from "../../ui/useEscapeKey";
 import { formatHM24, formatTimeForDisplay, nextDayAt, parseHM24 } from "../../ui/time";
+import { SaveRefusedError } from "../../lib/saveRefusal";
 import { OwnerPickerV3 } from "./OwnerPickerV3";
 import { formToEvent, type FormState } from "./formToEvent";
 import { drawerDestructiveAction, type DrawerDestructiveAction } from "./drawerDeletePolicy";
@@ -168,14 +169,14 @@ function validateForm(
       errors.endTime = `Overlaps ${overlap.label} (${startStr} – ${endStr}).`;
     }
   }
-  // Bottles are instant: flag another recorded bottle logged within 10 min. A `proj_`
-  // bottle is a past forecast slot auto-promoted in the projection, not a logged feed (R5.14).
+  // Bottles are instant: flag another bottle logged within 10 min. A forecast that has passed is
+  // not a logged feed, so a + beside one adds.
   if (!errors.startTime && type === "bottle" && startTime !== undefined && existingEvents) {
     const tooClose = existingEvents.find((e) => {
       if (isSelf(e, editing)) return false;
       if (e.type !== "bottle") return false;
       if (isRenderSynthetic(e)) return false;
-      if (isEngineEmittedId(e.id)) return false;
+      if (isEngineEmittedId(e.id) || e.passedForecast) return false;
       if (!isRecorded(e.lifecycle)) return false;
       return clockGapMin(e.startTime, startTime) < BOTTLE_MIN_GAP_MIN;
     });
@@ -265,6 +266,10 @@ function confirmCopyFor(action: DrawerDestructiveAction, event: Event) {
   };
 }
 
+function failureMessage(error: unknown): string {
+  return error instanceof SaveRefusedError ? error.message : "That didn't save. Try again.";
+}
+
 export function EventEditDrawerV3({
   open,
   mode,
@@ -290,6 +295,7 @@ export function EventEditDrawerV3({
   // True from Save until the write settles. The optimistic projection changes under the open
   // drawer during that window, so the form locks and validation stays quiet.
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
   const titleId = useId();
   const startTimeId = useId();
   const endTimeId = useId();
@@ -364,14 +370,19 @@ export function EventEditDrawerV3({
       amountOz: Math.max(0, Math.round(((prev.amountOz ?? 0) + delta) * 1e6) / 1e6),
     }));
 
-  const submit = async (next: Event) => {
+  /** A write that is refused leaves the drawer open, with the reason. */
+  const run = async (write: () => Promise<void> | void) => {
     setSaving(true);
+    setFailure(undefined);
     try {
-      await onSave(next);
+      await write();
+    } catch (error) {
+      setFailure(failureMessage(error));
     } finally {
       setSaving(false);
     }
   };
+  const submit = (next: Event) => run(() => onSave(next));
 
   const applyStartTime = (next: TimeMin | undefined) => {
     // Naps and pumps preserve duration on startTime nudge. Extras don't auto-fill endTime.
@@ -446,7 +457,7 @@ export function EventEditDrawerV3({
     void submit(next);
   };
 
-  const handleConfirmChangeToBedtime = async () => {
+  const handleConfirmChangeToBedtime = () => {
     if (!pendingPastThresholdNap) return;
     const napCandidate = pendingPastThresholdNap;
     setPendingPastThresholdNap(null);
@@ -466,15 +477,12 @@ export function EventEditDrawerV3({
       lifecycle: recordedLifecycle(nowMinutes),
     };
     // Delete original first to avoid a brief dual-chip state.
-    setSaving(true);
-    try {
+    void run(async () => {
       if (isRecorded(sourceEvent.lifecycle) && onDelete) {
         await onDelete(sourceEvent);
       }
       await onSave(bedtimeBase);
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const handleKeepAsNap = () => {
@@ -702,6 +710,12 @@ export function EventEditDrawerV3({
           ),
         )}
 
+        {failure && (
+          <p className={styles.error} role="alert">
+            {failure}
+          </p>
+        )}
+
         <div className={styles.actions}>
           {showDestructive && (
             <button
@@ -736,7 +750,7 @@ export function EventEditDrawerV3({
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
           setConfirmOpen(false);
-          if (sourceEvent && onDelete) void onDelete(sourceEvent);
+          if (onDelete) void run(() => onDelete(sourceEvent));
         }}
       />
 
@@ -747,9 +761,7 @@ export function EventEditDrawerV3({
         confirmLabel="Yes, change to bedtime"
         cancelLabel="No, keep as nap"
         onCancel={handleKeepAsNap}
-        onConfirm={() => {
-          void handleConfirmChangeToBedtime();
-        }}
+        onConfirm={handleConfirmChangeToBedtime}
         onDismiss={handleDismissPrompt}
       />
 

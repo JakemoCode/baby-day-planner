@@ -5,42 +5,27 @@
 
 import {
   arrayUnion,
-  collection,
-  doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   orderBy,
   query,
-  runTransaction,
   setDoc,
   updateDoc,
   where,
   type Firestore,
   type Transaction,
 } from "firebase/firestore";
-import { auth } from "@/lib/firebase/client";
-import { dayPath, daysCollectionPath } from "@/lib/firestore/paths";
-import { v3DayConverter } from "../firestore/converters";
 import { addDays } from "../lib/history/series";
-import { projectDay } from "../engine/projectDay";
-import { forecastSnapshotDocs } from "../lib/forecastSnapshot";
+import { closeDay } from "../lib/fixPast";
 import { recordedIdFor } from "../lib/eventConventions";
 import { reduceLifecycle } from "../lifecycle";
 import type { Day, Event, OwnerRef, TimeMin, TomorrowPlan } from "../schemas";
-import { eventRef, listEventsFromServer } from "./events";
-import { settingsRef } from "./settings";
-import { templateRef } from "./templates";
+import { readDay, runWithToken, saveDay, writeDay } from "./daySave";
+import { dayRef, daysRef, eventRef } from "./refs";
 import { isPromotable, planRef } from "./tomorrowPlans";
-
-function dayRef(db: Firestore, childId: string, dayId: string) {
-  return doc(db, dayPath(childId, dayId)).withConverter(v3DayConverter);
-}
-
-function daysRef(db: Firestore, childId: string) {
-  return collection(db, daysCollectionPath(childId)).withConverter(v3DayConverter);
-}
 
 export async function createDay(db: Firestore, day: Day): Promise<void> {
   await setDoc(dayRef(db, day.childId, day.id), day);
@@ -124,41 +109,38 @@ export async function updateDayOwnerOverride(
   });
 }
 
-/**
- * Suppress a daily-recurring event for today only (R11.6). Uses arrayUnion so
- * duplicate calls are safe. Resets automatically on the next day's fresh Doc.
- */
-export async function suppressRecurringForDay(
+// Skips for today. Each resets on the next day's fresh doc. Offline they are sent without the step.
+
+/** Skip a daily-recurring event for today only (R11.6). */
+export function suppressRecurringForDay(
   db: Firestore,
   childId: string,
   dayId: string,
   recurringId: string,
 ): Promise<void> {
-  await updateDoc(dayRef(db, childId, dayId), {
-    suppressedRecurringIds: arrayUnion(recurringId),
-  });
+  return skipForDay(db, childId, dayId, "suppressedRecurringIds", recurringId);
 }
 
-/** Skip a projected nap slot (`nap_N`) for today only (R3.11). arrayUnion keeps repeats safe. */
-export async function suppressNapForDay(
+/** Skip a projected nap slot (`nap_N`) for today only (R3.11). */
+export function suppressNapForDay(
   db: Firestore,
   childId: string,
   dayId: string,
   napKey: string,
 ): Promise<void> {
-  await updateDoc(dayRef(db, childId, dayId), {
-    suppressedNapKeys: arrayUnion(napKey),
-  });
+  return skipForDay(db, childId, dayId, "suppressedNapKeys", napKey);
 }
 
-/** Set a singleton boolean suppression flag for today. Resets on the next day's fresh doc. */
-function setDayBooleanFlag(
+function skipForDay(
   db: Firestore,
   childId: string,
   dayId: string,
-  field: "suppressedDaycareDay" | "suppressedDreamFeed",
+  field: "suppressedRecurringIds" | "suppressedNapKeys",
+  value: string,
 ): Promise<void> {
-  return updateDoc(dayRef(db, childId, dayId), { [field]: true });
+  const patch = { [field]: arrayUnion(value), saveCount: increment(1) };
+  const offline = async () => ({ sent: updateDoc(dayRef(db, childId, dayId), patch) });
+  return saveDay(db, childId, dayId, { kind: "skip", field, value }, { offline });
 }
 
 /** Per-day daycare opt-out (R21.5). */
@@ -167,7 +149,7 @@ export function suppressDaycareForDay(
   childId: string,
   dayId: string,
 ): Promise<void> {
-  return setDayBooleanFlag(db, childId, dayId, "suppressedDaycareDay");
+  return setFlagForDay(db, childId, dayId, "suppressedDaycareDay");
 }
 
 /** Per-day dream-feed opt-out (R5.5). */
@@ -176,16 +158,18 @@ export function suppressDreamFeedForDay(
   childId: string,
   dayId: string,
 ): Promise<void> {
-  return setDayBooleanFlag(db, childId, dayId, "suppressedDreamFeed");
+  return setFlagForDay(db, childId, dayId, "suppressedDreamFeed");
 }
 
-/**
- * `runTransaction` that rejects when the login token cannot be refreshed. The SDK's own
- * promise then never settles, so a caller waiting to retry would wait forever.
- */
-async function runWithToken<T>(db: Firestore, update: (tx: Transaction) => Promise<T>): Promise<T> {
-  await auth.currentUser?.getIdToken();
-  return runTransaction(db, update);
+function setFlagForDay(
+  db: Firestore,
+  childId: string,
+  dayId: string,
+  field: "suppressedDaycareDay" | "suppressedDreamFeed",
+): Promise<void> {
+  const patch = { [field]: true, saveCount: increment(1) };
+  const offline = async () => ({ sent: updateDoc(dayRef(db, childId, dayId), patch) });
+  return saveDay(db, childId, dayId, { kind: "skip", field }, { offline });
 }
 
 /** The night of the given day. Every path that records one uses this id. */
@@ -206,27 +190,6 @@ async function readDaysToClose(tx: Transaction, db: Firestore, childId: string, 
       if (night?.lifecycle.state === "recorded") tx.update(snap.ref, closedAtWake(night, wakeTime));
     }
   };
-}
-
-/**
- * A closing day's forecast bottles that nobody logged. They count as having happened
- * (DOMAIN.md §2). An id already on the day is that bottle, and is left alone (R5.14).
- */
-async function readPassedForecast(
-  tx: Transaction,
-  db: Firestore,
-  childId: string,
-  dayId: string,
-  actuals: Event[],
-): Promise<Event[]> {
-  const day = (await tx.get(dayRef(db, childId, dayId))).data();
-  const settings = (await tx.get(settingsRef(db, childId))).data();
-  if (!day || !settings) return [];
-  const template = day.templateId
-    ? (await tx.get(templateRef(db, childId, day.templateId))).data()
-    : undefined;
-  const projected = projectDay({ day, settings, actuals, ...(template ? { template } : {}) });
-  return notHeld(tx, db, childId, dayId, forecastSnapshotDocs(projected, dayId));
 }
 
 /** The events whose id is not on the day yet. */
@@ -266,11 +229,20 @@ export async function editWakeTime(
   // The day History shows for that date, which can carry an old timestamped id.
   const [shown] = await listArchivedDaysInRange(db, childId, { from: eve, to: eve });
   const nightRef = nightRefOf(db, childId, shown?.id ?? deterministicDayId(childId, eve));
-  await runWithToken(db, async (tx) => {
-    const night = (await tx.get(nightRef)).data();
-    tx.update(dayRef(db, childId, dayId), { wakeTime: newWakeTime });
-    if (night) tx.update(nightRef, closedAtWake(night, newWakeTime));
-  });
+  await saveDay(
+    db,
+    childId,
+    dayId,
+    { kind: "wake", wakeTime: newWakeTime },
+    {
+      alongside: async (tx) => {
+        const night = (await tx.get(nightRef)).data();
+        return () => {
+          if (night) tx.update(nightRef, closedAtWake(night, newWakeTime));
+        };
+      },
+    },
+  );
 }
 
 /**
@@ -354,6 +326,8 @@ export type StartNewDayInput = {
   templateId?: string;
   /** Per-event owner overrides from a promoted TomorrowPlan; engine applies at projection time. */
   ownerOverrides?: Record<string, OwnerRef | null>;
+  /** The same date's day, closed and opening again. A bottle deleted from it stays deleted. */
+  reopened?: Day;
   /** Plan extras, written with the day: the new day never exists without them. */
   extras?: Event[];
 };
@@ -375,6 +349,13 @@ async function findActiveDay(db: Firestore, childId: string) {
   return snap.docs[0] ?? null;
 }
 
+function pastOf(day: Day | undefined): Pick<Day, "pastFixedUntil" | "forecastDeletedAt"> {
+  return {
+    ...(day?.pastFixedUntil !== undefined ? { pastFixedUntil: day.pastFixedUntil } : {}),
+    ...(day?.forecastDeletedAt !== undefined ? { forecastDeletedAt: day.forecastDeletedAt } : {}),
+  };
+}
+
 function openDay(tx: Transaction, db: Firestore, childId: string, input: StartNewDayInput): string {
   const id = input.newDayId ?? deterministicDayId(childId, input.newDate);
   tx.set(dayRef(db, childId, id), {
@@ -387,6 +368,7 @@ function openDay(tx: Transaction, db: Firestore, childId: string, input: StartNe
     suppressedDaycareDay: false,
     suppressedDreamFeed: false,
     suppressedNapKeys: [],
+    ...pastOf(input.reopened),
     ...(input.templateId !== undefined ? { templateId: input.templateId } : {}),
     ...(input.ownerOverrides !== undefined ? { ownerOverrides: input.ownerOverrides } : {}),
   });
@@ -493,11 +475,9 @@ export async function rolloverToToday(
   if (current && stale.length === 0) return;
 
   // Only a day the family saw open, and whose date has passed, has a forecast that happened.
-  const actualsOfOpened = await Promise.all(
-    stale
-      .filter((d) => d.data().status === "active" && d.data().date < today)
-      .map(async ({ id }) => [id, await listEventsFromServer(db, childId, id)] as const),
-  );
+  const opened = stale
+    .filter((d) => d.data().status === "active" && d.data().date < today)
+    .map(({ id }) => id);
   const todayRef = current?.ref ?? dayRef(db, childId, deterministicDayId(childId, today));
 
   await runWithToken(db, async (tx) => {
@@ -513,10 +493,8 @@ export async function rolloverToToday(
     const promotable = isPromotable(plan) ? plan : undefined;
     // A today that was closed and is opening again can hold extras the family has changed.
     const extras = await notHeld(tx, db, childId, todayRef.id, promotable?.extras ?? []);
-    const forecasts = await Promise.all(
-      actualsOfOpened
-        .filter(([id]) => stillStale.includes(id))
-        .map(([id, actuals]) => readPassedForecast(tx, db, childId, id, actuals)),
+    const closing = await Promise.all(
+      opened.filter((id) => stillStale.includes(id)).map((id) => readDay(tx, db, childId, id)),
     );
     const close = await readDaysToClose(tx, db, childId, stillStale);
 
@@ -528,15 +506,17 @@ export async function rolloverToToday(
 
     const wakeTime = (open ? todayDay : promotable)?.wakeTime ?? defaultWakeTime;
     close(wakeTime);
-    for (const e of forecasts.flat()) tx.set(eventRef(db, childId, e.dayId, e.id), e);
+    for (const before of closing) {
+      if (!before?.settings) continue;
+      const state = { ...before, settings: before.settings };
+      writeDay(tx, db, childId, state, closeDay(state));
+    }
     if (open) return;
-    openDay(
-      tx,
-      db,
-      childId,
-      promotable
+    openDay(tx, db, childId, {
+      ...(promotable
         ? dayFromPlan({ ...promotable, extras }, wakeTime)
-        : { newDate: today, newWakeTime: wakeTime },
-    );
+        : { newDate: today, newWakeTime: wakeTime }),
+      ...(todayDay ? { reopened: todayDay } : {}),
+    });
   });
 }

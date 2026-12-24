@@ -137,67 +137,23 @@ describe("drawerDestructiveAction", () => {
     ).toBe("reset");
   });
 
-  it("is reset for an auto-promoted bottle with a persisted slot doc", () => {
-    expect(
-      drawerDestructiveAction(
-        ev({
-          type: "bottle",
-          id: "recorded_bottle_t480",
-          eventKey: "bottle_1",
-          startTime: 480,
-          lifecycle: recorded(480),
-        }),
-        opts,
-      ),
-    ).toBe("reset");
+  // BOTTLE_IDENTITY_SCOPE.md §5 row 4.
+  it.each([
+    ["a passed forecast with no doc", "proj_bottle_t480", 480],
+    ["a passed forecast a save stored", "recorded_bottle_t480", 480],
+    ["a feed whose time was corrected", "recorded_bottle_t600", 660],
+    [
+      "a forecast logged while it was ahead",
+      "recorded_bottle_t540_3f0c9a52-7b1e-4d53-9c1e-2a6f5d0b7e11",
+      540,
+    ],
+  ])("row 4: is delete, not reset, for %s", (_name, id, startTime) => {
+    const bottle = ev({ id, startTime, lifecycle: recorded(startTime) });
+    expect(drawerDestructiveAction(bottle, opts)).toBe("delete");
   });
 
-  it("is reset for a hand-edited (completed) cascade bottle", () => {
-    expect(
-      drawerDestructiveAction(
-        ev({
-          type: "bottle",
-          id: "recorded_bottle_t500",
-          eventKey: "bottle_2",
-          startTime: 500,
-          lifecycle: completed(500),
-        }),
-        opts,
-      ),
-    ).toBe("reset");
-  });
-
-  // Regression (§F66): a recorded cascade bottle whose TIME was edited keeps its
-  // frozen recorded_bottle_t<originalStart> doc id while startTime moves. Reset
-  // detection must key off the doc-id pattern, not the live startTime.
-  it("is reset for a recorded cascade bottle after its time was edited (id frozen, startTime moved)", () => {
-    expect(
-      drawerDestructiveAction(
-        ev({
-          type: "bottle",
-          id: "recorded_bottle_t600", // first recorded at 10:00
-          eventKey: "bottle_2",
-          startTime: 11 * 60, // user later edited the time to 11:00
-          lifecycle: recorded(11 * 60),
-        }),
-        opts,
-      ),
-    ).toBe("reset");
-  });
-
-  it("is reset for a forecast bottle saved under its own id", () => {
-    expect(
-      drawerDestructiveAction(
-        ev({
-          type: "bottle",
-          id: "recorded_bottle_t540_3f0c9a52-7b1e-4d53-9c1e-2a6f5d0b7e11",
-          eventKey: "bottle_2",
-          startTime: 540,
-          lifecycle: recorded(540),
-        }),
-        opts,
-      ),
-    ).toBe("reset");
+  it("is none for a forecast bottle still ahead", () => {
+    expect(drawerDestructiveAction(ev({ id: "proj_bottle_t480" }), opts)).toBe("none");
   });
 
   // A FAB-created one-off bottle has a uuid id, not the deterministic recorded_bottle_t* — truly delete.

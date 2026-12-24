@@ -12,15 +12,13 @@ import { useV3Settings } from "./useV3Settings";
 import { useV3Events } from "./useV3Events";
 import { useV3Templates } from "./useV3Templates";
 import { useV3Projection } from "./useV3Projection";
-import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
-import { projectDay } from "../engine/projectDay";
 import { useDrawer, type DrawerState, type UseDrawerResult } from "./useDrawer";
 import { useDayDrawerSuppressions } from "./useDayDrawerSuppressions";
 import { useReconcileActiveDay } from "./useReconcileActiveDay";
 import { useCurrentLocalDate } from "./useCurrentLocalDate";
 import { isOpenDate, updateDayOwnerOverride } from "../repositories/days";
 import { createEventOnCalendarDay } from "../repositories/eventRouting";
-import { currentLocalDate, currentLocalMinutes } from "../ui/time";
+import { currentLocalDate } from "../ui/time";
 
 export type UseDayPageStateResult = {
   /** Null until today is open: yesterday is never handed to a page (R14.1). */
@@ -31,8 +29,8 @@ export type UseDayPageStateResult = {
   settings: Settings | null;
   settingsLoading: boolean;
   actuals: Event[];
-  saveEvent: (event: Event) => Promise<void>;
-  deleteOptimistic: (eventId: string) => Promise<void>;
+  saveEvent: (event: Event, source?: Event) => Promise<void>;
+  deleteEvent: (eventId: string) => Promise<void>;
   template: OwnershipTemplate | undefined;
   projected: Event[];
   drawer: DrawerState;
@@ -66,7 +64,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   const dayLoading = activeDayLoading || (notOpen && (activeDay !== null || settings !== null));
   // Another phone can open today while this one waits to retry.
   const rolloverError = day ? undefined : error;
-  const { events: actuals, saveEvent, deleteOptimistic } = useV3Events(childId, day?.id ?? "");
+  const { events: actuals, saveEvent, deleteEvent } = useV3Events(childId, day?.id ?? "");
   const { templates } = useV3Templates(childId);
   const drawerSuppressions = useDayDrawerSuppressions(db, childId, day?.id);
 
@@ -100,7 +98,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
   const [drawerDayId, setDrawerDayId] = useState<string | undefined>(undefined);
   const anyDrawer = useDrawer({
     saveEvent,
-    deleteOptimistic,
+    deleteEvent,
     ...(day?.id
       ? {
           setOwnerOverride: (eventKey, owner) =>
@@ -109,22 +107,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
       : {}),
     suppressions: drawerSuppressions,
     saveNewEvent,
-    ...(day && settings
-      ? {
-          forecast: {
-            projection: projected,
-            intervalMinutes: forecastIntervalMinutes(settings),
-            projectWithout: (id: string) =>
-              projectDay({
-                day,
-                settings,
-                actuals: actuals.filter((a) => a.id !== id),
-                nowMinutes: currentLocalMinutes(),
-                ...(template ? { template } : {}),
-              }),
-          },
-        }
-      : {}),
+    projection: projected,
   });
 
   const drawer: DrawerState = day && drawerDayId === day.id ? anyDrawer.drawer : { open: false };
@@ -145,7 +128,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
     settingsLoading,
     actuals,
     saveEvent,
-    deleteOptimistic,
+    deleteEvent,
     template,
     projected,
     drawer,

@@ -105,12 +105,13 @@ export default function DashboardPage() {
 
   const handleEndNap = async (event: Event, endTime: number) => {
     if (!day || day.id === "") return;
-    await saveEvent({
+    const ended = {
       ...event,
       id: docIdForSave(event.id, event),
       endTime,
       lifecycle: reduceLifecycle(event.lifecycle, { type: "TIME_EDIT", at: endTime }),
-    });
+    };
+    await saveEvent(ended, event);
   };
   const handleStartDay = async ({ useTomorrowPlan }: { useTomorrowPlan: boolean }) => {
     // Dev-only: delete all events before replacing the day doc to avoid subcollection collision

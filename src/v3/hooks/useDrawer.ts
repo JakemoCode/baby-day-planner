@@ -49,7 +49,7 @@ type UseDrawerOptions = {
   /** Write a single event. `source` is the event it edits; absent for a new one. */
   saveEvent: (event: Event, source?: Event) => Promise<void> | void;
   /** Delete by doc id. A passed forecast has the id its first save gives it. */
-  deleteOptimistic: (eventId: string) => Promise<void> | void;
+  deleteEvent: (eventId: string) => Promise<void> | void;
   /**
    * When provided, owner-only edits on projected events route here instead of
    * saveEvent, keeping the cascade free to re-project times.
@@ -71,7 +71,7 @@ const NO_PROJECTION: readonly Event[] = [];
 
 export function useDrawer({
   saveEvent,
-  deleteOptimistic,
+  deleteEvent,
   setOwnerOverride,
   suppressions = [],
   saveNewEvent,
@@ -127,7 +127,9 @@ export function useDrawer({
         closeOwnDrawer();
         return;
       }
-      await saveEvent({ ...toStore(event, source), id: docIdForSave(originalId, event) }, source);
+      const toSave = { ...toStore(event, source), id: docIdForSave(originalId, event) };
+      // A nap changed to bedtime is a new event: the nap's doc is already deleted.
+      await (event.type === source.type ? saveEvent(toSave, source) : saveEvent(toSave));
     } else {
       await (saveNewEvent ?? saveEvent)(drawer.open ? toStore(event) : event);
     }
@@ -150,7 +152,7 @@ export function useDrawer({
       const docId = isEngineEmittedId(originalId)
         ? passedForecastId(drawer.event, currentLocalMinutes())
         : event.id;
-      if (docId !== undefined) await deleteOptimistic(docId);
+      if (docId !== undefined) await deleteEvent(docId);
       // Run suppressions; both the doc-delete above and these are independent and can both fire.
       for (const s of suppressions) {
         if (s.matches(event)) await s.apply(event);

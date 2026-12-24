@@ -59,13 +59,13 @@ const stubPlanState = (
 describe("TomorrowPage (V3 + F12 PR 3)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useV3Settings).mockReturnValue({ settings, loading: false });
+    vi.mocked(useV3Settings).mockReturnValue({ settings, loading: false, save: vi.fn() });
     vi.mocked(useV3Templates).mockReturnValue({ templates, loading: false });
     vi.mocked(useTomorrowPlanState).mockReturnValue(stubPlanState());
   });
 
   it("shows loading until settings resolve", () => {
-    vi.mocked(useV3Settings).mockReturnValueOnce({ settings: null, loading: true });
+    vi.mocked(useV3Settings).mockReturnValueOnce({ settings: null, loading: true, save: vi.fn() });
     renderWithAuth(<TomorrowPage />);
     expect(screen.getByText(/loading tomorrow/i)).toBeVisible();
   });

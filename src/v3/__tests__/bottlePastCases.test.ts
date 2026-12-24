@@ -321,6 +321,22 @@ describe("the dream feed", () => {
     expect([day.label(at(19)), day.label(at(22))]).toEqual(["Bottle 5", "Dream Feed"]);
   });
 
+  it("F100: logged now at 19:30, then bedtime moves past it: it no longer shows Dream Feed", async () => {
+    const day = openDay({ now: at(19, 30), seeds: [bedtimeAt(at(18, 30))], settings: dream });
+    await day.edit(at(22), at(19, 30));
+    expect(day.label(at(19, 30))).toBe("Dream Feed");
+    day.bed(at(19, 45));
+    expect(day.label(at(19, 30))).toBe("Bottle 5");
+  });
+
+  it("F100: with the 22:00 saved, a 19:00 is added: one bottle shows Dream Feed", async () => {
+    const day = openDay({ now: at(19, 30), seeds: [bedtimeAt(at(18, 30))], settings: dream });
+    await day.edit(at(22), at(22), undefined, 4);
+    await day.plus(at(19));
+    const labelled = day.bottles().filter((e) => e.label === "Dream Feed");
+    expect(labelled.map((e) => e.startTime)).toEqual([at(19)]);
+  });
+
   it("passed at 22:00, then bedtime moved to 22:20: it stays, and is not a dream feed", async () => {
     const day = openDay({ now: at(22, 30), seeds: [bedtimeAt(at(19, 15))], settings: dream });
     day.bed(at(22, 20));
@@ -435,11 +451,11 @@ describe("section 8: the wake time", () => {
     const day = openDay({ now: at(7, 21), wake: at(7, 20), seeds: [fed] });
     expect(seen(day, 1)).toEqual({ past: "7:19", ahead: "7:30" });
   });
-  it("a 7:19 logged, at 9:00 waking corrected to 7:20: the next is 9:10 or later, not 10:19", async () => {
+  it("a 7:19 logged, at 9:00 waking corrected to 7:20: the next is 9:40, not 10:19", async () => {
     const day = openDay({ now: at(9) });
     await day.plus(at(7, 19));
     day.wake(at(7, 20));
-    expect(day.ahead().split(" ")[0]).toMatch(/^9:/);
+    expect(day.ahead().split(" ")[0]).toBe("9:40");
   });
   it("a day closed with a taken bottle writes what the screen shows", () => {
     const day = woke745();
@@ -465,6 +481,14 @@ describe("two phones on one day", () => {
       "This bottle was deleted",
     );
     expect(day.past()).toBe("7:10");
+  });
+
+  it("the same for a passed dream feed, when no bottle is ahead", async () => {
+    const day = openDay({ now: at(22, 30), seeds: [bedtimeAt(at(19, 15))], settings: dream });
+    const other = day.phone();
+    await day.del(at(22));
+    await expect(day.edit(at(22), at(22, 10), other)).rejects.toThrow("This bottle was deleted");
+    expect(day.past()).toBe("7:10 10:10 13:10 16:10 19:10");
   });
 
   it("the same for a logged bottle", async () => {
