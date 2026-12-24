@@ -126,7 +126,8 @@ screen, so History holds what the screen showed.
 **Two phones.** The transaction reads the Day doc and then the day's events from
 the server, never from the phone's own copy. A save that lands in between raises
 `saveCount`, so the transaction starts over. A stored passed forecast has the id
-`recorded_bottle_t<T>`, so both phones edit the same doc. An edit of a bottle the
+`recorded_bottle_t<T>`, where T is its own slot and not the time a nap holds it
+to, so both phones edit the same doc. An edit of a bottle the
 other phone deleted is refused with "This bottle was deleted". A new nap whose
 slot another nap took first gets the next slot, so neither replaces the other.
 
@@ -135,6 +136,10 @@ settings are sent later, without the step. Three things are refused with "No
 connection, try again": editing a passed forecast that has no doc yet, deleting
 any bottle, and the wake time. A forecast that passes while a phone is offline
 can still be worked out again when its save arrives.
+
+**Settings** are written whole, from the form. The SDK does not show a
+transaction until it hears it back, so `src/v3/repositories/settings.ts` shows
+what was typed until then. An edit made during a save starts from the last one.
 
 **The dream feed** is saved as an ordinary bottle with its own id. The label
 "Dream Feed" is added at render to the first bottle after bedtime, so it follows
