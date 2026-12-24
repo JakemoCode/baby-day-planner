@@ -1,10 +1,11 @@
-# §F101: Tomorrow shows the wrong message after the server refuses a save
+# §F101: Tomorrow loses track of which write a snapshot belongs to
 
 **Source**: grade of PR #358 (F83), 2026-12-23. Two P3s, listed in the
 PR body and left unfixed.
 
-**Status**: pending. Both need a save the server refuses, and only a
-message is wrong.
+**Status**: pending. Three symptoms, one gap. The first two need a save
+the server refuses and only a message is wrong. The third needs a
+keyboard and a slow computer, and leaves a wrong time on the page.
 
 **What**:
 
@@ -20,5 +21,25 @@ message is wrong.
    `src/v3/hooks/useTomorrowPlanState.ts:97` (no later snapshot clears
    the stored error). Main behaved the same before PR #358.
 
-The graders' proof tests were not kept in the repository. PR #358's
+3. Found by the F104 session (PR #365), 2026-12-23. On `/tomorrow`, with
+   the CPU slowed 6x, eight up-arrow presses 33 ms apart in the wake time
+   field made the time jump back in 8 of 15 runs, and it stayed wrong
+   (05:02 where 05:08 was typed). 0 of 15 at normal speed, and 0 of 15 at
+   80 ms apart. The session read the wrong time off the page and did not
+   read the stored document separately.
+
+**The gap**: the hook keeps one `lastWrite` and counts any snapshot after
+a write as including it (`src/v3/hooks/useTomorrowPlanState.ts:67`).
+Nothing links a write to its own snapshot or its own refusal. So a late
+snapshot from an older write can replace what the page shows, and the
+next press builds on the older time. Items 1 and 2 are the same missing
+link, read from the code and not reproduced as one cause.
+
+**Fix direction**: track each write until its own snapshot arrives, and
+fix all three together. Do not patch them one at a time.
+
+The graders' proof tests for items 1 and 2 were not kept in the
+repository, and the F104 session's measurement scripts for item 3 are
+untracked in the main checkout under
+`docs/code-health/fix-tomorrow-discard-test-intermittent/`. PR #358's
 body quotes their assertions.
