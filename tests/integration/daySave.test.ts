@@ -423,25 +423,6 @@ describe("no connection (row 10)", () => {
     expect(await stored()).toBe("7:10");
   });
 
-  it.each(["online", "offline"])(
-    "a setting saved %s from an old screen leaves the other phone's change alone",
-    async (connection) => {
-      const screen = (await getSettings(db, CHILD))!;
-      await saveSettings(phone(), CHILD, { ...screen, defaultBottleIntervalMinutes: 150 }, screen);
-      if (connection === "offline") await offline();
-      const saved = saveSettings(db, CHILD, { ...screen, defaultBottleAmountOz: 6 }, screen);
-      if (connection === "offline") {
-        await queued();
-        await online();
-      }
-      await saved;
-      expect(await getSettings(phone(), CHILD)).toMatchObject({
-        defaultBottleIntervalMinutes: 150,
-        defaultBottleAmountOz: 6,
-      });
-    },
-  );
-
   it("a save made offline and one made after it land in that order", async () => {
     await watching();
     await offline();

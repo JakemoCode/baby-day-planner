@@ -127,8 +127,7 @@ screen, so History holds what the screen showed.
 the server, never from the phone's own copy. A save that lands in between raises
 `saveCount`, so the transaction starts over. A stored passed forecast has the id
 `recorded_bottle_t<T>`, so both phones edit the same doc. An edit of a bottle the
-other phone deleted is refused with "This bottle was deleted". A settings
-save writes only the settings changed on that phone. A new nap whose
+other phone deleted is refused with "This bottle was deleted". A new nap whose
 slot another nap took first gets the next slot, so neither replaces the other.
 
 **No connection.** Adding, or editing a stored bottle, naps, bedtime, skips and

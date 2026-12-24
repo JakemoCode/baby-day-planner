@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 const RAW_WRITE =
-  /\b(?:(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\(|(?:tx|transaction|batch|b)\s*\.(?:set|update|delete)\(|\w+\s*\.(?:set|update|delete)\(\s*(?:[\w.]*[rR]ef\b|doc\())/g;
+  /\b(?:(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\(|(?:tx|transaction|batch|b)\s*\.(?:set|update|delete)\(|\w+\s*\.(?:set|update|delete)\(\s*(?:[^\s,()]*[rR]ef\b|doc\())/g;
 
 const ALLOWED: Record<string, [writes: number, why: string]> = {
   "app/(signed-in-no-child)/welcome/page.tsx": [5, "creates the child, before any day exists"],

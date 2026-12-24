@@ -19,7 +19,6 @@ import {
   recordedIdForEvent,
 } from "./eventConventions";
 import { forecastSnapshotDocs } from "./forecastSnapshot";
-import { resolvedEnd } from "./effectiveEnd";
 import { nextFreeSlot } from "./nextFreeSlot";
 import { intoFirstProjectedSlot } from "./realizeForecast";
 import { EventDeletedError } from "./saveRefusal";
@@ -38,7 +37,7 @@ export type DayChange =
   | { kind: "wake"; wakeTime: TimeMin }
   | { kind: "skip"; field: "suppressedNapKeys" | "suppressedRecurringIds"; value: string }
   | { kind: "skip"; field: "suppressedDaycareDay" | "suppressedDreamFeed" }
-  | { kind: "settings"; changed: Partial<Settings> };
+  | { kind: "settings"; settings: Settings };
 
 /** The day after a save at `now`. */
 export function applyChange(state: DayState, change: DayChange, now: TimeMin): DayState {
@@ -54,7 +53,7 @@ export function applyChange(state: DayState, change: DayChange, now: TimeMin): D
     case "skip":
       return { ...fixed, day: { ...day, ...skipped(day, change) } };
     case "settings":
-      return { ...fixed, settings: { ...fixed.settings, ...change.changed } };
+      return { ...fixed, settings: change.settings };
   }
 }
 
@@ -173,8 +172,11 @@ export function bottleToStore(saved: Event, source: Event | undefined, now: Time
 function inFreeSlot(state: DayState, nap: Event, now: TimeMin): Event {
   const naps = state.stored.filter((s) => s.type === "nap");
   if (!naps.some((s) => s.eventKey === nap.eventKey)) return nap;
-  const end = (e: Event) => resolvedEnd(e, state.settings, now);
-  const same = naps.find((s) => s.startTime < end(nap) && nap.startTime < end(s));
+  const end = (e: Event) => e.endTime ?? e.startTime + state.settings.defaultNapLengthMinutes;
+  const apart = (e: Event) => Math.abs(e.startTime - nap.startTime);
+  const same = naps
+    .filter((s) => s.startTime < end(nap) && nap.startTime < end(s))
+    .sort((a, b) => apart(a) - apart(b))[0];
   if (same) return { ...nap, id: same.id, eventKey: same.eventKey, label: same.label };
   const projection = project(state, now);
   const n = nextFreeSlot("nap", state.stored, projection);
@@ -203,6 +205,10 @@ function withSaved(
   }
   const bottle = bottleToStore(event, source, now);
   const forecast = source && isEngineEmittedId(source.id);
+  // The dream feed can be deleted while it is ahead, which leaves no doc to miss.
+  if (forecast && isDreamFeed(source) && day.suppressedDreamFeed) {
+    throw new EventDeletedError("bottle");
+  }
   const id = forecast ? passedForecastId(source, now) : source?.id;
   // A nap can hold the next bottle back past the time the drawer opened on. It is still ahead.
   const slot = forecast ? source.forecastSlot : undefined;
@@ -210,9 +216,7 @@ function withSaved(
   if (id === undefined || (stillAhead && !stored.some((s) => s.id === id))) return put(bottle);
   if (!stored.some((s) => s.id === id)) {
     // No save since it passed, so it was never stored for anyone to delete: a feed moved it.
-    // The dream feed can be deleted while ahead, which stores no doc either.
-    const skipped = day.suppressedDreamFeed && source !== undefined && isDreamFeed(source);
-    if (forecast && source.startTime > fixedBefore && !skipped) return put(bottle);
+    if (forecast && source.startTime > fixedBefore) return put(bottle);
     throw new EventDeletedError("bottle");
   }
   return put({ ...bottle, id });
