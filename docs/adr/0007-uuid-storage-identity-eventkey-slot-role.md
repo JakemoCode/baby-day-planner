@@ -62,10 +62,10 @@ value** (`eventKey`/`bottle_N`). `eventKey` and the doc `id` are separate roles.
    - **Deliberate single user action** (FAB-add, pump) → a random `<type>_<uuid>`
      (`newEventId`). One tap = one id; no concurrency risk.
    - **Auto-promoted bottle** (a forecast that crossed Now) → a **deterministic
-     `recorded_bottle_t<startTime>`** id, mirroring the projected
-     `proj_bottle_t<startTime>` id. uuid is **wrong** here: auto-promotion runs
+     `recorded_bottle_t<slot>`** id: its own forecast time, not the time a nap
+     holds it to. uuid is **wrong** here: auto-promotion runs
      on every device, so two clients would mint two random uuids for the same
-     feed → the zombie. A startTime-anchored id is client-deterministic, so
+     feed → the zombie. A slot-anchored id is client-deterministic, so
      concurrent writes converge to **one** doc.
    - **Naps / bedtime** → keep `recorded_<eventKey>` (`recorded_nap_2`,
      `recorded_bedtime`). Their `eventKey`s are slot-anchored and **do not

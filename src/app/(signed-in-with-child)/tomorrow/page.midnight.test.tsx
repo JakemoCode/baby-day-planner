@@ -44,7 +44,7 @@ describe("TomorrowPage open across midnight", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 4, 21, 23, 59));
-    vi.mocked(useV3Settings).mockReturnValue({ settings, loading: false, save: vi.fn() });
+    vi.mocked(useV3Settings).mockReturnValue({ settings, loading: false });
     vi.mocked(useV3Templates).mockReturnValue({ templates: [], loading: false });
   });
   afterEach(() => {

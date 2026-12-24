@@ -59,15 +59,14 @@ export function bottlePositionFromLabel(label: string): number | null {
 }
 
 /**
- * Doc id for a bottle the day-close freeze records, keyed off its (post-promotion, fixed)
- * startTime — mirrors the projected `proj_bottle_t<startTime>` id. ADR-0007:
+ * Doc id for a forecast bottle that has passed, keyed off its own slot. ADR-0007:
  * the bottle `eventKey` (`bottle_N`) renumbers and diverges across unsynced
- * clients, so deriving a doc id from it orphaned docs (the zombie). startTime is
- * client-deterministic, so concurrent auto-promotes of the same feed converge.
+ * clients, so deriving a doc id from it orphaned docs (the zombie). The slot is
+ * client-deterministic, so two phones storing the same feed converge.
  */
-function recordedBottleIdFor(startTime: number): string {
+function recordedBottleIdFor(slot: number): string {
   // An older day can hold a decimal wake time. Its forecasts are stored on the whole minute.
-  return `recorded_bottle_t${Math.round(startTime)}`;
+  return `recorded_bottle_t${Math.round(slot)}`;
 }
 
 /** True for the doc id of a bottle that began as a forecast, whatever its live startTime. */

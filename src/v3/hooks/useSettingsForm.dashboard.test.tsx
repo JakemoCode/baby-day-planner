@@ -13,7 +13,7 @@ import { makeDefaultSettings } from "../firestore/settingsDefaults";
 import { applyChange, type DayChange, type DayState } from "../lib/fixPast";
 import type { Event } from "../schemas";
 import { useDayPageState } from "./useDayPageState";
-import { useV3Settings } from "./useV3Settings";
+import { useSettingsForm } from "./useSettingsForm";
 
 const at = (h: number, m = 0) => h * 60 + m;
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
@@ -94,7 +94,7 @@ const passed = (events: Event[]) =>
 
 /** Settings: the interval typed, then the form left before the save lands. */
 function changeInterval(minutes: number) {
-  const form = renderHook(() => useV3Settings("child-1"));
+  const form = renderHook(() => useSettingsForm("child-1"));
   const { settings, save } = form.result.current;
   act(() => void save({ ...settings!, defaultBottleIntervalMinutes: minutes }));
   form.unmount();

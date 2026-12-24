@@ -86,7 +86,19 @@ async function activeDayId(db: Firestore, childId: string): Promise<string | und
   return (await getDocsFromServer(active)).docs[0]?.id;
 }
 
+/** What is stored. The day is worked out from it, so a setting still on its way is not in it. */
 export function watchSettings(
+  db: Firestore,
+  childId: string,
+  cb: (settings: Settings | null) => void,
+): () => void {
+  return onSnapshot(settingsRef(db, childId), (snap) => {
+    cb(snap.exists() ? snap.data() : null);
+  });
+}
+
+/** What the Settings page shows: what was typed, until the stored settings have it. */
+export function watchTypedSettings(
   db: Firestore,
   childId: string,
   cb: (settings: Settings | null) => void,
@@ -99,8 +111,8 @@ export function watchSettings(
   };
   const watcher = { db, childId, tell };
   watchers.add(watcher);
-  const stop = onSnapshot(settingsRef(db, childId), (snap) => {
-    stored = snap.exists() ? snap.data() : null;
+  const stop = watchSettings(db, childId, (settings) => {
+    stored = settings;
     tell();
   });
   return () => {

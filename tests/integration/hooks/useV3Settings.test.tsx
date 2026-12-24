@@ -13,6 +13,7 @@ import { ALLOWED_USER, seedAllowedUser, startTestEnv } from "../firestore-test-u
 import { getSettings, saveSettings } from "../../../src/v3/repositories/settings";
 import { makeDefaultSettings } from "../../../src/v3/firestore/settingsDefaults";
 import type { Settings } from "../../../src/v3/schemas";
+import { useSettingsForm } from "../../../src/v3/hooks/useSettingsForm";
 import { useV3Settings } from "../../../src/v3/hooks/useV3Settings";
 
 let testDb: Firestore;
@@ -130,7 +131,7 @@ describe("a setting is shown from the moment it is typed (emulator-backed)", () 
   const onServer = async () => (await getSettings(phone(), "child-1"))!;
 
   async function openForm() {
-    const { result, unmount } = renderHook(() => useV3Settings("child-1"));
+    const { result, unmount } = renderHook(() => useSettingsForm("child-1"));
     await waitFor(() => expect(result.current.settings).not.toBeNull());
     return {
       shown: () => result.current.settings!,

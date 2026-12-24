@@ -9,7 +9,7 @@ const saved: Settings[] = [];
 let publish: (next: Settings) => void = () => {};
 
 vi.mock("@/v3/repositories/settings", () => ({
-  watchSettings: (_db: unknown, _childId: string, onChange: (next: Settings) => void) => {
+  watchTypedSettings: (_db: unknown, _childId: string, onChange: (next: Settings) => void) => {
     publish = onChange;
     onChange(aSettings({ bottleIntervalRules: [{ minOz: 2, maxOz: 4, intervalMinutes: 120 }] }));
     return () => {};

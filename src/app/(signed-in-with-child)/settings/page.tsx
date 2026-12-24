@@ -14,7 +14,7 @@ import {
 } from "@/v3/engine/bottleIntervalRules";
 import { makeDefaultSettings, POSITIVE_FIELDS } from "@/v3/firestore/settingsDefaults";
 import { useLocalStorageString } from "@/v3/hooks/useLocalStorageString";
-import { useV3Settings } from "@/v3/hooks/useV3Settings";
+import { useSettingsForm } from "@/v3/hooks/useSettingsForm";
 import type {
   BottleIntervalRule,
   DailyRecurring,
@@ -51,7 +51,7 @@ function parseTime(s: string): TimeMin {
 
 export default function SettingsPage() {
   const CHILD_ID = useCurrentChild().id;
-  const { settings, loading, save } = useV3Settings(CHILD_ID);
+  const { settings, loading, save } = useSettingsForm(CHILD_ID);
   const [openSlug, setOpenSlug] = useLocalStorageString(ACCORDION_STORAGE_KEY, DEFAULT_OPEN_SLUG);
 
   function handleToggle(slug: string): void {

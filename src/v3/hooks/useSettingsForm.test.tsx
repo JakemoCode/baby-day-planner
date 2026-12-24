@@ -9,7 +9,7 @@ import { act, renderHook } from "@testing-library/react";
 import { aSettings } from "../__tests__/factories";
 import type * as DaySave from "../repositories/daySave";
 import type { Settings } from "../schemas";
-import { useV3Settings } from "./useV3Settings";
+import { useSettingsForm } from "./useSettingsForm";
 
 const sdk = vi.hoisted(() => ({
   cache: null as unknown,
@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 function openForm() {
-  const { result, unmount } = renderHook(() => useV3Settings("child-1"));
+  const { result, unmount } = renderHook(() => useSettingsForm("child-1"));
   return {
     leave: unmount,
     shown: () => result.current.settings?.defaultBottleIntervalMinutes,

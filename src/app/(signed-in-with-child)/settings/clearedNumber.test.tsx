@@ -8,7 +8,7 @@ const saved: Settings[] = [];
 let publish: (next: Settings) => void = () => {};
 
 vi.mock("@/v3/repositories/settings", () => ({
-  watchSettings: (_db: unknown, _childId: string, onChange: (next: Settings) => void) => {
+  watchTypedSettings: (_db: unknown, _childId: string, onChange: (next: Settings) => void) => {
     publish = onChange;
     onChange(makeDefaultSettings("child-1"));
     return () => {};
