@@ -127,7 +127,8 @@ screen, so History holds what the screen showed.
 the server, never from the phone's own copy. A save that lands in between raises
 `saveCount`, so the transaction starts over. A stored passed forecast has the id
 `recorded_bottle_t<T>`, so both phones edit the same doc. An edit of a bottle the
-other phone deleted is refused with "This bottle was deleted".
+other phone deleted is refused with "This bottle was deleted". A new nap whose
+slot another nap took first gets the next slot, so neither replaces the other.
 
 **No connection.** Adding, or editing a stored bottle, naps, bedtime, skips and
 settings are sent later, without the step. Three things are refused with "No
@@ -137,7 +138,8 @@ can still be worked out again when its save arrives.
 
 **The dream feed** is saved as an ordinary bottle with its own id. The label
 "Dream Feed" is added at render to the first bottle after bedtime, so it follows
-bedtime.
+bedtime. An ordinary forecast that passed untouched does not count: bedtime
+corrected to 7:05 PM after the 7:10 passed leaves the 10:00 dream feed ahead.
 
 Two rules from before still hold. The 10-minute check compares logged bottles
 only. Duplicate `eventKey`s are not merged for bottles, because each phone
@@ -187,9 +189,9 @@ What #303 delivered, against the planned steps:
   could otherwise replace it. A passed forecast is stored as `recorded_bottle_t<T>`, so two
   phones store the same doc. `docIdForSave` (`eventConventions.ts`) picks the id. Two phones
   that save the same forecast while it is ahead store two bottles, and either can be deleted.
-- ~~Does any *projected* bottle need to survive a reload mid-day?~~ No — pure
-  recompute every render; the cascade is idempotent. Projections never persist
-  except the one day-close freeze.
+- ~~Does any *projected* bottle need to survive a reload mid-day?~~ No. One
+  still ahead is recomputed on every render. One that has passed is stored by the
+  next save or the day close (§4), never by viewing the day.
 - ~~PR A model decision (below).~~ Resolved: a FAB-add is an intentional **extra**
   that inserts and never deletes/relocates a forecast; recorded bottles re-cascade
   the forward forecast but never absorb an earlier slot.

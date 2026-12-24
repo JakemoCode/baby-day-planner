@@ -19,7 +19,7 @@ import { isEngineEmittedId } from "../lib/eventConventions";
 import { bottleToStore, passedForecastId } from "../lib/fixPast";
 import { NoConnectionError } from "../lib/saveRefusal";
 import type { Event } from "../schemas";
-import { currentLocalMinutes } from "../ui/time";
+import { currentLocalMinutes, minutesOnDay } from "../ui/time";
 import { saveDay, type Sent } from "./daySave";
 import { dayRef, eventRef, eventsRef } from "./refs";
 
@@ -65,7 +65,8 @@ async function sendEvent(
   event: Event,
   source: Event | undefined,
 ): Promise<Sent> {
-  const now = currentLocalMinutes();
+  const day = await cachedDay(db, childId, event.dayId);
+  const now = day ? minutesOnDay(day.date) : currentLocalMinutes();
   const forecast = source && isEngineEmittedId(source.id);
   const editedId = forecast ? passedForecastId(source, now) : source?.id;
   // Only the step can store a passed forecast, so an edit of one has no doc to change.
@@ -116,9 +117,15 @@ async function sendWithDay(
   dayId: string,
   batch: ReturnType<typeof writeBatch>,
 ): Promise<Sent> {
-  const day = await getDocFromCache(dayRef(db, childId, dayId)).catch(() => undefined);
-  if (day?.exists()) batch.update(day.ref, { saveCount: increment(1) });
+  if (await cachedDay(db, childId, dayId)) {
+    batch.update(dayRef(db, childId, dayId), { saveCount: increment(1) });
+  }
   return { sent: batch.commit() };
+}
+
+async function cachedDay(db: Firestore, childId: string, dayId: string) {
+  const snap = await getDocFromCache(dayRef(db, childId, dayId)).catch(() => undefined);
+  return snap?.data();
 }
 
 async function cachedEvent(db: Firestore, childId: string, dayId: string, id: string) {

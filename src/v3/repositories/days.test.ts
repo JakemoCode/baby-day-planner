@@ -30,7 +30,6 @@ import {
   suppressDreamFeedForDay,
   suppressNapForDay,
   suppressRecurringForDay,
-  updateDay,
   updateDayOwnerOverride,
   watchActiveDay,
 } from "./days";
@@ -110,14 +109,6 @@ describe("v3 days repository", () => {
 
   it("returns null from getDayByDate when date is unknown", async () => {
     expect(await getDayByDate(db(), "child-1", "2099-12-31")).toBeNull();
-  });
-
-  it("patches a day with TimeMin wakeTime", async () => {
-    const database = db();
-    await createDay(database, day({}));
-    await updateDay(database, "child-1", "day-1", { wakeTime: 7 * 60 + 5 });
-    const got = await getDay(database, "child-1", "day-1");
-    expect(got?.wakeTime).toBe(7 * 60 + 5);
   });
 
   // Owner-only edits route to Day.ownerOverrides (not the events collection)

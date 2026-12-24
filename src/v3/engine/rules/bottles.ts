@@ -9,7 +9,12 @@ import type { Rule } from "../evaluator";
 import { forecastIntervalMinutes, intervalForAmount } from "../bottleIntervalRules";
 import { isBedtime, isBottle, isProjected, projectedEvent } from "../helpers";
 import { MINUTES_PER_DAY } from "../../ui/time";
-import { DREAM_FEED_EVENT_KEY, isDreamFeed } from "../../lib/eventConventions";
+import {
+  beganAsDreamFeed,
+  canBeDreamFeed,
+  DREAM_FEED_EVENT_KEY,
+  isDreamFeed,
+} from "../../lib/eventConventions";
 import { napRegions, snapBottleTime } from "./bottleSnap";
 
 const MIDNIGHT = MINUTES_PER_DAY;
@@ -136,7 +141,9 @@ function bottleCascadeInputs(events: Event[], ctx: Context): CascadeInputs | nul
     .sort((a, b) => a.startTime - b.startTime);
 
   const seedTime = firstBottleAt(ctx.day, ctx.settings);
-  const moved = events.filter((b) => isBottle(b) && !isProjected(b) && b.movedFrom !== undefined);
+  const moved = events
+    .filter((b) => isBottle(b) && !isProjected(b) && b.movedFrom !== undefined)
+    .filter((b) => !beganAsDreamFeed(b));
   return { wakeTime, cap, seedTime, anchors, moved, snap };
 }
 
@@ -354,7 +361,9 @@ function bottlesByStartTime(events: Event[]): Event[] {
 function hasRecordedPostBedtimeBottle(events: Event[]): boolean {
   const bedtime = events.find(isBedtime);
   if (!bedtime) return false;
-  return events.some((e) => isBottle(e) && !isProjected(e) && e.startTime > bedtime.startTime);
+  return events.some(
+    (e) => isBottle(e) && !isProjected(e) && e.startTime > bedtime.startTime && canBeDreamFeed(e),
+  );
 }
 
 /** Emits the projected dream-feed slot; suppressed when a recorded post-bedtime bottle exists. */

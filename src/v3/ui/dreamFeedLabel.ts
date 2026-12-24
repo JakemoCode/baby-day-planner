@@ -6,6 +6,7 @@
 
 import type { Event, Settings } from "../schemas";
 import { hasType } from "../engine/helpers";
+import { canBeDreamFeed } from "../lib/eventConventions";
 
 const isBedtime = hasType("bedtime");
 const isBottle = hasType("bottle");
@@ -23,7 +24,7 @@ export function applyDreamFeedLabel(events: Event[], settings: Settings): Event[
 
   // events array isn't time-sorted, so pick the earliest post-bedtime bottle explicitly.
   const target = events
-    .filter((e) => isBottle(e) && e.startTime > bedtime.startTime)
+    .filter((e) => isBottle(e) && e.startTime > bedtime.startTime && canBeDreamFeed(e))
     .reduce<
       Event | undefined
     >((earliest, e) => (earliest === undefined || e.startTime < earliest.startTime ? e : earliest), undefined);

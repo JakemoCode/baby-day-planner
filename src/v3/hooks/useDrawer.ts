@@ -9,10 +9,10 @@
 import { useState } from "react";
 import type { Event } from "../schemas";
 import { docIdForSave, isEngineEmittedId, ownerOverrideKeyFor } from "../lib/eventConventions";
-import { bottleToStore, passedForecastId } from "../lib/fixPast";
+import { passedForecastId } from "../lib/fixPast";
 import { intoFirstProjectedSlot } from "../lib/realizeForecast";
 import { withoutDreamFeedLabel } from "../ui/dreamFeedLabel";
-import { currentLocalMinutes } from "../ui/time";
+import { currentLocalMinutes, minutesOnDay } from "../ui/time";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -65,6 +65,8 @@ type UseDrawerOptions = {
   saveNewEvent?: (event: Event) => Promise<void> | void;
   /** The projection the drawer is opened over. A new nap takes the first forecast slot in it (R3.12). */
   projection?: readonly Event[];
+  /** The date of the day on screen, which for up to a minute after midnight is yesterday. */
+  dayDate?: string;
 };
 
 const NO_PROJECTION: readonly Event[] = [];
@@ -76,6 +78,7 @@ export function useDrawer({
   suppressions = [],
   saveNewEvent,
   projection = NO_PROJECTION,
+  dayDate,
 }: UseDrawerOptions): UseDrawerResult {
   const [drawer, setDrawer] = useState<DrawerState>({ open: false });
 
@@ -99,7 +102,6 @@ export function useDrawer({
 
   const toStore = (shown: Event, source?: Event): Event => {
     const event = withoutDreamFeedLabel(shown);
-    if (event.type === "bottle") return bottleToStore(event, source, currentLocalMinutes());
     if (event.type === "nap" && !source)
       return intoFirstProjectedSlot({ saved: event, projection });
     return event;
@@ -150,7 +152,7 @@ export function useDrawer({
     if (drawer.open && drawer.mode === "edit") {
       const originalId = drawer.event.id;
       const docId = isEngineEmittedId(originalId)
-        ? passedForecastId(drawer.event, currentLocalMinutes())
+        ? passedForecastId(drawer.event, dayDate ? minutesOnDay(dayDate) : currentLocalMinutes())
         : event.id;
       if (docId !== undefined) await deleteEvent(docId);
       // Run suppressions; both the doc-delete above and these are independent and can both fire.

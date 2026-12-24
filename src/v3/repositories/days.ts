@@ -83,15 +83,6 @@ export async function archiveDay(db: Firestore, childId: string, dayId: string):
   await updateDoc(dayRef(db, childId, dayId), { status: "archived" });
 }
 
-export async function updateDay(
-  db: Firestore,
-  childId: string,
-  dayId: string,
-  patch: Partial<Day>,
-): Promise<void> {
-  await updateDoc(dayRef(db, childId, dayId), patch);
-}
-
 /**
  * Write a single owner override to `Day.ownerOverrides[eventKey]` without anchoring the event's time.
  * Owner-only edits on projected events must route here — writing a recorded doc would prevent cascade re-projection.

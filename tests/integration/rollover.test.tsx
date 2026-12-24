@@ -7,10 +7,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type * as FirestoreSdk from "firebase/firestore";
-import { collection, getDocs, type Firestore, type QuerySnapshot } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  getDocs,
+  updateDoc,
+  type Firestore,
+  type QuerySnapshot,
+} from "firebase/firestore";
 import { ALLOWED_USER, seedAllowedUser, seedEvent, startTestEnv } from "./firestore-test-utils";
 import { clearHistoryCache, loadHistory } from "../../src/v3/lib/history/loadHistory";
-import { daysCollectionPath, eventsCollectionPath } from "../../src/lib/firestore/paths";
+import { dayPath, daysCollectionPath, eventsCollectionPath } from "../../src/lib/firestore/paths";
 import { RETRY_DELAYS_MS, useReconcileActiveDay } from "../../src/v3/hooks/useReconcileActiveDay";
 import { useDayPageState } from "../../src/v3/hooks/useDayPageState";
 import { aSettings } from "../../src/v3/__tests__/factories";
@@ -24,7 +31,6 @@ import {
   promoteFromPlan,
   rolloverToToday,
   startNewDay,
-  updateDay,
 } from "../../src/v3/repositories/days";
 import { createEventOnCalendarDay } from "../../src/v3/repositories/eventRouting";
 import { listEvents } from "../../src/v3/repositories/events";
@@ -511,7 +517,7 @@ it("opens today again when a write from an old phone turns it back to planned", 
   await waitFor(() => expect(result.current.day?.id).toBe(TODAY_ID));
   await act(() => new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[0]! + 200)));
 
-  await act(() => updateDay(testDb, CHILD, TODAY_ID, { status: "planned" }));
+  await act(() => updateDoc(doc(testDb, dayPath(CHILD, TODAY_ID)), { status: "planned" }));
 
   await waitFor(
     async () => {

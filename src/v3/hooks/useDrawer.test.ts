@@ -264,41 +264,6 @@ describe("useDrawer", () => {
   });
 
   // BOTTLE_IDENTITY_SCOPE.md §4 "A forecast moved later".
-  it("a forecast bottle set for later is stored as recorded, with the time it had", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 5, 9, 30));
-    const projected = makeEvent({
-      id: "proj_bottle_t600",
-      type: "bottle",
-      kind: "instant",
-      eventKey: "bottle_1",
-      startTime: 10 * 60,
-    });
-    const saveEvent = makeSaveEvent();
-    const { result } = setup({ saveEvent });
-
-    act(() => result.current.openEdit(projected));
-    try {
-      await act(async () => {
-        await result.current.onSave({
-          ...projected,
-          startTime: 10 * 60 + 30,
-          lifecycle: { state: "completed", committedAt: 9 * 60 + 30 },
-        });
-      });
-    } finally {
-      vi.useRealTimers();
-    }
-
-    const [saved, source] = saveEvent.mock.calls[0]!;
-    expect(saved).toMatchObject({
-      id: expect.stringMatching(/^recorded_bottle_t630_[\da-f-]{36}$/),
-      movedFrom: 10 * 60,
-      lifecycle: { state: "recorded", annotatedAt: 9 * 60 + 30 },
-    });
-    expect(source).toBe(projected);
-  });
-
   it("deleting a passed forecast bottle deletes the doc its save stores first", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 5, 11, 0));

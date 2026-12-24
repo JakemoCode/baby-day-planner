@@ -9,14 +9,14 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 const RAW_WRITE =
-  /\b(?:(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\(|(?:tx|transaction|batch|b)\s*\.(?:set|update|delete)\()/g;
+  /\b(?:(?:setDoc|updateDoc|deleteDoc|addDoc|writeBatch|runTransaction)\(|(?:tx|transaction|batch|b)\s*\.(?:set|update|delete)\(|\w+\s*\.(?:set|update|delete)\(\s*(?:\w*[rR]ef\b|doc\())/g;
 
 const ALLOWED: Record<string, [writes: number, why: string]> = {
   "app/(signed-in-no-child)/welcome/page.tsx": [5, "creates the child, before any day exists"],
   "v3/repositories/children.ts": [1, "the child's own doc"],
   "v3/repositories/daySave.ts": [7, "the step itself"],
   "v3/repositories/days.ts": [
-    12,
+    11,
     "opens, plans and closes days, owners, last night's end, and skips with no connection",
   ],
   "v3/repositories/events.ts": [6, "saves with no connection (section 4)"],

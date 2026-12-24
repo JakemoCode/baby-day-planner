@@ -12,15 +12,15 @@ export type UseV3SettingsResult = {
   save: (next: Settings) => Promise<void>;
 };
 
-// A save's own snapshot can arrive just after the save settles.
-const SNAPSHOT_GRACE_MS = 1000;
-
 /** Subscribes to the V3 settings doc. Converter applies `normalizeSettingsDoc` on read. */
 export function useV3Settings(childId: string): UseV3SettingsResult {
   const [stored, setStored] = useState<Settings | null>(null);
   const [typed, setTyped] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const latest = useRef<Settings | null>(null);
+  // Saves whose snapshot may still be on its way, and whether the latest has landed.
+  const own = useRef<string[]>([]);
+  const landed = useRef(false);
 
   useEffect(() => {
     // Stale-callback guard: prevents in-flight snapshot from prior childId.
@@ -29,6 +29,15 @@ export function useV3Settings(childId: string): UseV3SettingsResult {
       if (!active) return;
       setStored(s);
       setLoading(false);
+      // The typed value stays until the server shows it, or a change made after it. An older save
+      // of ours is neither, and the next edit writes the whole doc from what is shown.
+      const mine = own.current.indexOf(JSON.stringify(s));
+      const older = mine >= 0 && mine < own.current.length - 1;
+      // Each save is shown once. The same values again are the other phone's change.
+      own.current = own.current.slice(mine + 1);
+      if (!landed.current || older) return;
+      own.current = [];
+      setTyped(null);
     });
     return () => {
       active = false;
@@ -39,17 +48,16 @@ export function useV3Settings(childId: string): UseV3SettingsResult {
   const save = useCallback(
     async (next: Settings) => {
       latest.current = next;
+      own.current.push(JSON.stringify(next));
+      landed.current = false;
       setTyped(next);
-      const release = () => {
-        if (latest.current === next) setTyped(null);
-      };
       try {
         await saveSettings(db, childId, next);
       } catch (error) {
-        release();
+        if (latest.current === next) setTyped(null);
         throw error;
       }
-      setTimeout(release, SNAPSHOT_GRACE_MS);
+      if (latest.current === next) landed.current = true;
     },
     [childId],
   );

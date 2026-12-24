@@ -26,6 +26,17 @@ export function asOrdinaryBottle<T extends { eventKey: string }>(e: T): T {
   return isDreamFeed(e) ? { ...e, eventKey: "bottle_logged_dream" } : e;
 }
 
+/** True for a dream feed forecast, and for the ordinary bottle a save turned one into. */
+export function beganAsDreamFeed(e: { id: string; eventKey: string }): boolean {
+  return isDreamFeed(e) || e.id.startsWith(recordedIdFor(DREAM_FEED_EVENT_KEY));
+}
+
+/** The first bottle after bedtime is the dream feed (DOMAIN.md §5). An ordinary forecast that
+ * passed untouched is not: nobody fed him then, so tonight's is still to come. */
+export function canBeDreamFeed(e: { id: string; eventKey: string; passedForecast?: boolean }) {
+  return e.passedForecast !== true || beganAsDreamFeed(e);
+}
+
 /** Deterministic Firestore doc id for a recorded event; idempotent re-saves overwrite the same doc. */
 export function recordedIdFor(eventKey: string): string {
   return `recorded_${eventKey}`;
@@ -55,18 +66,14 @@ export function bottlePositionFromLabel(label: string): number | null {
  * client-deterministic, so concurrent auto-promotes of the same feed converge.
  */
 function recordedBottleIdFor(startTime: number): string {
-  return `recorded_bottle_t${startTime}`;
+  // An older day can hold a decimal wake time. Its forecasts are stored on the whole minute.
+  return `recorded_bottle_t${Math.round(startTime)}`;
 }
 
 /** True for the doc id of a bottle that began as a forecast, whatever its live startTime. */
-const RECORDED_BOTTLE_ID = /^(recorded_bottle_t\d+)(_[\da-f-]+)?$/;
+const RECORDED_BOTTLE_ID = /^recorded_bottle_t\d+(_[\da-f-]+)?$/;
 export function isRecordedBottleId(id: string): boolean {
   return RECORDED_BOTTLE_ID.test(id);
-}
-
-/** A saved bottle's id without its uuid: the id the day-close freeze gives a forecast at that time. */
-export function frozenIdOf(id: string): string | undefined {
-  return RECORDED_BOTTLE_ID.exec(id)?.[1];
 }
 
 /**

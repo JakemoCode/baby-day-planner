@@ -16,8 +16,8 @@ import { auth } from "@/lib/firebase/client";
 import { makeDefaultSettings } from "../firestore/settingsDefaults";
 import { applyChange, type DayChange, type DayState } from "../lib/fixPast";
 import { NoConnectionError } from "../lib/saveRefusal";
-import type { Day, TimeMin } from "../schemas";
-import { currentLocalDate, currentLocalMinutes, MINUTES_PER_DAY } from "../ui/time";
+import type { Day } from "../schemas";
+import { currentLocalDate, currentLocalMinutes, minutesOnDay } from "../ui/time";
 import { dayRef, eventRef, eventsRef, settingsRef } from "./refs";
 import { templateRef } from "./templates";
 
@@ -88,12 +88,6 @@ function changedFields(before: Day, after: Day): UpdateData<Day> {
   return Object.fromEntries(changed.map((key) => [key, after[key] ?? deleteField()]));
 }
 
-/** The clock on a day. A day that is over has passed whole, and one ahead not at all. */
-function nowOn(date: string, clock: { date: string; minutes: TimeMin }): TimeMin {
-  if (date === clock.date) return clock.minutes;
-  return date < clock.date ? MINUTES_PER_DAY - 1 : -1;
-}
-
 export type SaveDayOptions = {
   /** Reads what else this save touches, and returns the writes for it. */
   alongside?: (tx: Transaction) => Promise<() => void>;
@@ -126,7 +120,7 @@ export function saveDay(
       if (before) {
         const settings = before.settings ?? makeDefaultSettings(childId);
         // Without settings no forecast was ever shown, so none has passed.
-        const now = before.settings ? nowOn(before.day.date, clock) : -1;
+        const now = before.settings ? minutesOnDay(before.day.date, clock) : -1;
         const state = { ...before, settings };
         writeDay(tx, db, childId, { ...before, settings }, applyChange(state, change, now));
       } else {

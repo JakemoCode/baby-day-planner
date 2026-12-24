@@ -19,6 +19,8 @@ import {
   recordedIdForEvent,
 } from "./eventConventions";
 import { forecastSnapshotDocs } from "./forecastSnapshot";
+import { nextFreeSlot } from "./nextFreeSlot";
+import { intoFirstProjectedSlot } from "./realizeForecast";
 import { EventDeletedError } from "./saveRefusal";
 
 export type DayState = {
@@ -43,7 +45,7 @@ export function applyChange(state: DayState, change: DayChange, now: TimeMin): D
   const { day } = fixed;
   switch (change.kind) {
     case "save":
-      return { ...fixed, stored: withSaved(fixed, change.event, change.source, now) };
+      return { ...fixed, stored: withSaved(fixed, change, now, state.day.pastFixedUntil) };
     case "delete":
       return withDeleted(fixed, change.ids, now);
     case "wake":
@@ -148,30 +150,53 @@ export function bottleToStore(saved: Event, source: Event | undefined, now: Time
     forecastSlot: _engineOnly,
     passedForecast: _untouched,
     reforecast: _taken,
-    realizedForecast: _tag,
+    realizedForecast: tagged,
     movedFrom,
     ...bottle
   } = asOrdinaryBottle(saved);
   if (!source || saved.startTime <= now) return bottle;
+  // The version before `movedFrom` moved this one later. Its tag is what holds its forecast off.
+  if (tagged && movedFrom === undefined) return { ...bottle, realizedForecast: true };
   const wasForecast = isEngineEmittedId(source.id) || beganAsForecast(source);
   const from = movedFrom ?? (wasForecast ? source.startTime : undefined);
   if (from === undefined) return bottle;
   return { ...bottle, movedFrom: from, lifecycle: recordedLifecycle(now) };
 }
 
+/** The drawer picks a new nap's slot from the screen, which can be a save behind. If another nap
+ * took that slot, this one takes the next. A nap at the same time is the same nap. */
+function inFreeSlot(state: DayState, nap: Event, now: TimeMin): Event {
+  const taken = state.stored.some(
+    (s) => s.type === "nap" && s.eventKey === nap.eventKey && !overlaps(s, nap),
+  );
+  if (!taken) return nap;
+  const projection = project(state, now);
+  const n = nextFreeSlot("nap", state.stored, projection);
+  const added = { ...nap, eventKey: `nap_${n}`, label: `Nap ${n}` };
+  return intoFirstProjectedSlot({
+    saved: { ...added, id: recordedIdForEvent(added) },
+    projection,
+  });
+}
+
+const overlaps = (a: Event, b: Event) =>
+  a.startTime < (b.endTime ?? Infinity) && b.startTime < (a.endTime ?? Infinity);
+
 function withSaved(
-  { day, stored }: DayState,
-  event: Event,
-  source: Event | undefined,
+  state: DayState,
+  { event, source }: Extract<DayChange, { kind: "save" }>,
   now: TimeMin,
+  fixedBefore = -1,
 ): Event[] {
+  const { day, stored } = state;
   const put = (e: Event) => [...stored.filter((s) => s.id !== e.id), e];
   if (event.type !== "bottle") {
     const edited = source && !isEngineEmittedId(source.id) ? source.id : undefined;
     if (edited && !stored.some((s) => s.id === edited)) {
       throw new EventDeletedError(event.type === "extra" ? "event" : event.type);
     }
-    return put({ ...stored.find((s) => s.id === event.id), ...event });
+    const kept = source || event.type !== "nap" ? event : inFreeSlot(state, event, now);
+    return put({ ...stored.find((s) => s.id === kept.id), ...kept });
   }
   const bottle = bottleToStore(event, source, now);
   const forecast = source && isEngineEmittedId(source.id);
@@ -180,7 +205,11 @@ function withSaved(
   const slot = forecast ? source.forecastSlot : undefined;
   const stillAhead = slot !== undefined && slot === day.nextBottleAt;
   if (id === undefined || (stillAhead && !stored.some((s) => s.id === id))) return put(bottle);
-  if (!stored.some((s) => s.id === id)) throw new EventDeletedError("bottle");
+  if (!stored.some((s) => s.id === id)) {
+    // No save since it passed, so it was never stored for anyone to delete: a feed moved it.
+    if (forecast && source.startTime > fixedBefore) return put(bottle);
+    throw new EventDeletedError("bottle");
+  }
   return put({ ...bottle, id });
 }
 

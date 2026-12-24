@@ -92,6 +92,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
     settings,
     actuals,
     ...(template ? { template } : {}),
+    ...(day ? { onDate: day.date } : {}),
   });
 
   // A drawer left open past midnight holds an event of the day it was opened on.
@@ -108,6 +109,7 @@ export function useDayPageState(db: Firestore, childId: string): UseDayPageState
     suppressions: drawerSuppressions,
     saveNewEvent,
     projection: projected,
+    ...(day ? { dayDate: day.date } : {}),
   });
 
   const drawer: DrawerState = day && drawerDayId === day.id ? anyDrawer.drawer : { open: false };
