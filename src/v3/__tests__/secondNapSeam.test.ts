@@ -12,7 +12,7 @@ import { buildCreateTemplate } from "../components/shared/createEventTemplate";
 import { useDrawer } from "../hooks/useDrawer";
 import { useV3Events } from "../hooks/useV3Events";
 import { applyChange, type DayState } from "../lib/fixPast";
-import { aDay } from "./factories";
+import { aDay, aRecordedNap } from "./factories";
 
 const at = (h: number, m = 0) => h * 60 + m;
 const NOW = at(11);
@@ -113,4 +113,40 @@ it("the same nap logged twice is one nap", async () => {
       [at(8, 5), at(8, 20)],
     ]),
   ).toEqual([["nap_1", at(8, 5)]]);
+});
+
+it("a nap the other parent logged under a later number is not logged again", () => {
+  const settings = makeDefaultSettings("child_test");
+  const nap = (n: number, start: number, end: number) =>
+    aRecordedNap({ id: `recorded_nap_${n}`, eventKey: `nap_${n}`, start, end });
+  const stored = [nap(1, at(8), at(8, 20)), nap(2, at(8, 50), at(9, 10))];
+  const state: DayState = { day: aDay({ wakeTime: at(7) }), stored, settings };
+  const event = nap(1, at(8, 50), at(9, 15));
+  const naps = applyChange(state, { kind: "save", event }, NOW).stored;
+  expect(naps.filter((e) => e.type === "nap").map((e) => [e.eventKey, e.endTime])).toEqual([
+    ["nap_1", at(8, 20)],
+    ["nap_2", at(9, 15)],
+  ]);
+});
+
+it("a nap started at 8:00 and never ended is kept when a 13:00 nap is logged from an old screen", () => {
+  const now = at(14);
+  const settings = makeDefaultSettings("child_test");
+  const started = aRecordedNap({
+    id: "recorded_nap_1",
+    eventKey: "nap_1",
+    start: at(8),
+    lifecycle: { state: "recorded", annotatedAt: at(8) },
+  });
+  const state: DayState = { day: aDay({ wakeTime: at(7) }), stored: [started], settings };
+  const logged = aRecordedNap({
+    id: "recorded_nap_1",
+    eventKey: "nap_1",
+    start: at(13),
+    end: at(13, 40),
+  });
+  const naps = applyChange(state, { kind: "save", event: logged }, now).stored.filter(
+    (e) => e.type === "nap",
+  );
+  expect(naps.map((e) => e.startTime)).toEqual([at(8), at(13)]);
 });

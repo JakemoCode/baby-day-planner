@@ -52,13 +52,28 @@ it("shows a typed value at once, and through an older one arriving from the serv
   act(() => server.deliver(every(21)));
   expect(form.shown()).toBe(21);
   act(() => server.deliver(every(150)));
+  act(() => void vi.advanceTimersByTime(1000));
   expect(form.shown(), "the other phone's change").toBe(150);
+});
+
+it("shows the other phone's change that arrives before this phone's save settles", async () => {
+  const form = openForm();
+  const saved = form.save(21);
+  act(() => server.deliver(every(21)));
+  act(() => server.deliver(every(150)));
+  await act(async () => {
+    server.saves[0]!.land();
+    await saved;
+  });
+  act(() => void vi.advanceTimersByTime(1000));
+  expect(form.shown()).toBe(150);
 });
 
 it("keeps a typed value through the other phone's change, until its own save lands", async () => {
   const form = openForm();
   const saved = form.save(21);
   act(() => server.deliver(every(150)));
+  act(() => void vi.advanceTimersByTime(5000));
   expect(form.shown()).toBe(21);
   await act(async () => {
     server.saves[0]!.land();
@@ -79,6 +94,7 @@ it("takes the other phone's change when it matches an earlier save of this phone
     await Promise.all([first, last]);
   });
   act(() => server.deliver(every(2)));
+  act(() => void vi.advanceTimersByTime(1000));
   expect(form.shown()).toBe(2);
 });
 
@@ -106,5 +122,6 @@ it("keeps a saved value while its snapshot is still on its way", async () => {
   expect(form.shown(), "the first save's snapshot").toBe(21);
   act(() => server.deliver(every(21)));
   act(() => server.deliver(every(150)));
+  act(() => void vi.advanceTimersByTime(1000));
   expect(form.shown(), "the other phone's change").toBe(150);
 });
