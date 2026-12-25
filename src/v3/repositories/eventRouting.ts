@@ -9,7 +9,7 @@
 
 import type { Firestore } from "firebase/firestore";
 import type { Event, TimeMin } from "../schemas";
-import { createEvent } from "./events";
+import { saveEvent } from "./events";
 import { deterministicDayId, getDayByDate, getOrCreatePlannedDay } from "./days";
 
 /**
@@ -27,6 +27,6 @@ export async function createEventOnCalendarDay(
   const existing = await getDayByDate(db, childId, calendarDate);
   const dayId = existing?.id ?? deterministicDayId(childId, calendarDate);
   // First, because it waits offline for the connection and creating the day fails there.
-  await createEvent(db, childId, { ...event, dayId });
+  await saveEvent(db, childId, { ...event, dayId });
   if (!existing) await getOrCreatePlannedDay(db, childId, calendarDate, defaultWakeTime);
 }

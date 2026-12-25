@@ -21,6 +21,22 @@ export function isDreamFeed(e: { eventKey: string }): boolean {
   return e.eventKey === DREAM_FEED_EVENT_KEY;
 }
 
+/** A logged dream feed is an ordinary bottle. Bedtime decides what it is called (`dreamFeedLabel.ts`). */
+export function asOrdinaryBottle<T extends { eventKey: string }>(e: T): T {
+  return isDreamFeed(e) ? { ...e, eventKey: "bottle_logged_dream" } : e;
+}
+
+/** True for a dream feed forecast, and for the ordinary bottle a save turned one into. */
+export function beganAsDreamFeed(e: { id: string; eventKey: string }): boolean {
+  return isDreamFeed(e) || e.id.startsWith(recordedIdFor(DREAM_FEED_EVENT_KEY));
+}
+
+/** The first bottle after bedtime is the dream feed (DOMAIN.md §5). An ordinary forecast that
+ * passed untouched is not: nobody fed him then, so tonight's is still to come. */
+export function canBeDreamFeed(e: { id: string; eventKey: string; passedForecast?: boolean }) {
+  return e.passedForecast !== true || beganAsDreamFeed(e);
+}
+
 /** Deterministic Firestore doc id for a recorded event; idempotent re-saves overwrite the same doc. */
 export function recordedIdFor(eventKey: string): string {
   return `recorded_${eventKey}`;
@@ -43,30 +59,26 @@ export function bottlePositionFromLabel(label: string): number | null {
 }
 
 /**
- * Doc id for a bottle the day-close freeze records, keyed off its (post-promotion, fixed)
- * startTime — mirrors the projected `proj_bottle_t<startTime>` id. ADR-0007:
+ * Doc id for a forecast bottle that has passed, keyed off its own slot. ADR-0007:
  * the bottle `eventKey` (`bottle_N`) renumbers and diverges across unsynced
- * clients, so deriving a doc id from it orphaned docs (the zombie). startTime is
- * client-deterministic, so concurrent auto-promotes of the same feed converge.
+ * clients, so deriving a doc id from it orphaned docs (the zombie). The slot is
+ * client-deterministic, so two phones storing the same feed converge.
  */
-function recordedBottleIdFor(startTime: number): string {
-  return `recorded_bottle_t${startTime}`;
+function recordedBottleIdFor(slot: number): string {
+  // An older day can hold a decimal wake time. Its forecasts are stored on the whole minute.
+  return `recorded_bottle_t${Math.round(slot)}`;
 }
 
 /** True for the doc id of a bottle that began as a forecast, whatever its live startTime. */
-const RECORDED_BOTTLE_ID = /^(recorded_bottle_t\d+)(_[\da-f-]+)?$/;
+const RECORDED_BOTTLE_ID = /^recorded_bottle_t\d+(_[\da-f-]+)?$/;
 export function isRecordedBottleId(id: string): boolean {
   return RECORDED_BOTTLE_ID.test(id);
 }
 
-/** A saved bottle's id without its uuid: the id the day-close freeze gives a forecast at that time. */
-export function frozenIdOf(id: string): string | undefined {
-  return RECORDED_BOTTLE_ID.exec(id)?.[1];
-}
-
 /**
  * The deterministic recorded doc id for an event by create-mode (ADR-0007):
- * renumberable bottles key off startTime; naps/bedtime (and the fixed-slot
+ * a forecast bottle keys off its own slot, since a nap can change the time it
+ * shows at while a drawer is open; naps/bedtime (and the fixed-slot
  * dream-feed) keep `recorded_<eventKey>` because their keys don't renumber.
  * A user's save goes through `docIdForSave` instead.
  */
@@ -74,9 +86,10 @@ export function recordedIdForEvent(event: {
   type: string;
   eventKey: string;
   startTime: number;
+  forecastSlot?: number;
 }): string {
   if (isRenumberableBottle(event)) {
-    return recordedBottleIdFor(event.startTime);
+    return recordedBottleIdFor(event.forecastSlot ?? event.startTime);
   }
   return recordedIdFor(event.eventKey);
 }
@@ -89,7 +102,7 @@ export function fixedDocId(event: {
   eventKey: string;
 }): string | undefined {
   if (!isEngineEmittedId(event.id)) return event.id;
-  return isRenumberableBottle(event) ? undefined : recordedIdFor(event.eventKey);
+  return event.type === "bottle" ? undefined : recordedIdFor(event.eventKey);
 }
 
 /** The doc id a save writes. A bottle keeps its id when its time is edited, on a phone this one may

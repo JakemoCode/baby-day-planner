@@ -1,85 +1,57 @@
 /**
- * Seam test (2026-06-02 Jake prod bug): editing a projected bottle and recording it
- * ("Log now" / time-edit) must MOVE the bottle, not spawn a duplicate beside the
- * stranded forecast. Exercises the REAL write path (useDrawer.onSave: realize tag +
- * re-ID) feeding the REAL engine (projectDay: realize/relocate absorption). Either
- * layer alone passes its unit tests; the duplicate lived at the join (BOTTLE_SPEC §4).
+ * Seam test (2026-06-02 Jake prod bug): recording a forecast bottle at another time must MOVE it,
+ * not leave the forecast beside it. The real drawer hook writes through the real step into the
+ * real engine and render pass. Each layer passed its own tests; the duplicate lived at the join.
  */
 
-import { describe, expect, it, vi } from "vitest";
-import { act, renderHook } from "@testing-library/react";
-import { projectDay } from "../engine/projectDay";
-import { ALL_RULES } from "../engine/rules";
-import { useDrawer } from "../hooks/useDrawer";
-import { aContext, aDay, aSettings } from "./factories";
-import type { Event } from "../schemas";
-import { NO_OWNER } from "../schemas";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { at, openDay } from "./bottleDay";
 
-// Wake 7:00, buffer 10, interval 180 ⇒ natural forecast slot at 16:10; "now" 16:20.
-const NOW = 16 * 60 + 20;
+beforeAll(() => void vi.useFakeTimers({ toFake: ["Date"] }));
+afterAll(() => void vi.useRealTimers());
 
-function ctxWith(actuals: Event[]) {
-  return aContext({
-    day: aDay({ wakeTime: 7 * 60 }),
-    settings: aSettings({
-      bottleChain: { bufferAfterWakeMinutes: 10 },
-      defaultBottleIntervalMinutes: 180,
-    }),
-    nowMinutes: NOW,
-    actuals,
+describe("seam: a forecast recorded at another time is one bottle, not two", () => {
+  it("the 13:10 logged at 13:30", async () => {
+    const day = openDay({ now: at(13, 30) });
+    await day.edit(at(13, 10), at(13, 30));
+    expect(day.all()).toBe("7:10 10:10 13:30 16:05");
+    expect(day.history().slice(0, 3)).toEqual([at(7, 10), at(10, 10), at(13, 30)]);
   });
-}
 
-function bottleTimes(actuals: Event[]): number[] {
-  const ctx = ctxWith(actuals);
-  return projectDay(
-    { day: ctx.day, settings: ctx.settings, actuals: ctx.actuals, nowMinutes: ctx.nowMinutes },
-    { rules: [...ALL_RULES] },
-  )
-    .filter((e) => e.type === "bottle")
-    .map((b) => b.startTime)
-    .sort((a, b) => a - b);
-}
+  it("the 16:05, still ahead at 15:30, moved to 16:00 and then to 16:10: the 13:10 stays", async () => {
+    const day = openDay({ now: at(15, 30) });
+    await day.edit(at(16, 5), at(16));
+    await day.edit(at(16), at(16, 10));
+    expect(day.all()).toBe("7:10 10:10 13:10 16:10");
+  });
 
-function projectedBottleAt(startTime: number): Event {
-  return {
-    id: `proj_bottle_t${startTime}`,
-    dayId: "day_test",
-    eventKey: "bottle_1",
-    type: "bottle",
-    kind: "instant",
-    label: "Bottle 4",
-    startTime,
-    amountOz: 4,
-    hasPutdown: false,
-    owner: NO_OWNER,
-    lifecycle: { state: "projected" },
-  };
-}
+  it("moved to 16:45 and then to 16:50, both ahead: no 16:05 comes back", async () => {
+    const day = openDay({ now: at(15, 30) });
+    await day.edit(at(16, 5), at(16, 45));
+    await day.edit(at(16, 45), at(16, 50));
+    expect(day.all()).toBe("7:10 10:10 13:10 16:50");
+  });
 
-describe("seam: edit a forecast bottle → record → one bottle, not two", () => {
-  it("Log now (16:10 forecast → record at 16:30) moves the bottle, no stranded 16:10 forecast", async () => {
-    const projected = projectedBottleAt(16 * 60 + 10);
-    const saveEvent = vi.fn().mockResolvedValue(undefined);
-    const { result } = renderHook(() =>
-      useDrawer({ saveEvent, deleteOptimistic: vi.fn(), suppressions: [] }),
-    );
+  it("the 13:10 corrected to 14:05 and then to 14:00: no 13:10 comes back", async () => {
+    const day = openDay({ now: at(15, 30) });
+    await day.edit(at(13, 10), at(14, 5));
+    await day.edit(at(14, 5), at(14));
+    expect(day.past()).toBe("7:10 10:10 14:00");
+  });
 
-    act(() => result.current.openEdit(projected));
-    await act(async () => {
-      // "Log now": startTime → 16:30, lifecycle completed (as formToEvent yields).
-      await result.current.onSave({
-        ...projected,
-        startTime: 16 * 60 + 30,
-        lifecycle: { state: "completed", committedAt: NOW },
-      });
-    });
+  // R5.9: a doc id is not a time, so a feed saved onto a time another was first saved at is not it.
+  it("a forecast saved onto a time an edited feed was first logged at keeps both", async () => {
+    const day = openDay({ now: at(15, 30) });
+    await day.edit(at(10, 10), at(9));
+    await day.edit(at(9), at(9, 20));
+    await day.edit(at(7, 10), at(9));
+    expect(day.past()).toBe("9:00 9:20 13:10");
+  });
 
-    const recorded = saveEvent.mock.calls[0]![0] as Event;
-    expect(recorded.realizedForecast).toBe(true);
-
-    const times = bottleTimes([recorded]);
-    expect(times).toContain(16 * 60 + 30);
-    expect(times).not.toContain(16 * 60 + 10);
+  it("a forecast recorded while a nap is logged over it stays one bottle", async () => {
+    const day = openDay({ now: at(11) });
+    await day.edit(at(10, 10), at(10, 20));
+    day.nap(2, at(10), at(10, 45));
+    expect(day.past()).toBe("7:10 10:20");
   });
 });

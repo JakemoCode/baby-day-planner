@@ -2,7 +2,7 @@
  * ENGINE_SPEC §R5.14: decides the `realizedForecast` tag on a saved bottle. A tagged
  * bottle absorbs the last forecast slot before it (bottles.ts realize branch); a slot
  * at or after it is already taken by the R5.1 re-seed, so the tag is set only when the
- * slot the bottle stands in for lies before it. Called from useDrawer, the one tagging site.
+ * slot the bottle stands in for lies before it. Retired: nothing sets the tag now.
  *
  * ENGINE_SPEC §R3.12: a nap logged from the FAB records into the first projected nap
  * slot still open at its start, one that ends after it (its key, label and recorded id),
@@ -69,7 +69,9 @@ export function withRealizeTag(input: RealizeTagInput): Event {
  * is that slot and order follows the clock; one later than every projected slot is the
  * new slot the FAB minted.
  */
-function intoFirstProjectedSlot(input: RealizeTagInput): Event {
+export function intoFirstProjectedSlot(
+  input: Pick<RealizeTagInput, "saved" | "projection">,
+): Event {
   const { saved, projection } = input;
   const slot = projection
     .filter((e) => e.type === "nap" && isEngineEmittedId(e.id) && !isRenderSynthetic(e))

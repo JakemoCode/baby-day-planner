@@ -105,6 +105,15 @@ export function currentLocalMinutes(): TimeMin {
   return now.getHours() * 60 + now.getMinutes();
 }
 
+/** The time on a day. A day that is over has passed whole, and one ahead not at all. */
+export function minutesOnDay(
+  date: string,
+  clock = { date: currentLocalDate(), minutes: currentLocalMinutes() },
+): TimeMin {
+  if (date === clock.date) return clock.minutes;
+  return date < clock.date ? MINUTES_PER_DAY - 1 : -1;
+}
+
 /** Current local calendar date as `YYYY-MM-DD` (matches `Day.date`). Overnight bottles use this to route to the correct day (DOMAIN.md §2). */
 export function currentLocalDate(): string {
   const now = new Date();

@@ -3,6 +3,8 @@ import { doc, setDoc } from "firebase/firestore";
 import type { Firestore } from "firebase/firestore";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { eventRef } from "../../src/v3/repositories/refs";
+import type { Event } from "../../src/v3/schemas";
 
 const PROJECT_ID = "baby-day-planner-test";
 
@@ -38,4 +40,9 @@ export async function seedAllowedUser(
       createdAt: 0,
     });
   });
+}
+
+/** Put an event in the database as it is. The app's own saves go through the step in `daySave.ts`. */
+export function seedEvent(db: Firestore, childId: string, event: Event): Promise<void> {
+  return setDoc(eventRef(db, childId, event.dayId, event.id), event);
 }

@@ -3,6 +3,7 @@
 import type { Context, Event, ProjectInput } from "../schemas";
 import { MINUTES_PER_DAY } from "../ui/time";
 import { evaluate, type Rule } from "./evaluator";
+import { standing } from "./helpers";
 import { ALL_RULES } from "./rules";
 
 /** End-of-day default — evaluate as if the day is complete. */
@@ -17,7 +18,7 @@ export function projectDay(input: ProjectInput, options: ProjectDayOptions = {})
   const ctx: Context = {
     day: input.day,
     settings: input.settings,
-    actuals: input.actuals,
+    actuals: standing(input.actuals),
     nowMinutes: input.nowMinutes ?? DEFAULT_NOW,
     ...(input.template !== undefined ? { template: input.template } : {}),
   };

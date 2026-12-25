@@ -9,7 +9,6 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { DrawerShell } from "../components/shared/DrawerShell";
 import { buildCreateTemplate } from "../components/shared/createEventTemplate";
 import { projectDay } from "../engine/projectDay";
-import { forecastIntervalMinutes } from "../engine/bottleIntervalRules";
 import { makeDefaultSettings } from "../firestore/settingsDefaults";
 import { useDrawer, type UseDrawerResult } from "../hooks/useDrawer";
 import { renderProjection } from "../ui/renderProjection";
@@ -38,12 +37,8 @@ function openDay() {
     function Page() {
       api = useDrawer({
         saveEvent: (e) => void stored.set(e.id, { ...stored.get(e.id), ...e }),
-        deleteOptimistic: (id) => void stored.delete(id),
-        forecast: {
-          projection: shown(),
-          intervalMinutes: forecastIntervalMinutes(SETTINGS),
-          projectWithout: (id) => project([...stored.values()].filter((e) => e.id !== id)),
-        },
+        deleteEvent: (id) => void stored.delete(id),
+        projection: shown(),
       });
       return (
         <DrawerShell
@@ -135,8 +130,8 @@ describe("seam: bedtime moved past a bottle that was showing Dream Feed (DOMAIN 
 
     await day.setBedtime("19:15");
 
-    // 7:10, 10:10 and 13:10 are forecast; this feed stands in for the 16:10 one.
-    expect(day.labelAt(BOTTLE_AT)).toBe("Bottle 4");
+    // The 7:10, 10:10, 13:10 and 16:10 forecasts have passed, and + always adds.
+    expect(day.labelAt(BOTTLE_AT)).toBe("Bottle 5");
   });
 
   it("keeps the label on the forecast dream-feed slot itself, which is that feed", async () => {

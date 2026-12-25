@@ -27,10 +27,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 
 - [§F29](./fast-follow/now/f29-color-audit-terracotta-sage.md)
 - [§F49](./fast-follow/now/f49-sync-button-refresh-animation.md)
-- [§F73](./fast-follow/now/f73-realize-absorb-identity.md)
-- [§F97](./fast-follow/now/f97-zombie-forecast-beside-its-feed.md)
-- [§F99](./fast-follow/now/f99-one-feed-erases-two-forecasts.md)
-- [§F100](./fast-follow/now/f100-logged-dream-feed-stays-dream-feed.md)
 
 ## grill/
 
@@ -40,7 +36,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F86](./fast-follow/grill/f86-bedtime-logged-after-midnight.md)
 - [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
 - [§F89](./fast-follow/grill/f89-record-button-on-a-far-off-event.md)
-- [§F92](./fast-follow/grill/f92-day-close-matches-forecast-by-first-saved-time.md)
 - [§F102](./fast-follow/grill/f102-nap-numbers-do-not-follow-the-clock.md)
 
 ## backlog/
@@ -62,7 +57,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F80](./fast-follow/backlog/f80-wake-change-recalculates-past.md)
 - [§F91](./fast-follow/backlog/f91-refused-save-shows-no-error.md)
 - [§F94](./fast-follow/backlog/f94-stale-copy-and-a-small-tap-target.md)
-- [§F95](./fast-follow/backlog/f95-context-md-disagrees-with-lifecycle.md)
 - [§F96](./fast-follow/backlog/f96-worktree-hooks-path-and-shared-emulator.md)
 - [§F101](./fast-follow/backlog/f101-tomorrow-message-after-a-refused-save.md)
 - [§F103](./fast-follow/backlog/f103-settings-leftovers-from-f98.md)

@@ -1192,8 +1192,8 @@ describe("Sequential bottle cascade — full-day from anchor (§F66)", () => {
     expect(recordedOut?.lifecycle.state).toBe("completed");
   });
 
-  it("overnight bottle close to wake shifts the cold-start seed forward", () => {
-    // Overnight at 5am (240min interval): 5am + 240min = 9am > wake+buffer 7:10am → seed shifts to 9am.
+  // BOTTLE_IDENTITY_SCOPE.md §5 row 12: before, the 5:00 pushed the first bottle to 9:00.
+  it("a feed before waking does not delay the first bottle of the day", () => {
     const overnight = aRecordedBottle({
       id: "overnight_5am",
       eventKey: "bottle_overnight",
@@ -1221,11 +1221,12 @@ describe("Sequential bottle cascade — full-day from anchor (§F66)", () => {
       .filter((e) => e.type === "bottle")
       .sort((a, b) => a.startTime - b.startTime);
     expect(bottles.map((b) => b.startTime)).toEqual([
-      5 * 60, // overnight (tallied; not in chain)
-      9 * 60, // shifted seed (5am + 240min)
-      13 * 60,
-      17 * 60,
-      21 * 60, // 4th chain bottle → cold-start cap
+      5 * 60,
+      7 * 60 + 10,
+      11 * 60 + 10,
+      15 * 60 + 10,
+      19 * 60 + 10,
+      23 * 60 + 10,
     ]);
   });
 
@@ -1270,8 +1271,6 @@ describe("Sequential bottle cascade — full-day from anchor (§F66)", () => {
 
 describe("Sequential bottle cascade — fills forward past recordings, no count cap", () => {
   it("with many recordings already, cascade still projects forward to the cap (predict-don't-prescribe)", () => {
-    // Once anchors exist, cascade continues to midnight.
-    // 5 recordings + 3 forward projections = 8 bottles; no count cap.
     const overnight1 = aRecordedBottle({
       id: "rec_4am",
       eventKey: "bottle_overnight_1",
@@ -1330,6 +1329,7 @@ describe("Sequential bottle cascade — fills forward past recordings, no count 
     expect(bottles.map((b) => b.startTime)).toEqual([
       4 * 60, // overnight
       6 * 60, // overnight
+      7 * 60 + 10, // forecast from waking: an added bottle removes no passed forecast
       8 * 60 + 32,
       11 * 60 + 14,
       12 * 60 + 12, // latest morning anchor
@@ -1337,7 +1337,6 @@ describe("Sequential bottle cascade — fills forward past recordings, no count 
       18 * 60 + 12,
       21 * 60 + 12, // next 24:12 ≥ 1440 → stop
     ]);
-    expect(bottles).toHaveLength(8);
     for (const rec of [overnight1, overnight2, morning1, morning2, morning3]) {
       const out = bottles.find((b) => b.id === rec.id);
       expect(out?.lifecycle.state).toBe("completed");

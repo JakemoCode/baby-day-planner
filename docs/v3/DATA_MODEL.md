@@ -360,14 +360,13 @@ V3 removed:
 
 ## §20 Persistence (Firestore)
 
-### R20.1 All mutations are optimistic at the UI layer
+### R20.1 The screen shows a day's events as the server confirms them
 
-`useEvents.createOptimistic` updates local state synchronously, then
-fires the Firestore write. UI is committed before persistence
-confirms. The one exception is a write made before a day's first
-snapshot has arrived: the hook holds no list for that day yet, so the
-event appears with the SDK's own local snapshot of the write, which
-needs no server answer.
+A save to an open day is a transaction (BOTTLE_SPEC §4), so its event
+appears when the save lands and the drawer closes then. The save also
+stores the passed bottles, and showing the event before them would move
+the past for a moment. With no connection the write shows at once, from
+the SDK's own cache. The Settings page shows what was typed at once.
 
 ### R20.2 No retry, no rollback on write failure
 
@@ -385,7 +384,7 @@ Legacy docs without these fields are coerced via `deriveKind` and
 Multiple docs with same eventKey can exist (Start+End pair, or stale
 manual overrides). Engine must dedupe by eventKey, except bottles: their
 identity is the doc id (ADR-0007), and two clients can compute the same
-`bottle_N` for different feeds (ENGINE_SPEC §R5.14).
+`bottle_N` for different feeds.
 
 ### R20.5 Day collection: `days/{dayId}` with subcollection `events/`
 

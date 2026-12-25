@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent } from "@testing-library/react";
-import { useState } from "react";
 import { renderWithAuth, screen, userEvent } from "@/test-utils";
 import { aSettings } from "@/v3/__tests__/factories";
 import { MIN_WAKE_WINDOW_MINUTES, type Settings } from "@/v3/schemas";
@@ -9,14 +8,12 @@ import SettingsPage from "./page";
 const saved: Settings[] = [];
 let publish: (next: Settings) => void = () => {};
 
-vi.mock("@/v3/hooks/useV3Settings", () => ({
-  useV3Settings: () => {
-    const [settings, setSettings] = useState(() => aSettings({ wakeWindowsMinutes: [95, 100] }));
-    publish = setSettings;
-    return { settings, loading: false };
-  },
-}));
 vi.mock("@/v3/repositories/settings", () => ({
+  watchTypedSettings: (_db: unknown, _childId: string, onChange: (next: Settings) => void) => {
+    publish = onChange;
+    onChange(aSettings({ wakeWindowsMinutes: [95, 100] }));
+    return () => {};
+  },
   saveSettings: (_db: unknown, _childId: string, next: Settings) => {
     saved.push(next);
     publish(next);

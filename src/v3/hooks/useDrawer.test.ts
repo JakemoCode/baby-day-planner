@@ -71,19 +71,15 @@ function makeSuppressRecurring() {
 
 function setup({
   saveEvent = makeSaveEvent(),
-  deleteOptimistic = makeDeleteFn(),
+  deleteEvent = makeDeleteFn(),
   setOwnerOverride,
   suppressRecurring,
   saveNewEvent,
-  forecast,
+  projection,
 }: {
-  forecast?: {
-    projection: Event[];
-    intervalMinutes: number;
-    projectWithout?: (id: string) => Event[];
-  };
+  projection?: Event[];
   saveEvent?: ((event: Event) => Promise<void>) & ReturnType<typeof vi.fn>;
-  deleteOptimistic?: ((eventId: string) => Promise<void>) & ReturnType<typeof vi.fn>;
+  deleteEvent?: ((eventId: string) => Promise<void>) & ReturnType<typeof vi.fn>;
   setOwnerOverride?: ((eventKey: string, owner: Event["owner"]) => Promise<void>) &
     ReturnType<typeof vi.fn>;
   suppressRecurring?: ((recurringId: string) => Promise<void>) & ReturnType<typeof vi.fn>;
@@ -106,17 +102,17 @@ function setup({
   const result = renderHook(() =>
     useDrawer({
       saveEvent,
-      deleteOptimistic,
+      deleteEvent,
       suppressions,
       ...(setOwnerOverride ? { setOwnerOverride } : {}),
       ...(saveNewEvent ? { saveNewEvent } : {}),
-      ...(forecast ? { forecast } : {}),
+      ...(projection ? { projection } : {}),
     }),
   );
   return {
     ...result,
     saveEvent,
-    deleteOptimistic,
+    deleteEvent,
     setOwnerOverride,
     suppressRecurring,
     saveNewEvent,
@@ -221,7 +217,7 @@ describe("useDrawer", () => {
     });
 
     expect(saveEvent).toHaveBeenCalledTimes(1);
-    expect(saveEvent).toHaveBeenCalledWith(expect.objectContaining({ id: "evt-actual-1" }));
+    expect(saveEvent).toHaveBeenCalledWith(expect.objectContaining({ id: "evt-actual-1" }), actual);
     expect(result.current.drawer).toEqual({ open: false });
   });
 
@@ -238,7 +234,10 @@ describe("useDrawer", () => {
     });
 
     expect(saveEvent).toHaveBeenCalledTimes(1);
-    expect(saveEvent).toHaveBeenCalledWith(expect.objectContaining({ id: "recorded_nap_2" }));
+    expect(saveEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "recorded_nap_2" }),
+      projected,
+    );
     expect(result.current.drawer).toEqual({ open: false });
   });
 
@@ -264,62 +263,10 @@ describe("useDrawer", () => {
     expect(saveEvent.mock.calls[0]![0].id).toMatch(/^recorded_bottle_t600_[\da-f-]{36}$/);
   });
 
-  // BOTTLE_SPEC §4: editing a projected bottle realizes that forecast slot. The
-  // recorded doc is tagged so the cascade absorbs the slot (no duplicate beside it).
-  it("projected BOTTLE edit tags realizedForecast: true", async () => {
-    const projected = makeEvent({
-      id: "proj_bottle_t600",
-      type: "bottle",
-      kind: "instant",
-      eventKey: "bottle_1",
-      startTime: 10 * 60,
-    });
-    const saveEvent = makeSaveEvent();
-    const { result } = setup({ saveEvent });
-
-    act(() => result.current.openEdit(projected));
-    await act(async () => {
-      await result.current.onSave({ ...projected, startTime: 10 * 60 + 30 });
-    });
-
-    expect(saveEvent).toHaveBeenCalledWith(expect.objectContaining({ realizedForecast: true }));
-  });
-
-  it("R5.14: a moved forecast is stored as a recorded forecast bottle (ADR-0007)", async () => {
-    const projected = makeEvent({
-      id: "proj_bottle_t600",
-      type: "bottle",
-      kind: "instant",
-      eventKey: "bottle_1",
-      startTime: 10 * 60,
-    });
-    const saveEvent = makeSaveEvent();
-    const { result } = setup({
-      saveEvent,
-      forecast: { projection: [projected], intervalMinutes: 180 },
-    });
-
-    act(() => result.current.openEdit(projected));
-    await act(async () => {
-      await result.current.onSave({ ...projected, startTime: 10 * 60 + 30 });
-    });
-
-    expect(saveEvent).toHaveBeenCalledTimes(1);
-    expect(saveEvent.mock.calls[0]![0].id).toMatch(/^recorded_bottle_t630_[\da-f-]{36}$/);
-  });
-
-  it("R5.14: a recorded bottle's time-edit is decided against the projection without it", async () => {
+  it("deleting a passed forecast bottle deletes the doc its save stores first", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 5, 15, 30));
-    const recordedSlot = makeEvent({
-      id: "recorded_bottle_t600",
-      type: "bottle",
-      kind: "instant",
-      eventKey: "bottle_1",
-      startTime: 10 * 60,
-      lifecycle: { state: "recorded", annotatedAt: 10 * 60 },
-    });
-    const slotItTook = makeEvent({
+    vi.setSystemTime(new Date(2026, 10, 5, 11, 0));
+    const passed = makeEvent({
       id: "proj_bottle_t600",
       type: "bottle",
       kind: "instant",
@@ -327,26 +274,17 @@ describe("useDrawer", () => {
       startTime: 10 * 60,
       lifecycle: { state: "recorded", annotatedAt: 10 * 60 },
     });
-    const projectWithout = vi.fn((_id: string) => [slotItTook]);
-    const saveEvent = makeSaveEvent();
-    const { result } = setup({
-      saveEvent,
-      forecast: { projection: [recordedSlot], intervalMinutes: 180, projectWithout },
-    });
+    const deleteEvent = makeDeleteFn();
+    const { result } = setup({ deleteEvent });
 
-    act(() => result.current.openEdit(recordedSlot));
+    act(() => result.current.openEdit(passed));
     try {
-      await act(async () => {
-        await result.current.onSave({ ...recordedSlot, startTime: 10 * 60 + 40 });
-      });
+      await act(() => result.current.onDelete(passed));
     } finally {
       vi.useRealTimers();
     }
 
-    expect(projectWithout).toHaveBeenCalledWith("recorded_bottle_t600");
-    expect(saveEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "recorded_bottle_t600", realizedForecast: true }),
-    );
+    expect(deleteEvent).toHaveBeenCalledWith("recorded_bottle_t600");
   });
 
   // The tag is bottle-only: a projected nap edit must NOT carry it.
@@ -460,6 +398,7 @@ describe("useDrawer", () => {
     expect(saveEvent).toHaveBeenCalledTimes(1);
     expect(saveEvent).toHaveBeenCalledWith(
       expect.objectContaining({ id: "recorded_nap_3", startTime: 10 * 60 + 30 }),
+      projected,
     );
     expect(setOwnerOverride).not.toHaveBeenCalled();
   });
@@ -499,14 +438,17 @@ describe("useDrawer", () => {
     });
 
     expect(saveEvent).toHaveBeenCalledTimes(1);
-    expect(saveEvent).toHaveBeenCalledWith(expect.objectContaining({ id: "recorded_nap_3" }));
+    expect(saveEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "recorded_nap_3" }),
+      projected,
+    );
   });
 
-  // 7. onDelete on a persisted (non-`proj_` id) event → deleteOptimistic(event.id)
-  it("onDelete for persisted actual calls deleteOptimistic and closes", async () => {
+  // 7. onDelete on a persisted (non-`proj_` id) event → deleteEvent(event.id)
+  it("onDelete for persisted actual calls deleteEvent and closes", async () => {
     const actual = makeActualEvent({ id: "evt-actual-del", eventKey: "nap_1" });
-    const deleteOptimistic = makeDeleteFn();
-    const { result } = setup({ deleteOptimistic });
+    const deleteEvent = makeDeleteFn();
+    const { result } = setup({ deleteEvent });
 
     act(() => result.current.openEdit(actual));
 
@@ -514,16 +456,16 @@ describe("useDrawer", () => {
       await result.current.onDelete(actual);
     });
 
-    expect(deleteOptimistic).toHaveBeenCalledTimes(1);
-    expect(deleteOptimistic).toHaveBeenCalledWith("evt-actual-del");
+    expect(deleteEvent).toHaveBeenCalledTimes(1);
+    expect(deleteEvent).toHaveBeenCalledWith("evt-actual-del");
     expect(result.current.drawer).toEqual({ open: false });
   });
 
   // 8. onDelete where event is projected → just closes, no persist
-  it("onDelete for projected event just closes without calling deleteOptimistic", async () => {
+  it("onDelete for projected event just closes without calling deleteEvent", async () => {
     const projected = makeEvent({ id: "proj_nap_1", eventKey: "nap_1" });
-    const deleteOptimistic = makeDeleteFn();
-    const { result } = setup({ deleteOptimistic });
+    const deleteEvent = makeDeleteFn();
+    const { result } = setup({ deleteEvent });
 
     act(() => result.current.openEdit(projected));
 
@@ -531,7 +473,7 @@ describe("useDrawer", () => {
       await result.current.onDelete(projected);
     });
 
-    expect(deleteOptimistic).not.toHaveBeenCalled();
+    expect(deleteEvent).not.toHaveBeenCalled();
     expect(result.current.drawer).toEqual({ open: false });
   });
 
@@ -544,9 +486,9 @@ describe("useDrawer", () => {
       kind: "instant",
       label: "Tummy time",
     });
-    const deleteOptimistic = makeDeleteFn();
+    const deleteEvent = makeDeleteFn();
     const suppressRecurring = makeSuppressRecurring();
-    const { result } = setup({ deleteOptimistic, suppressRecurring });
+    const { result } = setup({ deleteEvent, suppressRecurring });
 
     act(() => result.current.openEdit(recurring));
     await act(async () => {
@@ -555,7 +497,7 @@ describe("useDrawer", () => {
 
     expect(suppressRecurring).toHaveBeenCalledTimes(1);
     expect(suppressRecurring).toHaveBeenCalledWith("rec-tummy");
-    expect(deleteOptimistic).not.toHaveBeenCalled();
+    expect(deleteEvent).not.toHaveBeenCalled();
     expect(result.current.drawer).toEqual({ open: false });
   });
 
@@ -568,10 +510,10 @@ describe("useDrawer", () => {
       kind: "instant",
       label: "Tummy time",
     });
-    const deleteOptimistic = makeDeleteFn();
+    const deleteEvent = makeDeleteFn();
     const suppressRecurring = makeSuppressRecurring();
     const { result } = setup({
-      deleteOptimistic,
+      deleteEvent,
       suppressRecurring,
     });
 
@@ -580,7 +522,7 @@ describe("useDrawer", () => {
       await result.current.onDelete(recurring);
     });
 
-    expect(deleteOptimistic).toHaveBeenCalledWith("recorded_recurring:rec-tummy");
+    expect(deleteEvent).toHaveBeenCalledWith("recorded_recurring:rec-tummy");
     expect(suppressRecurring).toHaveBeenCalledWith("rec-tummy");
     expect(result.current.drawer).toEqual({ open: false });
   });
@@ -594,15 +536,15 @@ describe("useDrawer", () => {
       kind: "instant",
       label: "Tummy time",
     });
-    const deleteOptimistic = makeDeleteFn();
-    const { result } = setup({ deleteOptimistic });
+    const deleteEvent = makeDeleteFn();
+    const { result } = setup({ deleteEvent });
 
     act(() => result.current.openEdit(recurring));
     await act(async () => {
       await result.current.onDelete(recurring);
     });
 
-    expect(deleteOptimistic).toHaveBeenCalledWith("recorded_recurring:rec-tummy");
+    expect(deleteEvent).toHaveBeenCalledWith("recorded_recurring:rec-tummy");
     expect(result.current.drawer).toEqual({ open: false });
   });
 
@@ -643,12 +585,7 @@ describe("useDrawer", () => {
         (setOwnerOverride) => ({ setOwnerOverride }),
         (h) => h.onSave(reowned),
       ],
-      [
-        "delete",
-        recorded,
-        (deleteOptimistic) => ({ deleteOptimistic }),
-        (h) => h.onDelete(recorded),
-      ],
+      ["delete", recorded, (deleteEvent) => ({ deleteEvent }), (h) => h.onDelete(recorded)],
       [
         "skip for today",
         recurring,

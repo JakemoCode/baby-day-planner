@@ -91,5 +91,6 @@ it("a forecast saved onto a corrected feed's old time leaves both feeds stored",
   expect(stored.map((e) => [e.startTime, e.amountOz])).toEqual([
     [540, 6],
     [560, 4],
+    [795, 5], // the 13:15 had passed, so the first save stored it where it was
   ]);
 });

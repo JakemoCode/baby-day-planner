@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { db } from "@/lib/firebase/client";
 import {
-  createEvent as createEventRepo,
   deleteEvent as deleteEventRepo,
-  updateEvent as updateEventRepo,
+  saveEvent as saveEventRepo,
   watchEvents,
 } from "../repositories/events";
 import type { Event } from "../schemas";
@@ -13,8 +12,9 @@ import type { Event } from "../schemas";
 export type UseV3EventsResult = {
   events: Event[];
   loading: boolean;
-  saveEvent: (event: Event) => Promise<void>;
-  deleteOptimistic: (eventId: string) => Promise<void>;
+  /** `source` is the event this one edits. */
+  saveEvent: (event: Event, source?: Event) => Promise<void>;
+  deleteEvent: (eventId: string) => Promise<void>;
 };
 
 // Stable empty list, so the gap before a day's first snapshot does not re-run downstream memos.
@@ -31,12 +31,6 @@ export function useV3Events(childId: string, dayId: string): UseV3EventsResult {
   const events = current?.events ?? NO_EVENTS;
   const loading = current === null;
 
-  // Ref keeps saveEvent's identity stable across Firestore ticks without re-creating the callback.
-  const eventsRef = useRef(events);
-  useEffect(() => {
-    eventsRef.current = events;
-  }, [events]);
-
   useEffect(() => {
     // No dayId yet: skip subscription to avoid hitting Firestore with a placeholder id.
     if (!dayId) return;
@@ -45,54 +39,17 @@ export function useV3Events(childId: string, dayId: string): UseV3EventsResult {
     });
   }, [childId, dayId, subscription]);
 
-  // Optimistic edits apply only to a list this subscription has delivered; before
-  // that the write's own snapshot brings the event in.
-  const patchEvents = useCallback(
-    (patch: (events: Event[]) => Event[]) =>
-      setLoaded((prev) =>
-        prev?.subscription === subscription ? { subscription, events: patch(prev.events) } : prev,
-      ),
-    [subscription],
-  );
-
-  const createOptimistic = useCallback(
-    async (event: Event) => {
-      patchEvents((prev) => [...prev, event].sort((a, b) => a.startTime - b.startTime));
-      await createEventRepo(db, childId, event);
-    },
-    [childId, patchEvents],
-  );
-
-  const updateOptimistic = useCallback(
-    async (eventId: string, patch: Partial<Event>) => {
-      patchEvents((prev) => prev.map((e) => (e.id === eventId ? { ...e, ...patch } : e)));
-      await updateEventRepo(db, childId, dayId, eventId, patch);
-    },
-    [childId, dayId, patchEvents],
-  );
-
-  const deleteOptimistic = useCallback(
-    async (eventId: string) => {
-      patchEvents((prev) => prev.filter((e) => e.id !== eventId));
-      await deleteEventRepo(db, childId, dayId, eventId);
-    },
-    [childId, dayId, patchEvents],
-  );
-
-  // Routes create vs update by id presence in local actuals (via ref).
-  // Contract: callers must preserve the event's id to route to update; saveEvent does not re-ID.
-  // Full-event rewrite on update — stale tabs could clobber drifted server values.
+  // The snapshot shows a save, at once when offline. Nothing is drawn ahead of it: the event alone,
+  // without the bottles its save fixes, would move the past for a moment.
   const saveEvent = useCallback(
-    async (event: Event) => {
-      const isExisting = eventsRef.current.some((e) => e.id === event.id);
-      if (isExisting) {
-        await updateOptimistic(event.id, event);
-      } else {
-        await createOptimistic(event);
-      }
-    },
-    [createOptimistic, updateOptimistic],
+    (event: Event, source?: Event) => saveEventRepo(db, childId, event, source),
+    [childId],
   );
 
-  return { events, loading, saveEvent, deleteOptimistic };
+  const deleteEvent = useCallback(
+    (eventId: string) => deleteEventRepo(db, childId, dayId, eventId),
+    [childId, dayId],
+  );
+
+  return { events, loading, saveEvent, deleteEvent };
 }

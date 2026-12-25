@@ -1,6 +1,5 @@
 "use client";
 
-import { db } from "@/lib/firebase/client";
 import { useRef } from "react";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { SettingsAccount } from "@/v3/components/shared/SettingsAccount";
@@ -15,8 +14,7 @@ import {
 } from "@/v3/engine/bottleIntervalRules";
 import { makeDefaultSettings, POSITIVE_FIELDS } from "@/v3/firestore/settingsDefaults";
 import { useLocalStorageString } from "@/v3/hooks/useLocalStorageString";
-import { useV3Settings } from "@/v3/hooks/useV3Settings";
-import { saveSettings } from "@/v3/repositories/settings";
+import { useSettingsForm } from "@/v3/hooks/useSettingsForm";
 import type {
   BottleIntervalRule,
   DailyRecurring,
@@ -53,7 +51,7 @@ function parseTime(s: string): TimeMin {
 
 export default function SettingsPage() {
   const CHILD_ID = useCurrentChild().id;
-  const { settings, loading } = useV3Settings(CHILD_ID);
+  const { settings, loading, save } = useSettingsForm(CHILD_ID);
   const [openSlug, setOpenSlug] = useLocalStorageString(ACCORDION_STORAGE_KEY, DEFAULT_OPEN_SLUG);
 
   function handleToggle(slug: string): void {
@@ -71,7 +69,7 @@ export default function SettingsPage() {
   // Fall back to defaults before the first save creates the Firestore doc.
   const value: Settings = settings ?? makeDefaultSettings(CHILD_ID);
   const persist = (next: Settings) => {
-    void saveSettings(db, CHILD_ID, next);
+    void save(next);
   };
   const set = <K extends keyof Settings>(key: K, v: Settings[K]) => persist({ ...value, [key]: v });
 

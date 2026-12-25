@@ -4,12 +4,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, setDoc, type Firestore } from "firebase/firestore";
-import { ALLOWED_USER, seedAllowedUser, startTestEnv } from "./firestore-test-utils";
+import { ALLOWED_USER, seedAllowedUser, seedEvent, startTestEnv } from "./firestore-test-utils";
 import { settingsPath } from "../../src/lib/firestore/paths";
 import { aContext, aDay, aRecordedBottle, aSettings } from "../../src/v3/__tests__/factories";
 import { projectDay } from "../../src/v3/engine/projectDay";
 import { ALL_RULES } from "../../src/v3/engine/rules";
-import { createEvent, listEvents } from "../../src/v3/repositories/events";
+import { listEvents } from "../../src/v3/repositories/events";
 import { getSettings } from "../../src/v3/repositories/settings";
 
 let env: RulesTestEnvironment;
@@ -47,7 +47,7 @@ describe("a bottle interval stored as 187.5 minutes", () => {
       { rules: [...ALL_RULES] },
     ).find((e) => e.type === "bottle" && e.startTime > fed.startTime)!;
 
-    await createEvent(db, "child-1", {
+    await seedEvent(db, "child-1", {
       ...next,
       id: "bottle_next",
       dayId: day.id,

@@ -1,19 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { Event } from "../schemas";
 import { NO_OWNER } from "../schemas";
 import { useV3Events } from "./useV3Events";
-import { useDrawer } from "./useDrawer";
 
 const watchEventsMock = vi.fn();
-const createEventMock = vi.fn().mockResolvedValue(undefined);
-const updateEventMock = vi.fn().mockResolvedValue(undefined);
+const saveEventMock = vi.fn().mockResolvedValue(undefined);
 const deleteEventMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("../repositories/events", () => ({
   watchEvents: (...args: unknown[]) => watchEventsMock(...args),
-  createEvent: (...args: unknown[]) => createEventMock(...args),
-  updateEvent: (...args: unknown[]) => updateEventMock(...args),
+  saveEvent: (...args: unknown[]) => saveEventMock(...args),
   deleteEvent: (...args: unknown[]) => deleteEventMock(...args),
 }));
 vi.mock("@/lib/firebase/client", () => ({ db: {} }));
@@ -36,8 +33,7 @@ const baseEvent = (overrides: Partial<Event>): Event => ({
 describe("useV3Events", () => {
   beforeEach(() => {
     watchEventsMock.mockReset();
-    createEventMock.mockClear();
-    updateEventMock.mockClear();
+    saveEventMock.mockClear();
     deleteEventMock.mockClear();
   });
 
@@ -70,74 +66,27 @@ describe("useV3Events", () => {
     await waitFor(() => expect(result.current.events).toHaveLength(1));
   });
 
-  it("saveEvent on a non-existing event creates it immediately and calls repository", async () => {
+  // The snapshot brings the bottles a save fixed with the event itself. The event alone would move
+  // the past until then.
+  it("saves and deletes through the repository, and shows only what a snapshot delivers", async () => {
     let cb: ((events: Event[]) => void) | undefined;
     watchEventsMock.mockImplementation((_db, _cid, _did, callback) => {
       cb = callback;
       return () => {};
     });
     const { result } = renderHook(() => useV3Events("child-1", "day-1"));
-    cb!([]);
-    await waitFor(() => expect(result.current.loading).toBe(false));
+    const stored = baseEvent({ id: "e-1", amountOz: 5 });
+    act(() => cb!([stored]));
 
-    const newEvent = baseEvent({ id: "e-new", startTime: 9 * 60 });
-    await act(async () => {
-      await result.current.saveEvent(newEvent);
-    });
-    expect(createEventMock).toHaveBeenCalledWith({}, "child-1", newEvent);
-    // Assert the exact inserted event — a partial copy (e.g. stripped lifecycle) would pass .toBeDefined().
-    expect(result.current.events.find((e) => e.id === "e-new")).toEqual(newEvent);
-  });
-
-  it("saveEvent on an existing event updates it in place and calls repository", async () => {
-    let cb: ((events: Event[]) => void) | undefined;
-    watchEventsMock.mockImplementation((_db, _cid, _did, callback) => {
-      cb = callback;
-      return () => {};
-    });
-    const { result } = renderHook(() => useV3Events("child-1", "day-1"));
-    cb!([baseEvent({ id: "e-1", amountOz: 5 })]);
-    await waitFor(() => expect(result.current.events).toHaveLength(1));
-
-    const updatedEvent = baseEvent({ id: "e-1", amountOz: 6 });
-    await act(async () => {
-      await result.current.saveEvent(updatedEvent);
-    });
-    expect(result.current.events[0]?.amountOz).toBe(6);
-    expect(updateEventMock).toHaveBeenCalledWith({}, "child-1", "day-1", "e-1", updatedEvent);
-    expect(createEventMock).not.toHaveBeenCalled();
-  });
-
-  it("saveEvent keeps events sorted by startTime numerically after a create", async () => {
-    let cb: ((events: Event[]) => void) | undefined;
-    watchEventsMock.mockImplementation((_db, _cid, _did, callback) => {
-      cb = callback;
-      return () => {};
-    });
-    const { result } = renderHook(() => useV3Events("child-1", "day-1"));
-    cb!([baseEvent({ id: "a", startTime: 9 * 60 }), baseEvent({ id: "c", startTime: 13 * 60 })]);
-    await waitFor(() => expect(result.current.events).toHaveLength(2));
-
-    await act(async () => {
-      await result.current.saveEvent(baseEvent({ id: "b", startTime: 11 * 60 }));
-    });
-    expect(result.current.events.map((e) => e.id)).toEqual(["a", "b", "c"]);
-  });
-
-  it("deleteOptimistic drops the event from local state", async () => {
-    let cb: ((events: Event[]) => void) | undefined;
-    watchEventsMock.mockImplementation((_db, _cid, _did, callback) => {
-      cb = callback;
-      return () => {};
-    });
-    const { result } = renderHook(() => useV3Events("child-1", "day-1"));
-    cb!([baseEvent({ id: "e-1" }), baseEvent({ id: "e-2", startTime: 9 * 60 })]);
-    await waitFor(() => expect(result.current.events).toHaveLength(2));
-    await act(async () => {
-      await result.current.deleteOptimistic("e-1");
-    });
-    expect(result.current.events.map((e) => e.id)).toEqual(["e-2"]);
+    const edited = baseEvent({ id: "e-1", amountOz: 6 });
+    await act(() => result.current.saveEvent(edited, stored));
+    expect(saveEventMock).toHaveBeenCalledWith({}, "child-1", edited, stored);
+    await act(() => result.current.deleteEvent("e-1"));
     expect(deleteEventMock).toHaveBeenCalledWith({}, "child-1", "day-1", "e-1");
+    expect(result.current.events).toEqual([stored]);
+
+    act(() => cb!([edited]));
+    expect(result.current.events).toEqual([edited]);
   });
 
   it("skips subscription when dayId is empty", () => {
@@ -255,8 +204,7 @@ describe("useV3Events", () => {
         await result.current.saveEvent(todayBedtime);
       });
 
-      expect(updateEventMock).not.toHaveBeenCalled();
-      expect(createEventMock).toHaveBeenCalledWith({}, "child-1", todayBedtime);
+      expect(saveEventMock).toHaveBeenCalledWith({}, "child-1", todayBedtime, undefined);
     });
 
     it("returns the same empty list on every render before the first snapshot", () => {
@@ -268,64 +216,5 @@ describe("useV3Events", () => {
       rerender({ dayId: "day-A" });
       expect(result.current.events).toBe(before);
     });
-  });
-});
-
-describe("R5.14: a drawer edit that drops the realize tag clears it from the stored doc", () => {
-  beforeEach(() => {
-    watchEventsMock.mockReset();
-    updateEventMock.mockClear();
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 10, 5, 15, 30));
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  // A bottle logged at 14:05 realized the 13:15 slot. Corrected to 09:00, the 10:10
-  // slot is nearer and after it, so the tag must go: updateDoc merges, so an absent
-  // key would leave `true` stored and the 07:10 forecast would stay absorbed.
-  it("writes realizedForecast: false through updateEvent and the optimistic state", async () => {
-    let cb: ((events: Event[]) => void) | undefined;
-    watchEventsMock.mockImplementation((_db, _cid, _did, callback) => {
-      cb = callback;
-      return () => {};
-    });
-    const logged = baseEvent({
-      id: "bottle_fab",
-      startTime: 14 * 60 + 5,
-      realizedForecast: true,
-    });
-    const slot = (id: string, startTime: number): Event =>
-      baseEvent({ id, startTime, lifecycle: { state: "recorded", annotatedAt: startTime } });
-    const withoutLogged = [
-      slot("proj_bottle_t430", 7 * 60 + 10),
-      slot("proj_bottle_t610", 10 * 60 + 10),
-      slot("proj_bottle_t795", 13 * 60 + 15),
-    ];
-    const { result } = renderHook(() => {
-      const events = useV3Events("child-1", "day-1");
-      const drawer = useDrawer({
-        saveEvent: events.saveEvent,
-        deleteOptimistic: events.deleteOptimistic,
-        forecast: {
-          projection: [withoutLogged[0]!, withoutLogged[1]!, logged],
-          intervalMinutes: 180,
-          projectWithout: () => withoutLogged,
-        },
-      });
-      return { events, drawer };
-    });
-    act(() => cb!([logged]));
-    await waitFor(() => expect(result.current.events.events).toHaveLength(1));
-
-    act(() => result.current.drawer.openEdit(logged));
-    await act(async () => {
-      await result.current.drawer.onSave({ ...logged, startTime: 9 * 60 });
-    });
-
-    const patch = updateEventMock.mock.calls[0]![4] as Partial<Event>;
-    expect(patch.realizedForecast).toBe(false);
-    expect(result.current.events.events[0]!.realizedForecast).toBe(false);
   });
 });

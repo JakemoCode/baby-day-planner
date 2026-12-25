@@ -105,17 +105,19 @@ export default function DashboardPage() {
 
   const handleEndNap = async (event: Event, endTime: number) => {
     if (!day || day.id === "") return;
-    await saveEvent({
+    const ended = {
       ...event,
       id: docIdForSave(event.id, event),
       endTime,
       lifecycle: reduceLifecycle(event.lifecycle, { type: "TIME_EDIT", at: endTime }),
-    });
+    };
+    await saveEvent(ended, event);
   };
   const handleStartDay = async ({ useTomorrowPlan }: { useTomorrowPlan: boolean }) => {
     // Dev-only: delete all events before replacing the day doc to avoid subcollection collision
     // on the deterministic dayId when rolling over on the same calendar date.
-    if (day?.id) {
+    // Twice, because the first delete stores the forecast bottles that have passed.
+    for (let pass = 0; day?.id && pass < 2; pass++) {
       const existing = await listEvents(db, CHILD_ID, day.id);
       await Promise.all(existing.map((e) => deleteEvent(db, CHILD_ID, day.id, e.id)));
     }

@@ -7,10 +7,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type * as FirestoreSdk from "firebase/firestore";
-import { collection, getDocs, type Firestore, type QuerySnapshot } from "firebase/firestore";
-import { ALLOWED_USER, seedAllowedUser, startTestEnv } from "./firestore-test-utils";
+import {
+  collection,
+  doc,
+  getDocs,
+  updateDoc,
+  type Firestore,
+  type QuerySnapshot,
+} from "firebase/firestore";
+import { ALLOWED_USER, seedAllowedUser, seedEvent, startTestEnv } from "./firestore-test-utils";
 import { clearHistoryCache, loadHistory } from "../../src/v3/lib/history/loadHistory";
-import { daysCollectionPath, eventsCollectionPath } from "../../src/lib/firestore/paths";
+import { dayPath, daysCollectionPath, eventsCollectionPath } from "../../src/lib/firestore/paths";
 import { RETRY_DELAYS_MS, useReconcileActiveDay } from "../../src/v3/hooks/useReconcileActiveDay";
 import { useDayPageState } from "../../src/v3/hooks/useDayPageState";
 import { aSettings } from "../../src/v3/__tests__/factories";
@@ -24,10 +31,9 @@ import {
   promoteFromPlan,
   rolloverToToday,
   startNewDay,
-  updateDay,
 } from "../../src/v3/repositories/days";
 import { createEventOnCalendarDay } from "../../src/v3/repositories/eventRouting";
-import { createEvent, listEvents } from "../../src/v3/repositories/events";
+import { listEvents } from "../../src/v3/repositories/events";
 import { saveSettings } from "../../src/v3/repositories/settings";
 import { saveTomorrowPlan } from "../../src/v3/repositories/tomorrowPlans";
 import { addDays } from "../../src/v3/lib/history/series";
@@ -174,7 +180,7 @@ describe("rolling over to today (emulator-backed)", () => {
 
   it("opens today from the confirmed plan and ends last night at its wake time", async () => {
     await createDay(testDb, aDay());
-    await createEvent(testDb, CHILD, aBedtime());
+    await seedEvent(testDb, CHILD, aBedtime());
     await saveTomorrowPlan(testDb, CHILD, aPlan({ startTemplateId: "tpl-saturday" }));
 
     await rollover();
@@ -299,7 +305,7 @@ describe("rolling over to today (emulator-backed)", () => {
     await saveTomorrowPlan(testDb, CHILD, aPlan());
     await rollover();
     const [extra] = await listEvents(testDb, CHILD, TODAY_ID);
-    await createEvent(testDb, CHILD, { ...extra!, startTime: 15 * 60 });
+    await seedEvent(testDb, CHILD, { ...extra!, startTime: 15 * 60 });
     await rollover({ today: addDays(TODAY, -2) });
 
     await rollover();
@@ -310,7 +316,7 @@ describe("rolling over to today (emulator-backed)", () => {
 
   it("ends a bedtime the other phone logs while this one rolls over", async () => {
     await createDay(testDb, aDay());
-    beforeTransaction = () => createEvent(testDb, CHILD, aBedtime());
+    beforeTransaction = () => seedEvent(testDb, CHILD, aBedtime());
 
     await rollover();
 
@@ -347,7 +353,7 @@ describe("rolling over to today (emulator-backed)", () => {
     const older = addDays(TODAY, -2);
     await createDay(testDb, aDay({ id: deterministicDayId(CHILD, older), date: older }));
     await createDay(testDb, aDay({ status: "planned" }));
-    await createEvent(testDb, CHILD, aBedtime());
+    await seedEvent(testDb, CHILD, aBedtime());
 
     await rollover();
 
@@ -359,7 +365,7 @@ describe("rolling over to today (emulator-backed)", () => {
   it("leaves a bedtime planned on today alone", async () => {
     await createDay(testDb, aDay());
     await createDay(testDb, aDay({ id: TODAY_ID, date: TODAY, status: "planned" }));
-    await createEvent(testDb, CHILD, aBedtime({ dayId: TODAY_ID, startTime: 19 * 60 }));
+    await seedEvent(testDb, CHILD, aBedtime({ dayId: TODAY_ID, startTime: 19 * 60 }));
 
     await rollover();
 
@@ -420,8 +426,8 @@ describe("the closing day's forecast bottles (DOMAIN.md §2)", () => {
 
   it("counts them in History beside the logged ones, once", async () => {
     await createDay(testDb, aDay());
-    await createEvent(testDb, CHILD, aBottle(430));
-    await createEvent(testDb, CHILD, aBottle(610));
+    await seedEvent(testDb, CHILD, aBottle(430));
+    await seedEvent(testDb, CHILD, aBottle(610));
 
     await Promise.all([rollover(), rollover()]);
     await rollover();
@@ -449,8 +455,8 @@ describe("the closing day's forecast bottles (DOMAIN.md §2)", () => {
 
   it("keeps a logged bottle that was moved off its forecast time", async () => {
     await createDay(testDb, aDay());
-    await createEvent(testDb, CHILD, aBottle(430));
-    await createEvent(testDb, CHILD, aBottle(610, { startTime: 640, realizedForecast: false }));
+    await seedEvent(testDb, CHILD, aBottle(430));
+    await seedEvent(testDb, CHILD, aBottle(610, { startTime: 640, realizedForecast: false }));
 
     await rollover();
 
@@ -461,7 +467,7 @@ describe("the closing day's forecast bottles (DOMAIN.md §2)", () => {
     await createDay(testDb, aDay());
     const oldDays = await getDocs(collection(testDb, daysCollectionPath(CHILD)));
     const oldEvents = await getDocs(collection(testDb, eventsCollectionPath(CHILD, YESTERDAY_ID)));
-    await createEvent(testDb, CHILD, aBottle(500, { id: "bottle_1", realizedForecast: true }));
+    await seedEvent(testDb, CHILD, aBottle(500, { id: "bottle_1", realizedForecast: true }));
     cached = [oldDays, oldEvents];
 
     await rollover();
@@ -511,7 +517,7 @@ it("opens today again when a write from an old phone turns it back to planned", 
   await waitFor(() => expect(result.current.day?.id).toBe(TODAY_ID));
   await act(() => new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[0]! + 200)));
 
-  await act(() => updateDay(testDb, CHILD, TODAY_ID, { status: "planned" }));
+  await act(() => updateDoc(doc(testDb, dayPath(CHILD, TODAY_ID)), { status: "planned" }));
 
   await waitFor(
     async () => {
@@ -533,11 +539,13 @@ it("does not close a today that opened since this phone last looked", async () =
 });
 
 it("keeps an event saved just after midnight when today cannot be created yet", async () => {
-  getIdToken.mockRejectedValueOnce(new Error("auth/network-request-failed"));
+  const offline = Object.assign(new Error("offline"), { code: "auth/network-request-failed" });
+  getIdToken.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
 
   await createEventOnCalendarDay(testDb, CHILD, aNap({}), TODAY, 7 * 60).catch(() => {});
 
   expect((await listEvents(testDb, CHILD, TODAY_ID)).map((e) => e.label)).toEqual(["Nap 1"]);
+  expect(await getDay(testDb, CHILD, TODAY_ID)).toBeNull();
 });
 
 it("saves a new event to today when a phone with a fast clock opens a later day", async () => {
@@ -584,7 +592,7 @@ it("rejects a wake edit when the token refresh fails, and changes nothing", asyn
 it("keeps a pump logged before the baby woke when the wake time is then edited", async () => {
   await saveSettings(testDb, CHILD, aSettings({ childId: CHILD }));
   await createDay(testDb, aDay());
-  await createEvent(testDb, CHILD, aBedtime());
+  await seedEvent(testDb, CHILD, aBedtime());
   const { result } = renderHook(() => useDayPageState(testDb, CHILD));
   await waitFor(() => expect(result.current.day?.id).toBe(TODAY_ID));
 

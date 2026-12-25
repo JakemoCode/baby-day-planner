@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { axe } from "@/test-utils";
 import type { Event, OwnersConfig } from "../../schemas";
 import { NO_OWNER } from "../../schemas";
+import { NoConnectionError } from "../../lib/saveRefusal";
 import { EventEditDrawerV3 } from "./EventEditDrawerV3";
 
 const owners: OwnersConfig = {
@@ -68,6 +69,25 @@ describe("EventEditDrawerV3 a11y", () => {
         onCancel={() => {}}
       />,
     );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("a refused save, with its reason shown, has no structural a11y violations", async () => {
+    const { container } = render(
+      <EventEditDrawerV3
+        open
+        mode="edit"
+        event={bottleEvent}
+        owners={owners}
+        nowMinutes={8 * 60 + 30}
+        bedtimeThreshold={19 * 60}
+        defaultWakeTime={7 * 60}
+        onSave={() => Promise.reject(new NoConnectionError())}
+        onCancel={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
     expect(await axe(container)).toHaveNoViolations();
   });
 
