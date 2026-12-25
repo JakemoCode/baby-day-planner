@@ -39,7 +39,7 @@ seven (B10 to B16) and fifteen P3s, each P2 with a failing test. Two
 more came from daily use in November (B17, B18). The list is 18 bugs,
 two of them decisions, and the structural work.
 
-## Where it stands (2026-12-23, `origin/main` 508257d)
+## Where it stands (2026-12-24, `origin/main` 24ce4fd)
 
 Every item was re-checked against the code on main, not against PR
 titles. Of 45 items: 17 shipped, 3 moot, 3 partly done, 22 open. Every
@@ -67,7 +67,7 @@ Two shipped items still need something outside the code:
 
 The December sweep and its grades filed these as follow-ups. They live
 in `docs/v3/fast-follow/`, not here. This table tracks where each one
-stands at the end of 2026-12-23 (`origin/main` ed631bf).
+stands on 2026-12-24 (`origin/main` 24ce4fd).
 
 | Item | What a parent sees | State on 2026-12-23 |
 |---|---|---|
@@ -82,15 +82,17 @@ stands at the end of 2026-12-23 (`origin/main` ed631bf).
 | F89 | "Record bottle" on a bottle hours away changes nothing visible | Decided: a bottle saved for later is a forecast the parent set, and later bottles follow it. When nothing is soon the dashboard shows a disabled "No activity soon". Built with F97 |
 | F86 | A bedtime first logged after midnight empties today | waits on a design talk; unlikely in this household |
 | F87 | The day shifts when a phone changes time zone | waits on a design talk |
-| F80 | Changing wake time recalculates events that already passed | Jake chose not to fix |
-| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Three triggers: a feed at or after bedtime, an earlier feed added after the fact, and a feed typed a few minutes ahead | Reproduced, three triggers. Scope doc approved (PR #356); the build closes it with F73, F92, F99 and F100 |
-| F99 | One logged feed erases two passed forecasts | Same root as F97 |
-| F73 | Moving a forecast bottle hours later leaves a bottle nobody gave counted as fed | Reproduced by the triage. Same root as F97 |
-| F92 | A feed whose time was corrected can appear twice in History | Same root as F97 |
+| F80 | Changing wake time recalculates events that already passed | Jake chose not to fix. PR #367 ended it for bottles: a wake time change no longer moves passed bottles. Naps still move |
+| F97 | A passed forecast bottle stays beside the feed that replaced it, and editing it adds another bottle (Jake's zombie bottles). Three triggers: a feed at or after bedtime, an earlier feed added after the fact, and a feed typed a few minutes ahead | Shipped: PR #367. Passed forecasts are stored bottles; an edit or delete cannot bring one back |
+| F99 | One logged feed erases two passed forecasts | Shipped: PR #367 |
+| F73 | Moving a forecast bottle hours later leaves a bottle nobody gave counted as fed | Shipped: PR #367 |
+| F92 | A feed whose time was corrected can appear twice in History | Shipped: PR #367 |
 | F93 | An "awake" band is drawn over a logged nap | Shipped: PR #361. Nap numbers that do not follow the clock are F102 |
 | F98 | Clearing a Settings number field saves 0 | Shipped: PR #362. Leftovers are F103, and the two-parents-one-field case is on F11 |
+| F107 | On a slow connection a save can be lost, doubled or stuck: the wake drawer cannot be left, "End nap" shows nothing while it saves, and Cancel during "Saving…" then adding again saves two bottles | Open, live. Found after PR #367 merged; the double bottle is new in it. One fix for the four, to be confirmed with Jake |
+| F106 | A default wake time changed within a fraction of a second of opening today is missed, and today opens at the old default | Open, backlog. Left by PR #367's grade |
 | F102 | Naps can read Nap 1, Nap 3, Nap 4, and an owner assigned by nap number lands one nap off | Needs Jake: should nap numbers follow the clock, as bottle numbers do |
-| F100 | A logged dream feed stays "Dream Feed" after bedtime moves past it, stays out of the bottle chain, and a second "Dream Feed" can appear | Reproduced. Same family as F97. PR #359 fixed only the label being stored |
+| F100 | A logged dream feed stays "Dream Feed" after bedtime moves past it, stays out of the bottle chain, and a second "Dream Feed" can appear | Shipped: PR #359 for the stored label, PR #367 for the rest. A logged dream feed is an ordinary bottle |
 
 F81, F97, F73, F92 and F99 are one problem: the app never stores which
 forecast a logged feed stands in for, and five places work it out again.
@@ -107,6 +109,15 @@ forecast bottle it is a stored bottle, and only bottles ahead are
 forecast. He has since decided two more things. A wake time entered late
 does not drop the first bottle: it is forecast again. Deleting a skipped
 bottle leaves the next forecast where it was.
+
+PR #367 built it on 2026-12-24. What a parent notices beyond the
+zombies being gone: + always adds and never replaces a forecast; "Reset"
+on a bottle is now "Delete"; a feed before waking no longer delays the
+first bottle; a save shows when it reaches the server, about 0.2 seconds
+online, with "Saving…" in the drawer; and with no connection, deleting a
+bottle, editing a passed forecast and changing the wake time are
+refused. A slow-connection test run after the merge found four
+problems with a save that is waiting on the server (F107).
 
 The same sessions filed F91 and F94 to F96 (a refused save shows no
 error, stale copy, a doc that disagrees with the code, the worktree hook
@@ -1085,7 +1096,7 @@ checked. They do not need work.
 | 1b | B11, B15, B14, B9, B16 | Shipped: PR #339, PR #337, PR #330, and PR #358 for B11. |
 | 1c | B13 (decided), B5, B4, B1, B3 | Done: PR #340, PR #344, PR #339, PR #336, PR #331. |
 | 1d | F88, F82, F78, F90, F85, F84, F81 | Shipped 2026-12-23: PR #346, PR #348, PR #349, PR #351, PR #350, PR #352, PR #353. |
-| 1e | F97, F73, F92, F99, F89, F100 | Scope doc merged (PR #356) and approved by Jake as written. Three PRs follow: A fixes the past (large), B pumps and the dashboard button, C removes the old code. PR #359 shipped F100's stored-label half. |
+| 1e | F97, F73, F92, F99, F89, F100 | PR A shipped 2026-12-24: PR #367, the past is fixed before each save. It merged at 3/5 on Jake's say, with one open finding (F106). Still to come: PR B (pumps get the same step and Delete, "No activity soon" on the dashboard, F89) and PR C (remove the old code, then try removing the two wake-only fields). |
 | 1f | F83 (B11) | Shipped 2026-12-23: PR #358. |
 | 1g | F93, F98 | Shipped 2026-12-23: PR #361, PR #362. Both merged at 4/5 on Jake's say; the open findings are F102 and F11. |
 | 2 | T1, T2, T3, E1, L7, P3, P4 | Not started. Test and lint infrastructure, the sweep's remaining passes, and the nine P4 rows still open. |

@@ -1,0 +1,157 @@
+/**
+ * The default wake time is changed and the form is left for the dashboard, which opens today.
+ * The hooks, `saveSettings`, `saveDay` and `rolloverToToday` are the real ones. Only the SDK is a
+ * stand-in: every call takes one round trip, and a transaction shows once it is heard back.
+ */
+
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import type { Firestore } from "firebase/firestore";
+import { makeDefaultSettings } from "../firestore/settingsDefaults";
+import type { Day, Settings } from "../schemas";
+import { useDayPageState } from "./useDayPageState";
+import { useSettingsForm } from "./useSettingsForm";
+
+const sdk = vi.hoisted(() => {
+  type Doc = Record<string, unknown>;
+  type Ref = { path: string; id: string; withConverter: () => Ref };
+  type Where = [string, string, unknown];
+  type Target = Ref & { of?: Ref; wheres?: Where[] };
+  const server = new Map<string, Doc>();
+  const cache = new Map<string, Doc>();
+  const listeners = new Set<() => void>();
+  const roundTrip = () => new Promise<void>((r) => setTimeout(r, 5));
+
+  const ref = (path: string): Ref => {
+    const it: Ref = { path, id: path.split("/").at(-1)!, withConverter: () => it };
+    return it;
+  };
+  const docSnap = (from: Map<string, Doc>, r: Ref) => {
+    const data = from.get(r.path);
+    return { id: r.id, ref: r, exists: () => data !== undefined, data: () => data };
+  };
+  const matches = (doc: Doc, [field, op, value]: Where) => {
+    const held = doc[field] as string;
+    if (op === "==") return held === value;
+    if (op === "in") return (value as unknown[]).includes(held);
+    if (op === "<") return held < (value as string);
+    return held > (value as string);
+  };
+  const querySnap = (from: Map<string, Doc>, t: Target, fromCache: boolean) => {
+    const { path } = t.of ?? t;
+    const docs = [...from]
+      .filter(([p]) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes("/"))
+      .filter(([, d]) => (t.wheres ?? []).every((w) => matches(d, w)))
+      .map(([p]) => docSnap(from, ref(p)));
+    return { docs, empty: docs.length === 0, size: docs.length, metadata: { fromCache } };
+  };
+  const snap = (from: Map<string, Doc>, t: Target, fromCache: boolean) =>
+    t.of || t.path.split("/").length % 2 === 1 ? querySnap(from, t, fromCache) : docSnap(from, t);
+  const read = async (t: Target) => {
+    await roundTrip();
+    return snap(server, t, false);
+  };
+  const hear = () => {
+    cache.clear();
+    server.forEach((d, p) => cache.set(p, d));
+    listeners.forEach((tell) => tell());
+  };
+  const commit = async (writes: (() => void)[]) => {
+    await roundTrip();
+    writes.forEach((write) => write());
+    void roundTrip().then(hear);
+  };
+  return { server, cache, listeners, roundTrip, ref, snap, read, commit, hear };
+});
+
+vi.mock("@/lib/firebase/client", () => ({ db: {}, auth: { currentUser: null } }));
+vi.mock("firebase/firestore", () => {
+  type Ref = ReturnType<typeof sdk.ref>;
+  const writer = (writes: (() => void)[]) => ({
+    set: (r: Ref, d: Record<string, unknown>) => writes.push(() => sdk.server.set(r.path, d)),
+    update: (r: Ref, d: Record<string, unknown>) =>
+      writes.push(() => sdk.server.set(r.path, { ...sdk.server.get(r.path), ...d })),
+    delete: (r: Ref) => writes.push(() => sdk.server.delete(r.path)),
+  });
+  return {
+    doc: (_db: unknown, path: string) => sdk.ref(path),
+    collection: (_db: unknown, path: string) => sdk.ref(path),
+    where: (...w: unknown[]) => w,
+    limit: () => undefined,
+    orderBy: () => undefined,
+    query: (of: Ref, ...rest: unknown[]) => ({ ...of, of, wheres: rest.filter(Boolean) }),
+    getDoc: sdk.read,
+    getDocs: sdk.read,
+    getDocsFromServer: sdk.read,
+    waitForPendingWrites: () => Promise.resolve(),
+    runTransaction: async (_db: unknown, update: (tx: unknown) => Promise<unknown>) => {
+      const writes: (() => void)[] = [];
+      const result = await update({ get: sdk.read, ...writer(writes) });
+      await sdk.commit(writes);
+      return result;
+    },
+    onSnapshot: (target: Ref, ...rest: unknown[]) => {
+      const cb = rest.find((r) => typeof r === "function") as (s: unknown) => void;
+      const tell = (fromCache: boolean) => () => cb(sdk.snap(sdk.cache, target, fromCache));
+      const heard = tell(false);
+      let open = true;
+      sdk.listeners.add(heard);
+      queueMicrotask(() => open && tell(true)());
+      void sdk.roundTrip().then(() => open && sdk.hear());
+      return () => {
+        open = false;
+        sdk.listeners.delete(heard);
+      };
+    },
+    setDoc: vi.fn(),
+    updateDoc: vi.fn(),
+    deleteDoc: vi.fn(),
+    writeBatch: vi.fn(),
+    arrayUnion: vi.fn(),
+    increment: vi.fn(),
+    deleteField: vi.fn(),
+  };
+});
+
+const SETTINGS = "children/child-1/settings/current";
+const TODAY = "children/child-1/days/day-child-1-2026-05-08";
+/** In short steps: React shows nothing until an `act` ends. */
+const settle = async () => {
+  for (let i = 0; i < 100; i++) await act(() => new Promise<void>((r) => setTimeout(r, 1)));
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 4, 8, 6, 45), toFake: ["Date"] });
+  sdk.server.clear();
+  sdk.listeners.clear();
+  sdk.server.set(SETTINGS, { ...makeDefaultSettings("child-1"), defaultWakeTime: 420 });
+  sdk.hear();
+});
+afterEach(() => vi.useRealTimers());
+
+async function changeDefaultWake(to: number, beforeLeaving: () => Promise<void>) {
+  const form = renderHook(() => useSettingsForm("child-1"));
+  await settle();
+  const { settings, save } = form.result.current;
+  act(() => void save({ ...settings!, defaultWakeTime: to }));
+  await beforeLeaving();
+  form.unmount();
+}
+
+async function openDashboard() {
+  const dashboard = renderHook(() => useDayPageState({} as Firestore, "child-1"));
+  await settle();
+  dashboard.unmount();
+  expect((sdk.server.get(SETTINGS) as Settings).defaultWakeTime, "the save landed").toBe(390);
+  return sdk.server.get(TODAY) as Day | undefined;
+}
+
+it("today opens at a default wake time whose save has landed", async () => {
+  await changeDefaultWake(390, settle);
+  expect((await openDashboard())?.wakeTime).toBe(390);
+});
+
+it("today opens at the default wake time just typed, though its save is on its way", async () => {
+  await changeDefaultWake(390, async () => {});
+  expect((await openDashboard())?.wakeTime, "today was opened at the old default").toBe(390);
+});
