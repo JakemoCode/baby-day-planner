@@ -89,6 +89,7 @@ stands on 2026-12-24 (`origin/main` 24ce4fd).
 | F92 | A feed whose time was corrected can appear twice in History | Shipped: PR #367 |
 | F93 | An "awake" band is drawn over a logged nap | Shipped: PR #361. Nap numbers that do not follow the clock are F102 |
 | F98 | Clearing a Settings number field saves 0 | Shipped: PR #362. Leftovers are F103, and the two-parents-one-field case is on F11 |
+| F107 | On a slow connection a save can be lost, doubled or stuck: the wake drawer cannot be left, "End nap" shows nothing while it saves, and Cancel during "Saving…" then adding again saves two bottles | Open, live. Found after PR #367 merged; the double bottle is new in it. One fix for the four, to be confirmed with Jake |
 | F106 | A default wake time changed within a fraction of a second of opening today is missed, and today opens at the old default | Open, backlog. Left by PR #367's grade |
 | F102 | Naps can read Nap 1, Nap 3, Nap 4, and an owner assigned by nap number lands one nap off | Needs Jake: should nap numbers follow the clock, as bottle numbers do |
 | F100 | A logged dream feed stays "Dream Feed" after bedtime moves past it, stays out of the bottle chain, and a second "Dream Feed" can appear | Shipped: PR #359 for the stored label, PR #367 for the rest. A logged dream feed is an ordinary bottle |
@@ -115,7 +116,8 @@ on a bottle is now "Delete"; a feed before waking no longer delays the
 first bottle; a save shows when it reaches the server, about 0.2 seconds
 online, with "Saving…" in the drawer; and with no connection, deleting a
 bottle, editing a passed forecast and changing the wake time are
-refused.
+refused. A slow-connection test run after the merge found four
+problems with a save that is waiting on the server (F107).
 
 The same sessions filed F91 and F94 to F96 (a refused save shows no
 error, stale copy, a doc that disagrees with the code, the worktree hook

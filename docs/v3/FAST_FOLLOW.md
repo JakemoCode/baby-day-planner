@@ -27,6 +27,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 
 - [§F29](./fast-follow/now/f29-color-audit-terracotta-sage.md)
 - [§F49](./fast-follow/now/f49-sync-button-refresh-animation.md)
+- [§F107](./fast-follow/now/f107-saves-on-a-slow-connection.md)
 
 ## grill/
 
