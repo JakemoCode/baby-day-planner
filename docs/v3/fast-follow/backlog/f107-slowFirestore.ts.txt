@@ -1,0 +1,126 @@
+/**
+ * The Firestore SDK over a map of docs, with a connection that can stop answering. Only the
+ * SDK is a stand-in: pages, hooks, repositories, the step and the engine all run.
+ */
+
+type Ref = { path: string; id: string; withConverter: () => Ref };
+type Filter = { field: string; op: string; value: unknown };
+type Target = Ref & { filters?: Filter[] };
+type Fields = Record<string, unknown>;
+
+/** `reads`: the server answers a read, and a commit is never confirmed. */
+type Answering = "all" | "reads" | "none";
+
+const docs = new Map<string, Fields>();
+const watchers = new Set<() => void>();
+let answering: Answering = "all";
+let waiting: (() => void)[] = [];
+
+export const server = {
+  reset() {
+    docs.clear();
+    watchers.clear();
+    waiting = [];
+    answering = "all";
+  },
+  put: (path: string, value: object) => void docs.set(path, value as Fields),
+  remove: (path: string) => void docs.delete(path),
+  under: (path: string) => under(refTo(path)).map((d) => d.data()!),
+  answer(next: Answering) {
+    answering = next;
+    const held = waiting;
+    waiting = [];
+    held.forEach((go) => go());
+  },
+};
+
+const answers = (what: "read" | "commit") =>
+  answering === "all" || (answering === "reads" && what === "read");
+async function reach(what: "read" | "commit") {
+  while (!answers(what)) await new Promise<void>((go) => waiting.push(go));
+}
+
+function refTo(path: string): Ref {
+  const ref: Ref = { path, id: path.split("/").at(-1)!, withConverter: () => ref };
+  return ref;
+}
+const snap = (ref: Ref) => {
+  const value = docs.get(ref.path);
+  return { id: ref.id, ref, exists: () => value !== undefined, data: () => value };
+};
+function under(target: Target) {
+  const passes = (d: Fields) =>
+    (target.filters ?? []).every(({ field, op, value }) => {
+      const has = d[field] as string;
+      if (op === "==") return has === value;
+      if (op === "in") return (value as unknown[]).includes(has);
+      return op === ">=" ? has >= (value as string) : has <= (value as string);
+    });
+  const direct = (p: string) =>
+    p.startsWith(`${target.path}/`) && !p.slice(target.path.length + 1).includes("/");
+  return [...docs.keys()]
+    .filter(direct)
+    .map((p) => snap(refTo(p)))
+    .filter((d) => passes(d.data()!));
+}
+const list = (target: Target) => {
+  const found = under(target);
+  return { docs: found, empty: found.length === 0, size: found.length, metadata: {} };
+};
+const isDoc = (t: Target) => t.path.split("/").length % 2 === 0;
+const merged = (ref: Ref, patch: Fields) => {
+  const next = { ...docs.get(ref.path), ...patch };
+  for (const key of Object.keys(next)) if (next[key] === GONE) delete next[key];
+  return next;
+};
+const GONE = Symbol("deleteField");
+
+type Tx = {
+  get: (ref: Ref) => Promise<ReturnType<typeof snap>>;
+  set: (ref: Ref, value: Fields) => void;
+  update: (ref: Ref, patch: Fields) => void;
+  delete: (ref: Ref) => void;
+};
+
+export const sdk = {
+  doc: (_db: unknown, path: string) => refTo(path),
+  collection: (_db: unknown, path: string) => refTo(path),
+  where: (field: string, op: string, value: unknown): Filter => ({ field, op, value }),
+  query: (target: Target, ...parts: (Filter | undefined)[]): Target => ({
+    ...target,
+    filters: [...(target.filters ?? []), ...parts.filter((p) => p !== undefined)],
+  }),
+  orderBy: () => undefined,
+  limit: () => undefined,
+  deleteField: () => GONE,
+  waitForPendingWrites: async () => {},
+  onSnapshot(target: Target, ...rest: unknown[]) {
+    const next = rest.find((r) => typeof r === "function") as (s: unknown) => void;
+    const tell = () => next(isDoc(target) ? { ...snap(target), metadata: {} } : list(target));
+    watchers.add(tell);
+    tell();
+    return () => watchers.delete(tell);
+  },
+  async getDoc(ref: Ref) {
+    await reach("read");
+    return snap(ref);
+  },
+  async getDocs(target: Target) {
+    await reach("read");
+    return list(target);
+  },
+  getDocsFromServer: (target: Target) => sdk.getDocs(target),
+  async runTransaction(_db: unknown, update: (tx: Tx) => Promise<unknown>) {
+    const writes: (() => void)[] = [];
+    const result = await update({
+      get: (ref) => sdk.getDoc(ref),
+      set: (ref, value) => void writes.push(() => docs.set(ref.path, value)),
+      update: (ref, patch) => void writes.push(() => docs.set(ref.path, merged(ref, patch))),
+      delete: (ref) => void writes.push(() => docs.delete(ref.path)),
+    });
+    await reach("commit");
+    writes.forEach((write) => write());
+    watchers.forEach((tell) => tell());
+    return result;
+  },
+};

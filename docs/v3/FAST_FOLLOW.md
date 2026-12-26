@@ -27,7 +27,6 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 
 - [§F29](./fast-follow/now/f29-color-audit-terracotta-sage.md)
 - [§F49](./fast-follow/now/f49-sync-button-refresh-animation.md)
-- [§F107](./fast-follow/now/f107-saves-on-a-slow-connection.md)
 
 ## grill/
 
@@ -38,6 +37,7 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F87](./fast-follow/grill/f87-one-home-time-zone-for-the-day.md)
 - [§F89](./fast-follow/grill/f89-record-button-on-a-far-off-event.md)
 - [§F102](./fast-follow/grill/f102-nap-numbers-do-not-follow-the-clock.md)
+- [§F110](./fast-follow/grill/f110-keep-saves-across-a-close.md)
 
 ## backlog/
 
@@ -63,6 +63,10 @@ Shipped items move to [`FAST_FOLLOW_COMPLETED.md`](./FAST_FOLLOW_COMPLETED.md) �
 - [§F103](./fast-follow/backlog/f103-settings-leftovers-from-f98.md)
 - [§F105](./fast-follow/backlog/f105-nap-leftovers-from-f93.md)
 - [§F106](./fast-follow/backlog/f106-new-default-wake-time-misses-today.md)
+- [§F107](./fast-follow/backlog/f107-saves-on-a-slow-connection.md)
+- [§F108](./fast-follow/backlog/f108-nap-to-bedtime-is-two-saves.md)
+- [§F109](./fast-follow/backlog/f109-day-templates-hides-a-refused-save.md)
+- [§F111](./fast-follow/backlog/f111-a-save-the-sdk-gives-up-on-is-refused.md)
 
 ---
 

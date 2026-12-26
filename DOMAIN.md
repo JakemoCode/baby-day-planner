@@ -302,6 +302,11 @@ A bottle given before bedtime is an ordinary bottle. If the
 dream feed is logged and bedtime then turns out to be later
 than it, that bottle is an ordinary bottle from then on.
 
+A logged dream feed that is deleted puts the scheduled dream
+feed back, if its time is still ahead. A feed logged by
+mistake means the real one is still to come. To skip the
+dream feed for the night, delete the scheduled one too.
+
 Overnight bottles are logged, not forecast. They are real
 feeds that count for the day they fall on, and nothing about
 them changes the morning. The dream feed is the only bottle
