@@ -1,0 +1,115 @@
+import { act } from "react";
+import { cleanup, fireEvent } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderWithAuth, screen, within } from "@/test-utils";
+import { dayPath, eventPath, eventsCollectionPath, settingsPath } from "@/lib/firestore/paths";
+import { at, clock, nap } from "@/v3/__tests__/bottleDay";
+import { aDay } from "@/v3/__tests__/factories";
+import { server } from "@/v3/__tests__/slowFirestore";
+import { makeDefaultSettings } from "@/v3/firestore/settingsDefaults";
+import type { Event } from "@/v3/schemas";
+import DashboardPage from "./page";
+import TimelinePage from "./timeline/page";
+
+vi.mock("firebase/firestore", async () => (await import("@/v3/__tests__/slowFirestore")).sdk);
+vi.mock("@/lib/firebase/client", () => ({ db: {}, auth: {} }));
+
+const CHILD = "test-child-id";
+const DAY = `day-${CHILD}-2026-05-08`;
+const napPath = eventPath(CHILD, DAY, "recorded_nap_1");
+const LONG_ENOUGH = 30_000;
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 4, 8, 10, 30) });
+  server.reset();
+  server.put(settingsPath(CHILD), makeDefaultSettings(CHILD));
+  server.put(
+    dayPath(CHILD, DAY),
+    aDay({ id: DAY, childId: CHILD, date: "2026-05-08", status: "active", wakeTime: at(7) }),
+  );
+});
+afterEach(async () => {
+  // Saves go in order for as long as the app is open, so none may be left waiting.
+  server.answer("all");
+  await wait(100);
+  cleanup();
+  vi.useRealTimers();
+});
+
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+async function tap(target: HTMLElement) {
+  fireEvent.click(target);
+  await wait(1);
+}
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+async function open(page: React.ReactElement) {
+  renderWithAuth(page);
+  await wait(100);
+}
+async function addBottleAt(time: string) {
+  await tap(button("Add an event"));
+  await tap(within(screen.getByRole("dialog")).getByRole("button", { name: /Bottle/ }));
+  type("Start time", time);
+  await tap(button("Save"));
+}
+async function openWithNap() {
+  server.put(napPath, {
+    ...nap(1, at(10, 5), at(11, 30)),
+    dayId: DAY,
+    lifecycle: { state: "recorded", annotatedAt: at(10, 5) },
+  });
+  await open(<DashboardPage />);
+}
+
+it("a wake time save the server never answers can be left", async () => {
+  await open(<TimelinePage />);
+  server.answer("none");
+  await tap(button(/^Woke /));
+  type("Wake time", "06:50");
+  await tap(button("Save"));
+  await wait(LONG_ENOUGH);
+  expect(button("Cancel"), "Cancel, 30 s after Save").toBeEnabled();
+});
+
+it("End nap shows that it is being saved", async () => {
+  await openWithNap();
+  server.answer("none");
+  await tap(button("End nap"));
+  const same = screen.queryByRole<HTMLButtonElement>("button", { name: "End nap" });
+  expect(same?.disabled ?? true, "the button looks untouched while the nap is saved").toBe(true);
+});
+
+it("End nap says so when the other phone has deleted the nap", async () => {
+  await openWithNap();
+  server.remove(napPath);
+  // The page has not heard of the deletion yet, so an unhandled refusal is all there is.
+  const unhandled = vi.fn();
+  process.once("unhandledRejection", unhandled);
+  await tap(button("End nap"));
+  await wait(100);
+  process.off("unhandledRejection", unhandled);
+  expect(document.body.textContent).toContain("This nap was deleted");
+});
+
+it("a bottle cancelled while saving, then added again, is one bottle", async () => {
+  await open(<TimelinePage />);
+  server.answer("none");
+  await addBottleAt("10:00");
+  await tap(button("Cancel"));
+  await addBottleAt("10:00");
+  server.answer("all");
+  await wait(100);
+  const stored = server.under(eventsCollectionPath(CHILD, DAY)) as Event[];
+  const tens = stored.filter((e) => e.type === "bottle" && e.startTime === at(10));
+  expect(tens.map((e) => clock(e.startTime))).toEqual(["10:00"]);
+});
+
+it("a save that is never confirmed says so", async () => {
+  await open(<TimelinePage />);
+  server.answer("reads");
+  await addBottleAt("10:00");
+  await wait(LONG_ENOUGH);
+  expect(document.body.textContent, "30 s after Save").toMatch(/connection/i);
+});

@@ -9,7 +9,9 @@ Jake asked "How can a deleted item's time shift if its deleted?"
 (2026-12-23). It can because the app works out every passed forecast again
 whenever any feed changes. Every zombie found so far needs that.
 
-Status: approved as written, no code yet. PR A is next. Two readings of
+Status: PR A shipped as PR #367 on 2026-12-24. PR B and PR C are not
+started. What was built is in `docs/v3/BOTTLE_SPEC.md`; this doc is the
+reasoning behind it. Two readings of
 Jake's words are marked in section 8. File and line references are
 main at c58fe79. Clock examples use the default settings: wake 7:00, a
 bottle every 3 hours, forecasts at 7:10, 10:10, 1:10 and 4:10. All counts
